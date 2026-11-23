@@ -40,6 +40,39 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 #===============================================================================
+# SQLite 3.54.1 — amalgamacao project-owned (sem dependencia de sistema).
+#
+# URL e SHA-256 verificadas independentemente: preservar exatamente.
+#
+# Compila sqlite3.c como biblioteca estatica vinculada a djdeck e a
+# djdeck_tests, com:
+#   SQLITE_THREADSAFE=1      — seguranca para uso em threads distintas
+#   SQLITE_OMIT_LOAD_EXTENSION=1 — sem carregamento de extensoes externas
+#   SQLITE_DQS=0             — identificadores duplamente citados desligados
+#===============================================================================
+FetchContent_Declare(
+    SQLITE
+    URL https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip
+    URL_HASH SHA256=0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(SQLITE)
+
+# Resolve the SQLite amalgamation source dir through the documented
+# FetchContent accessor (FETCHCONTENT_SOURCE_DIR_SQLITE / SQLITE_SOURCE_DIR are
+# not visible in this directory scope on a fresh configure). sqlite3.c and its
+# header live right next to each other in that directory.
+FetchContent_GetProperties(SQLITE SOURCE_DIR djdeck_sqlite_SOURCE_DIR)
+
+add_library (djdeck_sqlite STATIC ${djdeck_sqlite_SOURCE_DIR}/sqlite3.c)
+
+target_compile_definitions (djdeck_sqlite PRIVATE
+    SQLITE_THREADSAFE=1
+    SQLITE_OMIT_LOAD_EXTENSION=1
+    SQLITE_DQS=0)
+
+target_include_directories (djdeck_sqlite INTERFACE ${djdeck_sqlite_SOURCE_DIR})
+
+#===============================================================================
 # Codegen do layout (JSON -> header C++)
 #===============================================================================
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -157,6 +190,7 @@ target_include_directories("${PROJECT_NAME}" PRIVATE
 
 target_link_libraries("${PROJECT_NAME}" PRIVATE
     tag
+    djdeck_sqlite
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_formats
@@ -203,6 +237,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_waveform.cpp
         tests/test_bpm_detector.cpp
         tests/test_deckheader.cpp
+        tests/test_library_database.cpp
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -210,6 +245,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/CrossfaderComponent.cpp
         Source/CamelotKeyComponent.cpp
         Source/DeckHeaderComponent.cpp
+        Source/LibraryDatabase.cpp
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
@@ -217,6 +253,7 @@ if (DJDECK_ENABLE_TESTS)
 
     target_link_libraries(djdeck_tests PRIVATE
         Catch2::Catch2
+        djdeck_sqlite
         juce::juce_core
         juce::juce_events
         juce::juce_graphics
