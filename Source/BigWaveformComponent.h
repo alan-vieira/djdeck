@@ -5,6 +5,8 @@
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "BeatGrid.h"
+
 //==============================================================================
 // Onda rolante de topo, com agulha FIXA no centro.
 //
@@ -23,14 +25,6 @@
 // fica vazia: e exatamente o "inicio cravado na agulha" do Rekordbox.
 //
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §4.1.
-
-// Um beat da grade. `isDownbeat` marca o primeiro beat de cada compasso.
-struct BeatMarker
-{
-    double timeSeconds = 0.0;
-    bool isDownbeat = false;
-};
-
 class BigWaveformComponent : public juce::Component,
                              public juce::ChangeListener
 {

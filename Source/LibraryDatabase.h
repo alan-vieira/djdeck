@@ -67,8 +67,11 @@ public:
     LibraryDatabase (const LibraryDatabase&) = delete;
     LibraryDatabase& operator= (const LibraryDatabase&) = delete;
 
-    // Abre (ou cria) o banco em `file`, executa o schema inicial (v1) e
-    // deixa PRAGMA user_version = 1. Retorna false em falha; veja getLastError().
+    // Abre (ou cria) o banco em `file`, executa o inicializador de esquema v1
+    // (tabelas/indices IF NOT EXISTS, PRAGMA foreign_keys = ON, PRAGMA
+    // user_version = 1) e deixa o esquema na versao 1. Retorna false em
+    // falha; veja getLastError(). Bancos de versao futura nao suportada
+    // falham em seguranca, sem mutar dados.
     bool open (const juce::File& file);
 
     // Fecha o banco (close_v2). Statements preparados devem ser destruidos
@@ -91,7 +94,12 @@ public:
     [[nodiscard]] juce::String getLastError() const noexcept { return lastError; }
 
 private:
-    [[nodiscard]] bool execUserVersion ();
+    // Inicializador de esquema v1 idempotente: cria tabelas/indices com
+    // IF NOT EXISTS (no-op em um banco v1 existente), habilita
+    // PRAGMA foreign_keys = ON e deixa PRAGMA user_version = 1. Falha em
+    // seguranca (sem mutar dados) se o banco ja estiver em uma versao
+    // futura nao suportada (> 1).
+    [[nodiscard]] bool initSchemaV1 ();
     [[nodiscard]] void recordError (int resultCode) const;
 
     sqlite3* dbHandle = nullptr;

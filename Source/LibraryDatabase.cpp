@@ -146,8 +146,17 @@ bool LibraryDatabase::open (const juce::File& file)
         return false;
     }
 
-    // Schema inicial: versao 1. Tarefas posteriores estendem este schema.
-    if (! execUserVersion ())
+    // Chaves estrangeiras aplicadas para toda a vida desta conexao.
+    // PRAGMA foreign_keys nao tem efeito dentro de uma transacao; nao estamos em nenhuma.
+    if (! execute ("PRAGMA foreign_keys = ON;"))
+    {
+        close();
+        return false;
+    }
+
+    // Inicializador de esquema v1 (idempotente: IF NOT EXISTS; reabrir um
+    // banco v1 existente preserva as linhas e nunca falha).
+    if (! initSchemaV1 ())
     {
         close();
         return false;
@@ -223,33 +232,92 @@ int LibraryDatabase::getUserVersion() const
     return version;
 }
 
-bool LibraryDatabase::execUserVersion ()
+bool LibraryDatabase::initSchemaV1 ()
 {
     if (dbHandle == nullptr)
         return false;
 
-    // Fixed literal PRAGMA — no dynamic SQL concatenation, per spec.
-    sqlite3_stmt* stmt = nullptr;
-    const int rc = sqlite3_prepare_v2 (dbHandle,
-                                       "PRAGMA user_version = 1;",
-                                       -1,
-                                       &stmt,
-                                       nullptr);
+    const int currentVersion = getUserVersion ();
+    if (currentVersion < 0)
+        return false;
 
-    if (rc != SQLITE_OK)
+    // Versao futura nao suportada: falha em seguranca antes de tocar em qualquer dado.
+    if (currentVersion > 1)
     {
-        recordError (rc);
+        lastError = "Unsupported SQLite schema version " + juce::String (currentVersion)
+                    + " — djdeck supports schema v1 only. Refusing to open to avoid mutating the database.";
         return false;
     }
 
-    const int stepResult = sqlite3_step (stmt);
-    const bool ok = (stepResult == SQLITE_ROW || stepResult == SQLITE_DONE);
+    // IF NOT EXISTS: em um banco v1 existente tudo e no-op, linhas sao preservadas
+    // e a reabertura nunca falha. Em um banco novo (versao 0), cria tudo e deixa versao 1.
+    static const char* schemaStatements[] =
+    {
+        "CREATE TABLE IF NOT EXISTS tracks ("
+        "  id INTEGER PRIMARY KEY,"
+        "  path TEXT NOT NULL UNIQUE,"
+        "  content_hash TEXT NOT NULL DEFAULT '',"
+        "  file_size INTEGER NOT NULL,"
+        "  file_mtime_ms INTEGER NOT NULL,"
+        "  title TEXT NOT NULL DEFAULT '',"
+        "  artist TEXT NOT NULL DEFAULT '',"
+        "  album TEXT NOT NULL DEFAULT '',"
+        "  genre TEXT NOT NULL DEFAULT '',"
+        "  year TEXT NOT NULL DEFAULT '',"
+        "  track_number TEXT NOT NULL DEFAULT '',"
+        "  tagged_bpm REAL,"
+        "  tagged_key TEXT,"
+        "  rating INTEGER NOT NULL DEFAULT 0,"
+        "  duration_seconds REAL NOT NULL DEFAULT 0,"
+        "  analysis_status TEXT NOT NULL DEFAULT 'queued',"
+        "  analysis_error TEXT NOT NULL DEFAULT '',"
+        "  created_at INTEGER NOT NULL,"
+        "  updated_at INTEGER NOT NULL"
+        ");",
+        "CREATE TABLE IF NOT EXISTS analysis_results ("
+        "  track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,"
+        "  analyzer_version INTEGER NOT NULL,"
+        "  bpm REAL,"
+        "  bpm_confidence REAL,"
+        "  bpm_source TEXT NOT NULL,"
+        "  key_classical TEXT,"
+        "  key_camelot TEXT,"
+        "  key_confidence REAL,"
+        "  model_id TEXT,"
+        "  model_version TEXT,"
+        "  completed_at INTEGER NOT NULL"
+        ");",
+        "CREATE TABLE IF NOT EXISTS beat_grids ("
+        "  track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,"
+        "  detected_grid BLOB NOT NULL,"
+        "  active_grid BLOB NOT NULL,"
+        "  updated_at INTEGER NOT NULL"
+        ");",
+        "CREATE TABLE IF NOT EXISTS waveform_levels ("
+        "  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,"
+        "  samples_per_point INTEGER NOT NULL,"
+        "  num_channels INTEGER NOT NULL,"
+        "  sample_rate INTEGER NOT NULL,"
+        "  total_samples INTEGER NOT NULL,"
+        "  point_count INTEGER NOT NULL,"
+        "  data BLOB NOT NULL,"
+        "  PRIMARY KEY (track_id, samples_per_point)"
+        ");",
+        "CREATE INDEX IF NOT EXISTS tracks_bpm_idx ON analysis_results(bpm);",
+        "CREATE INDEX IF NOT EXISTS tracks_key_idx ON analysis_results(key_camelot);",
+        "CREATE INDEX IF NOT EXISTS tracks_content_hash_idx ON tracks(content_hash);",
+        "PRAGMA user_version = 1;",
+        nullptr
+    };
 
-    if (! ok)
-        recordError (stepResult);
+    for (const char** stmt = schemaStatements; *stmt != nullptr; ++stmt)
+    {
+        if (! execute (*stmt))
+            return false;
+    }
 
-    sqlite3_finalize (stmt);
-    return ok;
+    lastError.clear();
+    return true;
 }
 
 void LibraryDatabase::recordError (int resultCode) const

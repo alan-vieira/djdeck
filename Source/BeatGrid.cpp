@@ -1,0 +1,317 @@
+#include "BeatGrid.h"
+
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+#include <juce_core/juce_core.h>
+
+namespace
+{
+//==============================================================================
+// Formato DJBG v1: gravacao little-endian explicita, campo a campo.
+constexpr char djbgMagic[4] = { 'D', 'J', 'B', 'G' };
+constexpr juce::uint16 djbgVersion = 1;
+constexpr size_t djbgHeaderSize = 41; // bytes fixos antes dos dados dos beats (offset 41)
+
+inline void writeU8 (juce::MemoryBlock& block, juce::uint8 value)
+{
+    block.append (&value, 1);
+}
+
+inline void writeU16LE (juce::MemoryBlock& block, juce::uint16 value)
+{
+    juce::uint8 bytes[2];
+    bytes[0] = static_cast<juce::uint8> (value);
+    bytes[1] = static_cast<juce::uint8> (value >> 8);
+    block.append (bytes, 2);
+}
+
+inline void writeU32LE (juce::MemoryBlock& block, juce::uint32 value)
+{
+    juce::uint8 bytes[4];
+    bytes[0] = static_cast<juce::uint8> (value);
+    bytes[1] = static_cast<juce::uint8> (value >> 8);
+    bytes[2] = static_cast<juce::uint8> (value >> 16);
+    bytes[3] = static_cast<juce::uint8> (value >> 24);
+    block.append (bytes, 4);
+}
+
+inline void writeI64LE (juce::MemoryBlock& block, juce::int64 value)
+{
+    juce::uint64 bits;
+    std::memcpy (&bits, &value, 8);
+    juce::uint8 bytes[8];
+    for (int i = 0; i < 8; ++i)
+        bytes[i] = static_cast<juce::uint8> (bits >> (8 * i));
+    block.append (bytes, 8);
+}
+
+inline void writeFloatLE (juce::MemoryBlock& block, float value)
+{
+    juce::uint32 bits;
+    std::memcpy (&bits, &value, 4);
+    writeU32LE (block, bits);
+}
+
+inline void writeDoubleLE (juce::MemoryBlock& block, double value)
+{
+    juce::uint64 bits;
+    std::memcpy (&bits, &value, 8);
+    juce::uint8 bytes[8];
+    for (int i = 0; i < 8; ++i)
+        bytes[i] = static_cast<juce::uint8> (bits >> (8 * i));
+    block.append (bytes, 8);
+}
+
+//==============================================================================
+// Leitura com verificacao de limites: avanca um cursor sobre o blob; nunca
+// le para fora dele, mesmo com cabecalhos maliciosos.
+class Cursor
+{
+public:
+    Cursor (const juce::uint8* data, size_t size) noexcept
+        : data (data), size (size), pos (0) {}
+
+    bool take (size_t n) noexcept
+    {
+        if (n == 0 || size - pos >= n)
+        {
+            pos += n;
+            return true;
+        }
+        return false;
+    }
+
+    juce::uint8 readU8() noexcept
+    {
+        const auto value = data[pos];
+        ++pos;
+        return value;
+    }
+
+    size_t position() const noexcept { return pos; }
+
+    bool readU16LE (juce::uint16& out) noexcept
+    {
+        if (! take (2))
+            return false;
+        out = static_cast<juce::uint16> (data[pos - 2]) | (static_cast<juce::uint16> (data[pos - 1]) << 8);
+        return true;
+    }
+
+    bool readU32LE (juce::uint32& out) noexcept
+    {
+        if (! take (4))
+            return false;
+        out = static_cast<juce::uint32> (data[pos - 4])
+            | (static_cast<juce::uint32> (data[pos - 3]) << 8)
+            | (static_cast<juce::uint32> (data[pos - 2]) << 16)
+            | (static_cast<juce::uint32> (data[pos - 1]) << 24);
+        return true;
+    }
+
+    bool readI64LE (juce::int64& out) noexcept
+    {
+        if (! take (8))
+            return false;
+        juce::uint64 bits = 0;
+        for (int i = 0; i < 8; ++i)
+            bits |= static_cast<juce::uint64> (data[pos - 8 + i]) << (8 * i);
+        std::memcpy (&out, &bits, 8);
+        return true;
+    }
+
+    bool readFloatLE (float& out) noexcept
+    {
+        juce::uint32 bits = 0;
+        if (! readU32LE (bits))
+            return false;
+        std::memcpy (&out, &bits, 4);
+        return true;
+    }
+
+    bool readDoubleLE (double& out) noexcept
+    {
+        if (! take (8))
+            return false;
+        juce::uint64 bits = 0;
+        for (int i = 0; i < 8; ++i)
+            bits |= static_cast<juce::uint64> (data[pos - 8 + i]) << (8 * i);
+        std::memcpy (&out, &bits, 8);
+        return true;
+    }
+
+private:
+    const juce::uint8* data;
+    size_t size;
+    size_t pos;
+};
+
+// Valores validos para os campos de 2 e 3 bits embalados em `flags`.
+bool isValidMode (juce::uint8 mode) noexcept    { return mode <= static_cast<juce::uint8> (BeatGridMode::dynamic); }
+bool isValidSource (juce::uint8 source) noexcept { return source <= static_cast<juce::uint8> (BeatGridSource::fallbackDsp); }
+} // namespace
+
+//==============================================================================
+juce::MemoryBlock encodeBeatGrid (const BeatGrid& grid)
+{
+    juce::MemoryBlock block;
+
+    block.append (djbgMagic, 4);
+    writeU16LE (block, djbgVersion);
+
+    const juce::uint8 flags = static_cast<juce::uint8> (grid.mode)
+        | (static_cast<juce::uint8> (grid.source) << 2);
+    writeU8 (block, flags);
+    writeU8 (block, 0); // reserved
+
+    writeI64LE (block, grid.firstDownbeatMs);
+    writeDoubleLE (block, grid.bpm);
+    writeI64LE (block, grid.gridOffsetMs);
+
+    const juce::int8 shift = static_cast<juce::int8> (grid.downbeatShiftBeats);
+    block.append (&shift, 1);
+
+    writeFloatLE (block, static_cast<float> (grid.confidence));
+    writeU32LE (block, static_cast<juce::uint32> (grid.beatTimesMs.size()));
+
+    for (juce::int64 t : grid.beatTimesMs)
+        writeI64LE (block, t);
+
+    for (int i = 0; i < grid.downbeatFlags.size(); ++i)
+        writeU8 (block, grid.downbeatFlags.getUnchecked (i) ? 1u : 0u);
+
+    return block;
+}
+
+//==============================================================================
+bool decodeBeatGrid (const juce::MemoryBlock& blob, BeatGrid& outGrid)
+{
+    const auto* data = static_cast<const juce::uint8*> (blob.getData());
+    const auto size = blob.getSize();
+
+    // Trabalha em um temporario: outGrid so e sobrescrito quando o blob
+    // e inteiramente valido, entao uma falha nunca deixa saida parcial.
+    BeatGrid decoded{};
+
+    if (size < djbgHeaderSize)
+        return false;
+    if (std::memcmp (data, djbgMagic, 4) != 0)
+        return false;
+
+    Cursor cursor (data, size);
+    if (! cursor.take (4)) // pula a magia (ja verificada acima pelo memcmp)
+        return false;
+
+    juce::uint16 version = 0;
+    if (! cursor.readU16LE (version) || version != djbgVersion)
+        return false;
+
+    const juce::uint8 flags = cursor.readU8();
+    const juce::uint8 reserved = cursor.readU8();
+    (void) reserved; // reservado: ignorado na leitura (compatibilidade futura)
+
+    if (! isValidMode (static_cast<juce::uint8> (flags & 0x03u))
+        || ! isValidSource (static_cast<juce::uint8> ((flags >> 2) & 0x07u)))
+        return false;
+
+    decoded.mode = static_cast<BeatGridMode> (flags & 0x03u);
+    decoded.source = static_cast<BeatGridSource> ((flags >> 2) & 0x07u);
+
+    juce::int64 firstDownbeatMs = 0, gridOffsetMs = 0;
+    double bpm = 0.0;
+    float confidence = 0.0;
+    juce::int8 downbeatShiftBeats = 0;
+    juce::uint32 beatCount = 0;
+
+    if (! cursor.readI64LE (firstDownbeatMs)
+        || ! cursor.readDoubleLE (bpm)
+        || ! cursor.readI64LE (gridOffsetMs))
+        return false;
+
+    const juce::uint8 shiftByte = cursor.readU8();
+    downbeatShiftBeats = static_cast<juce::int8> (shiftByte);
+
+    if (! cursor.readFloatLE (confidence)
+        || ! cursor.readU32LE (beatCount))
+        return false;
+
+    // Cada beat custa 8 bytes de tempo + 1 byte de flag. A contagem declarada
+    // deve preencher exatamente o restante do blob (sem lixo, sem truncamento)
+    // e nao pode estourar aritmetica de tamanho.
+    const size_t remaining = size - cursor.position();
+    if (beatCount > remaining / 9u || remaining != beatCount * 9u)
+        return false;
+
+    decoded.beatTimesMs.ensureStorageAllocated (static_cast<int> (beatCount));
+    decoded.downbeatFlags.ensureStorageAllocated (static_cast<int> (beatCount));
+
+    for (juce::uint32 i = 0; i < beatCount; ++i)
+    {
+        juce::int64 t = 0;
+        if (! cursor.readI64LE (t))
+            return false;
+        decoded.beatTimesMs.add (t);
+    }
+
+    for (juce::uint32 i = 0; i < beatCount; ++i)
+    {
+        const juce::uint8 flag = cursor.readU8();
+        if (flag != 0u && flag != 1u)
+            return false;
+        decoded.downbeatFlags.add (flag != 0u);
+    }
+
+    decoded.firstDownbeatMs = firstDownbeatMs;
+    decoded.bpm = bpm;
+    decoded.gridOffsetMs = gridOffsetMs;
+    decoded.downbeatShiftBeats = downbeatShiftBeats;
+    decoded.confidence = static_cast<double> (confidence);
+
+    if (! decoded.isValid())
+        return false;
+
+    outGrid = decoded;
+    return true;
+}
+
+//==============================================================================
+juce::Array<BeatMarker> BeatGrid::toMarkers() const
+{
+    juce::Array<BeatMarker> markers;
+
+    for (int i = 0; i < beatTimesMs.size(); ++i)
+    {
+        bool isDownbeat = false;
+        if (downbeatFlags.size() > i)
+            isDownbeat = downbeatFlags.getUnchecked (i);
+        markers.add (BeatMarker { beatTimesMs[i] / 1000.0, isDownbeat });
+    }
+
+    return markers;
+}
+
+bool BeatGrid::isValid() const
+{
+    if (! std::isfinite (bpm) || bpm <= 0.0)
+        return false;
+    if (! std::isfinite (confidence) || confidence < 0.0 || confidence > 1.0)
+        return false;
+    if (beatTimesMs.isEmpty())
+        return false;
+    if (downbeatFlags.size() != beatTimesMs.size())
+        return false;
+
+    juce::int64 previous = -1;
+    for (juce::int64 t : beatTimesMs)
+    {
+        if (t < 0)
+            return false;
+        if (previous >= 0 && t <= previous)
+            return false;
+        previous = t;
+    }
+
+    return true;
+}
