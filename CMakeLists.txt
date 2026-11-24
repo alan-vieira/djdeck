@@ -239,6 +239,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_deckheader.cpp
         tests/test_library_database.cpp
         tests/test_beat_grid.cpp
+        tests/test_beat_this_feature.cpp
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -249,6 +250,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/LibraryDatabase.cpp
         Source/LibraryStore.cpp
         Source/BeatGrid.cpp
+        Source/BeatThisFeatureExtractor.cpp
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
@@ -276,6 +278,10 @@ if (DJDECK_ENABLE_TESTS)
 
     target_compile_definitions(djdeck_tests PRIVATE
         DJDECK_TESTS=1
+
+        # Caminho absoluto (independente do diretorio de trabalho do processo)
+        # para o fixture golden do frontend Beat This (Task 4).
+        "DJDECK_GOLDEN_JSON=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data/beat_this_frontend_golden.json\""
     )
 
     # Os testes rodam como console app (sem janela GUI).

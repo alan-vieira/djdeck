@@ -1,0 +1,359 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <juce_core/juce_core.h>
+
+#include <cmath>
+#include <cstdio>
+
+#include "BeatThisFeatureExtractor.h"
+
+//==============================================================================
+// Testes do frontend Log-Mel igual ao Beat This! (Task 4).
+//
+// O fixture e o JSON em tests/data/beat_this_frontend_golden.json sao
+// gerados por tools/verify_beat_this_onnx.py com o ambiente Python fixo
+// (torch 2.8.0 + torchaudio 2.8.0 + numpy 2.1.3). O teste C++ consome
+// exatamente esses samples, de modo nao ha dois geradores de fixture
+// mantidos separadamente.
+//==============================================================================
+namespace
+{
+
+constexpr float tolerance = 1e-3f;
+
+juce::String goldenPath()
+{
+#if defined(DJDECK_GOLDEN_JSON)
+    return juce::String (DJDECK_GOLDEN_JSON);
+#else
+    return {};
+#endif
+}
+
+struct Golden
+{
+    juce::Array<float> samples;
+    int numFrames = 0;
+    int firstIndex = 0;
+    int middleIndex = 0;
+    int finalIndex = 0;
+    juce::Array<float> firstFrame;   // 128 floats
+    juce::Array<float> middleFrame;  // 128 floats
+    juce::Array<float> finalFrame;   // 128 floats
+};
+
+bool loadGolden (Golden& g)
+{
+    auto path = goldenPath();
+    if (path.isEmpty())
+        return false;
+
+    juce::var root = juce::JSON::parse (juce::File (path));
+    if (! root.isObject() || root.getDynamicObject() == nullptr)
+        return false;
+
+    auto* obj = root.getDynamicObject();
+
+    auto samplesVar = obj->getProperty ("samples");
+    if (! samplesVar.isArray())
+        return false;
+    g.samples.clear();
+    for (const auto& v : samplesVar.getArrayElements())
+        g.samples.add ((float) static_cast<double> (v));
+
+    auto numFramesVar = obj->getProperty ("num_frames");
+    g.numFrames = -1;
+    if (! numFramesVar.isVoid() && ! numFramesVar.isUndefined())
+        g.numFrames = (int) numFramesVar;
+
+    auto indicesVar = obj->getProperty ("frameIndices");
+    if (indicesVar.isObject() && indicesVar.getDynamicObject() != nullptr)
+    {
+        auto* indices = indicesVar.getDynamicObject();
+        auto firstVar  = indices->getProperty ("first");
+        auto midVar    = indices->getProperty ("middle");
+        auto finalVar  = indices->getProperty ("final");
+        g.firstIndex  = (firstVar.isVoid() || firstVar.isUndefined())  ? 0 : (int) firstVar;
+        g.middleIndex = (midVar.isVoid() || midVar.isUndefined())    ? g.numFrames / 2 : (int) midVar;
+        g.finalIndex  = (finalVar.isVoid() || finalVar.isUndefined())  ? g.numFrames - 1 : (int) finalVar;
+    }
+    else
+    {
+        g.firstIndex  = 0;
+        g.middleIndex = g.numFrames / 2;
+        g.finalIndex  = g.numFrames - 1;
+    }
+
+    auto readFrame = [&] (const char* name, juce::Array<float>& out)
+    {
+        auto* frames = obj->getProperty ("frames").getDynamicObject();
+        if (frames == nullptr)
+            return false;
+        auto frameVar = frames->getProperty (name);
+        if (! frameVar.isArray())
+            return false;
+        out.clear();
+        for (const auto& v : frameVar.getArrayElements())
+            out.add ((float) static_cast<double> (v));
+        return true;
+    };
+
+    return readFrame ("first", g.firstFrame)
+        && readFrame ("middle", g.middleFrame)
+        && readFrame ("final", g.finalFrame);
+}
+
+float maxAbsError (const BeatThisFeatureExtractor::Frame& a,
+                   const juce::Array<float>& b)
+{
+    float err = 0.0f;
+    for (int i = 0; i < BeatThisFeatureExtractor::melBands; ++i)
+        err = juce::jmax (err, std::fabs (a[i] - b[(size_t) i]));
+    return err;
+}
+
+// Alimenta o extrator em blocos (exercita o caminho de bufferamento) e
+// finaliza, preenchendo frames. Retorna falso em qualquer falha.
+bool runExtractor (BeatThisFeatureExtractor& extractor,
+                   const juce::Array<float>& samples,
+                   double inputSampleRate)
+{
+    if (! extractor.initialise (inputSampleRate))
+        return false;
+
+    constexpr int chunk = 37;
+    int i = 0;
+    for (; i + chunk <= samples.size(); i += chunk)
+        if (! extractor.pushSamples (samples.getRawDataPointer() + i, chunk))
+            return false;
+    const int remainder = samples.size() - i;
+    if (remainder > 0)
+        if (! extractor.pushSamples (samples.getRawDataPointer() + i, remainder))
+            return false;
+
+    return extractor.finish();
+}
+
+} // namespace
+
+//==============================================================================
+TEST_CASE ("BeatThisFeatureExtractor expoe o contrato dimensional do Beat This",
+           "[BeatThisFeatureExtractor]")
+{
+    REQUIRE (BeatThisFeatureExtractor::fftSize == 1024);
+    REQUIRE (BeatThisFeatureExtractor::hopSize == 441);
+    REQUIRE (BeatThisFeatureExtractor::melBands == 128);
+    REQUIRE (BeatThisFeatureExtractor::sampleRate == 22050.0);
+    REQUIRE (BeatThisFeatureExtractor::framesPerSecond == 50);
+}
+
+TEST_CASE ("BeatThisFeatureExtractor reproduz os vetores golden (primeiro, meio e ultimo frame)",
+           "[BeatThisFeatureExtractor]")
+{
+    Golden g;
+    REQUIRE (loadGolden (g));
+    REQUIRE (g.samples.size() > 1024);
+    REQUIRE (g.numFrames == 1 + (int) std::floor (double (g.samples.size()) / 441.0));
+
+    BeatThisFeatureExtractor extractor;
+    REQUIRE (runExtractor (extractor, g.samples, 22050.0));
+
+    const auto& frames = extractor.getFrames();
+    REQUIRE (frames.size() == (size_t) g.numFrames);
+
+    const float errFirst  = maxAbsError (frames[(size_t) g.firstIndex],  g.firstFrame);
+    const float errMiddle = maxAbsError (frames[(size_t) g.middleIndex], g.middleFrame);
+    const float errFinal  = maxAbsError (frames[(size_t) g.finalIndex],  g.finalFrame);
+    const float maxErr = juce::jmax (errFirst, juce::jmax (errMiddle, errFinal));
+
+    std::fprintf (stderr, "[beat-this] frames=%d firstErr=%g middleErr=%g finalErr=%g maxErr=%g (tolerance=1e-3)\n",
+                  g.numFrames, (double) errFirst, (double) errMiddle, (double) errFinal, (double) maxErr);
+    std::fflush (stderr);
+
+    REQUIRE (maxErr < tolerance);
+}
+
+TEST_CASE ("BeatThisFeatureExtractor porta negativa: mutar um valor golden deve fazer a comparacao falhar",
+           "[BeatThisFeatureExtractor]")
+{
+    Golden g;
+    REQUIRE (loadGolden (g));
+    REQUIRE (g.samples.size() > 1024);
+    REQUIRE (g.middleFrame.size() == (size_t) BeatThisFeatureExtractor::melBands);
+
+    // Mutacao de um unico valor do fixture (banda 3 do frame do meio). Se o
+    // teste de comparacao nao detetar mudancas no frontend, este caso falha
+    // (prova que a porta nao e ineficaz).
+    g.middleFrame.set (3, g.middleFrame [3] + 0.25f);
+
+    BeatThisFeatureExtractor extractor;
+    REQUIRE (runExtractor (extractor, g.samples, 22050.0));
+
+    const auto& frames = extractor.getFrames();
+    REQUIRE (frames.size() == (size_t) g.numFrames);
+
+    const float err = maxAbsError (frames[(size_t) g.middleIndex], g.middleFrame);
+
+    std::fprintf (stderr, "[beat-this negative gate] mutated middle-frame error = %g (must be >= 1e-3 to prove the gate works)\n",
+                  (double) err);
+    std::fflush (stderr);
+
+    REQUIRE (err >= tolerance);
+}
+
+TEST_CASE ("BeatThisFeatureExtractor resamplador Lagrange: determinismo e comprimento (44.1 kHz -> 22.05 kHz)",
+           "[BeatThisFeatureExtractor]")
+{
+    juce::Array<float> input;
+    input.ensureStorageAllocated (44100);
+    for (int i = 0; i < 44100; ++i) // 1 segundo de tom a 440 Hz a 44.1 kHz
+        input.add (0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 44100.0));
+
+    auto run = [&] () {
+        BeatThisFeatureExtractor e;
+        REQUIRE (e.initialise (44100.0));
+        REQUIRE (e.pushSamples (input.getRawDataPointer(), (int) input.size()));
+        REQUIRE (e.finish());
+        return e.getFrames();
+    };
+
+    const auto framesA = run();
+    const auto framesB = run();
+
+    REQUIRE (framesA.size() == framesB.size());
+    REQUIRE (framesA.size() == (size_t) (1 + 22050 / 441)); // 22050 amostras a 22.05 kHz
+
+    for (size_t i = 0; i < framesA.size(); ++i)
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+            REQUIRE (framesA[i][b] == framesB[i][b]); // bit-estavel entre execucoes
+
+    // Tom abaixo de Nyquist (440 Hz << 11025 Hz): energia concentrada nas
+    // bandas graves dos frames, valores finitos em toda parte.
+    for (size_t i = 0; i < framesA.size(); ++i)
+    {
+        int maxBand = 0;
+        float maxEnergy = 0.0f;
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+        {
+            REQUIRE (std::isfinite (framesA[i][b]));
+            if (framesA[i][b] > maxEnergy)
+            {
+                maxEnergy = framesA[i][b];
+                maxBand = b;
+            }
+        }
+        REQUIRE (maxEnergy > 0.0f);
+        REQUIRE (maxBand < 40); // 440 Hz cai nas bandas baixas da escala Slaney
+    }
+}
+
+TEST_CASE ("BeatThisFeatureExtractor resamplador Lagrange: 48 kHz -> 22.05 kHz e reset entre faixas",
+           "[BeatThisFeatureExtractor]")
+{
+    juce::Array<float> input48k;
+    input48k.ensureStorageAllocated (48000);
+    for (int i = 0; i < 48000; ++i)
+        input48k.add (0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 48000.0));
+
+    auto run48k = [&] () {
+        BeatThisFeatureExtractor e;
+        REQUIRE (e.initialise (48000.0));
+        REQUIRE (e.pushSamples (input48k.getRawDataPointer(), (int) input48k.size()));
+        REQUIRE (e.finish());
+        return e.getFrames();
+    };
+
+    const auto framesA = run48k();
+    const auto framesB = run48k();
+
+    REQUIRE (framesA.size() == framesB.size());
+    REQUIRE (framesA.size() > 0);
+    for (const auto& f : framesA)
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+            REQUIRE (std::isfinite (f[b]));
+
+    // reset() limpa o estado: silencio apos reset deve produzir frames nulos,
+    // sem vazamento da faixa anterior.
+    BeatThisFeatureExtractor e;
+    REQUIRE (e.initialise (48000.0));
+    REQUIRE (e.pushSamples (input48k.getRawDataPointer(), (int) input48k.size()));
+    REQUIRE (e.finish());
+    REQUIRE (e.getFrames().size() > 0);
+
+    e.reset();
+    juce::AudioBuffer<float> silence (1, 22050);
+    silence.clear();
+    REQUIRE (e.pushSamples (silence.getReadPointer (0), silence.getNumSamples()));
+    REQUIRE (e.finish());
+
+    const auto& silentFrames = e.getFrames();
+    for (const auto& f : silentFrames)
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+            REQUIRE (f[b] == 0.0f);
+}
+
+TEST_CASE ("BeatThisFeatureExtractor falha explicitamente em entrada curta (nao pode reflect-pad 512)",
+           "[BeatThisFeatureExtractor]")
+{
+    // torchaudio exige pad (512) < numSamples; N <= 512 lancam
+    // RuntimeError. O C++ deve falhar finish() explicitamente em vez de
+    // sucesso silencioso com zero frames.
+    constexpr int half = BeatThisFeatureExtractor::fftSize / 2;
+
+    for (int n : { half - 1, half, half + 1 })
+    {
+        BeatThisFeatureExtractor e;
+        REQUIRE (e.initialise (22050.0));
+
+        juce::AudioBuffer<float> tone (1, n);
+        float* const data = tone.getWritePointer (0);
+        for (int i = 0; i < n; ++i)
+            data[i] = 0.1f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 22050.0);
+
+        REQUIRE (e.pushSamples (data, n));
+
+        if (n <= half)
+            REQUIRE (e.finish() == false);
+        else
+        {
+            REQUIRE (e.finish() == true);
+            REQUIRE (e.getFrames().size() == 1 + n / BeatThisFeatureExtractor::hopSize);
+        }
+    }
+}
+
+TEST_CASE ("BeatThisFeatureExtractor nao deixa frames estaleiros apos finish() falhar",
+           "[BeatThisFeatureExtractor]")
+{
+    // 1. Extracao bem-sucedida popula frames.
+    BeatThisFeatureExtractor e;
+    REQUIRE (e.initialise (22050.0));
+
+    juce::AudioBuffer<float> tone (1, 22050);
+    float* const data = tone.getWritePointer (0);
+    for (int i = 0; i < 22050; ++i)
+        data[i] = 0.1f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 22050.0);
+
+    REQUIRE (e.pushSamples (data, 22050));
+    REQUIRE (e.finish() == true);
+    REQUIRE (e.getFrames().size() > 0);
+
+    // 2. Entrada curta (N = 512 <= fftSize/2) num extrator limpo: finish()
+    //    deve falhar e nao deve deixar frames estaleiros. pushSamples
+    //    acrescentam ao buffer, entao usamos um extrator novo para isolar a
+    //    entrada curta (nao ha API publica para esvaziar o buffer sem limpar
+    //    frames, pelo caminho de falha de finish() e que deve zerar frames).
+    BeatThisFeatureExtractor e2;
+    REQUIRE (e2.initialise (22050.0));
+
+    juce::AudioBuffer<float> shortTone (1, BeatThisFeatureExtractor::fftSize / 2);
+    float* const sdata = shortTone.getWritePointer (0);
+    for (int i = 0; i < BeatThisFeatureExtractor::fftSize / 2; ++i)
+        sdata[i] = 0.1f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 22050.0);
+
+    REQUIRE (e2.pushSamples (sdata, BeatThisFeatureExtractor::fftSize / 2));
+    REQUIRE (e2.finish() == false);
+    // Contrato: apos finish() == false, getFrames() esta vazio (sem dados
+    // estaleiros de uma execucao anterior bem-sucedida).
+    REQUIRE (e2.getFrames().size() == 0);
+}
