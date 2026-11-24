@@ -17,7 +17,7 @@
 - Nenhuma inferência, decodificação ou escrita significativa de banco na message thread.
 - SQLite deve ser acessado pela API C `sqlite3*`; o JUCE 9 não possui `juce::SQLite`, `juce::SQLiteDatabase` nem `juce::SQLiteStatement`.
 - Toda consulta parametrizada deve usar `sqlite3_prepare_v2()` e `sqlite3_bind_*()`; nunca concatenar valores em SQL.
-- Beat This! deve usar o contrato exato: mono 22.050 Hz, n_fft 1024, hop 441, 128 bandas Mel Slaney 30–11.000 Hz, Hann, `log1p(1000*x)`, 50 frames/s, chunks de 1500 frames com borda de 6.[1][2][3]
+- Beat This! deve usar o contrato exato: mono 22.050 Hz, n_fft 1024, hop 441, 128 bandas Mel Slaney 30–11.000 Hz, Hann **periódico**, `log1p(1000*x)`, 50 frames/s, chunks de 1500 frames com borda de 6.[1][2][3]
 - Beat This! produz timestamps de beat e downbeat; não inventa um vetor de BPM diretamente do tensor.
 - `BpmDetector` JUCE atual permanece como fallback explícito, não como resultado silenciosamente misturado ao ML.
 - Resultados detectados e revisões do usuário são dados diferentes; reanalisar não pode apagar edições manuais.
@@ -322,6 +322,9 @@ git commit -m "feat(library): migrate xml collection into sqlite"
 
 **Files:**
 - Create: `Source/BeatThisFeatureExtractor.h/.cpp`
+- Create: `tools/verify_beat_this_onnx.py`
+- Create: `tests/data/beat_this_frontend_golden.json`
+- Modify: `CMakeLists.txt`
 - Test: `tests/test_beat_this_feature.cpp`
 
 **Interfaces:**
@@ -341,7 +344,8 @@ public:
     void reset();
     bool pushSamples (const float* mono, int numSamples);
     bool finish();
-    const juce::Array<juce::FloatVectorElement::Ptr>& getFrames() const;
+    using Frame = std::array<float, melBands>;
+    const juce::Array<Frame>& getFrames() const;
 };
 ```
 
@@ -351,7 +355,7 @@ Validar: 22.050 Hz; uma frame a cada 441 samples; 128 floats por frame; reflecti
 
 - [ ] **Step 2: Implementar resampler determinístico**
 
-Usar `juce::Interpolators::Lagrange` do JUCE 9 para 44.100→22.050 e 48.000→22.050; manter phase state e `reset()` entre tracks.
+Usar `juce::Interpolators::Lagrange` do JUCE 9 para 44.100→22.050 e 48.000→22.050; manter phase state e `reset()` entre tracks. O Lagrange é portátil, mas não é um filtro anti-alias: o gate cobre determinismo, comprimento, valores finitos, tom abaixo de Nyquist e reset — não uma promessa de rejeição de banda ou equivalência com `soxr` HQ.
 
 - [ ] **Step 3: Implementar STFT e Slaney Mel**
 
@@ -359,12 +363,12 @@ Usar `juce::dsp::FFT` order 10; espectro de magnitude; filtro triangular Slaney;
 
 - [ ] **Step 4: Validar contra vetores Python golden**
 
-`tools/verify_beat_this_onnx.py` deve exportar JSON com frames calculados pelo PyTorch oficial; o teste C++ deve comparar com `max_abs_error < 1e-3` em frames fixos.
+`tools/verify_beat_this_onnx.py` deve exportar JSON com frames calculados pelo PyTorch oficial; o teste C++ deve comparar com `max_abs_error < 1e-3` em frames fixos. O script usa `torch==2.8.0`, `torchaudio==2.8.0` e `numpy==2.1.3`, grava `tests/data/beat_this_frontend_golden.json` e inclui no JSON os samples de entrada float32 e os 128 valores das frames primeira, central e final. O teste C++ consome exatamente esses samples, evitando divergência entre dois geradores de fixture.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Source/BeatThisFeatureExtractor.h Source/BeatThisFeatureExtractor.cpp tests/test_beat_this_feature.cpp tools/verify_beat_this_onnx.py
+git add Source/BeatThisFeatureExtractor.h Source/BeatThisFeatureExtractor.cpp tests/test_beat_this_feature.cpp tests/data/beat_this_frontend_golden.json tools/verify_beat_this_onnx.py CMakeLists.txt
 git commit -m "feat(analysis): add beat this log mel frontend"
 ```
 
