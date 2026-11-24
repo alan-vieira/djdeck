@@ -1162,7 +1162,7 @@ Uma worker evita oversubscription do ONNX Runtime e mantém previsibilidade; job
 
 - [ ] **Step 3: Persistir tudo em uma transação**
 
-Gravar `analysis_results`, `beat_grids` e `waveform_mipmaps` juntos; se qualquer blob falhar, rollback completo e `analysis_status='failed'`.
+Gravar `analysis_results`, `beat_grids` e `waveform_levels` juntos; se qualquer blob falhar, rollback completo e `analysis_status='failed'`. Na mesma transação, substituir no registro da faixa o BPM/key efetivos antes gravados pelos valores detectados válidos. As tags do arquivo não são reescritas; se uma detecção for inválida, o valor anterior é preservado.
 
 - [ ] **Step 4: Atualizar cache key**
 
@@ -1172,10 +1172,14 @@ Reutilizar quando `file_size`, `file_mtime_ms`, `analyzer_version` e `model_vers
 
 `PlaylistComponent` deve inserir/atualizar o track e salvar imediatamente, mas **nunca submeter análise na importação ou reabertura**. Remover `BpmDetectionJob` e `bpmPool` duplicados. No menu de contexto da faixa, adicionar **Verificar** para faixa `not_analyzed`/`failed`/`cancelled` e **Verificar novamente** para faixa já `done`; somente esse comando explícito atualiza o status para `queued` e submete o job ao `AnalysisService`. A ação deve operar na faixa clicada com o botão direito.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Aplicar as colunas exatas da playlist**
+
+A tabela visível deve ter exatamente `# | Título | Artista | Álbum | BPM | Tempo | Tonalidade`. `Tempo` é a duração (`m:ss`); `Tonalidade` prefere o Camelot detectado e cai para a key clássica efetiva. `Gênero` e `Rating` continuam persistidos, mas saem da visualização.
+
+- [ ] **Step 7: Commit**
 
 ```bash
-git add Source/AnalysisService.h Source/AnalysisService.cpp Source/LibraryDatabase.h Source/LibraryDatabase.cpp Source/PlaylistComponent.h Source/PlaylistComponent.cpp tests/test_analysis_pipeline.cpp tests/test_library_database.cpp
+git add Source/AnalysisService.h Source/AnalysisService.cpp Source/LibraryDatabase.h Source/LibraryDatabase.cpp Source/PlaylistComponent.h Source/PlaylistComponent.cpp Source/Song.h Source/Song.cpp tests/test_analysis_pipeline.cpp tests/test_library_database.cpp tests/test_playlist_component.cpp
 git commit -m "feat(analysis): queue and persist library analysis jobs"
 ```
 
