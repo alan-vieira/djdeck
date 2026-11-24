@@ -24,7 +24,8 @@
 - Linear é o modo padrão; Dynamic só é escolhido pelo usuário ou por uma futura detecção confiável de não-linearidade.
 - Tempo da grade é persistido em milissegundos; a sample rate do arquivo não é a unidade canônica.
 - Chave Camelot usa a tabela Harmonia canônica 1–12 × A/B; a tabela atual em `CamelotKeyComponent.cpp` está incorreta.
-- SQLCipher é fase posterior; esta fase usa SQLite padrão local e não promete compatibilidade com o banco do Rekordbox.
+- O djdeck usa SQLite padrão local **sem criptografia do banco**: sem SQLCipher, sem `PRAGMA key`, sem chave ou senha de abertura. Essa é uma decisão definitiva do projeto; não haverá fase futura de criptografia do banco.
+- O djdeck **não importa nem migra** bancos, coleções, playlists ou grades do Rekordbox, Serato, Traktor, Engine DJ ou qualquer outro software de DJ. A única migração de persistência é do `library.xml` legado do próprio djdeck para o `library.sqlite` do próprio djdeck. Referências ao Rekordbox neste plano são apenas de UI/comportamento e não implicam migração ou importação.
 - **Licença do Beat This! verificada em 2026-11-21: MIT** — tanto o código
   quanto os pesos publicados (`small0`/`final0`), pelo `LICENSE` oficial do
   repositório `CPJKU/beat_this` (Copyright (c) 2024 Institute of Computational
@@ -285,7 +286,7 @@ git add Source/BeatGrid.h Source/BeatGrid.cpp Source/LibraryDatabase.h Source/Li
 git commit -m "feat(db): add track analysis schema and beat grid codec"
 ```
 
-### Task 3: Migrar biblioteca XML sem perder a coleção existente
+### Task 3: Migrar a biblioteca XML própria do djdeck para SQLite sem perder a coleção existente
 
 **Files:**
 - Modify: `Source/LibraryStore.h/.cpp`, `Source/LibraryDatabase.h/.cpp`, `Source/PlaylistComponent.cpp`
@@ -931,7 +932,7 @@ a faixa inteira ja e barata em tempo de modelo; o custo dominante e o
 **KeyFinder 3.0 (`ifeelvoid/keyfinder`) — descartado, por doez motivos
 verificados no fonte (2026-11-22).** Vale registrar porque e o repositorio
 de deteccao de tom mais "parecido com o djdeck" que existe hoje (app DJ +
-plugin VST3 em JUCE + deteccao de key **e** BPM + export Rekordbox XML):
+plugin VST3 em JUCE + deteccao de key **e** BPM):
 
 1. **LICENCA DOS PESOS: CC BY-SA 4.0.** O `LICENSE` do repo e MIT, mas o
    `packaging/CREDITS.txt` e o cabecalho de `KeyFinderVST/Source/KeyModelWeights.h`
@@ -1024,9 +1025,10 @@ treinado** — nao ha parametro a escolher. Isso elimina uma decisao e uma
 fonte de variacao entre execucoes.
 
 **Medicao de acerto (portao da task):** o detector so esta pronto quando
-houver um numero **reproduzivel**. Metodo recomendado (o que a industria faz):
-exportar a biblioteca de teste em XML do Rekordbox e usar `INITIALKEY`
-como ground truth. Medir e reportar:
+houver um numero **reproduzivel**. Metodo: usar um manifesto neutro e
+versionado do proprio djdeck (CSV ou JSON), com `path`, `content_hash` e
+ground truth rotulado por humano. O benchmark **nao** depende de exportar ou
+importar biblioteca de software de DJ. Medir e reportar:
 - **acerto exato** (nota + modo + Camelot);
 - separado: **mode-flip** (C maior vs A menor), **relativo**, **quinta
   justa** — sao erros diferentes, com correcoes diferentes;
@@ -1061,7 +1063,7 @@ e o modelo. Para esta task:
    **GiantSteps+ v2** (faixas inteiras) sao **corpos diferentes**, com
    protocolos diferentes. Nao comparar os dois numeros diretamente — o
    `openkeyscan3.pt` foi medido no GiantSteps Key; o corpus do djdeck deve
-   ser **rotulado por um humano** (o `INITIALKEY` do Rekordbox), e o
+   ser **rotulado por um humano** em um manifesto neutro do proprio djdeck, e o
    **numero do modelo vem do upstream** como referencia de ordem de
    grandeza, nao como alvo identico.
 
@@ -1585,5 +1587,4 @@ git commit -m "docs: describe offline analysis and beat grid editor"
 - SQLite C/C++ interface: https://sqlite.org/cintro.html
 - SQLite UPSERT: https://sqlite.org/lang_upsert.html
 - madmom code/model licenses: https://github.com/CPJKU/madmom/blob/main/LICENSE
-- Rekordbox 6 database format and SQLCipher: https://pyrekordbox.readthedocs.io/en/latest/formats/db6.html
 - DJUCED Linear/Dynamic grids: https://www.djuced.com/kb/how-to-use-linear-and-dynamic-beat-grids/
