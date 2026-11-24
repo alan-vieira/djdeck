@@ -8,6 +8,7 @@
 #include "Song.h"
 #include "PlaylistDragPayload.h"
 #include "TagLibReader.h"
+#include "LibraryDatabase.h"
 
 // Componente de biblioteca/playlist.
 // Exibe uma TableListBox de faixas importadas e permite arrastar uma faixa
@@ -91,7 +92,7 @@ private:
     void loadLibrary();
 
     // Grava a biblioteca no disco.
-    void saveLibrary() const;
+    void saveLibrary();
 
     juce::TableListBox playlistTable;
     juce::TextButton addButton{ "Adicionar faixa" };
@@ -101,6 +102,9 @@ private:
 
     // Leitor de metadados (TagLib). Compartilhado entre as faixas.
     TagLibReader metadataReader;
+
+    // Fonte da verdade da biblioteca (SQLite). Aberta no construtor.
+    LibraryDatabase libraryDb;
 
     juce::FileChooser fileChooser{ "Selecione arquivos de áudio",
                                    juce::File(),

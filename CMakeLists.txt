@@ -247,6 +247,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/CamelotKeyComponent.cpp
         Source/DeckHeaderComponent.cpp
         Source/LibraryDatabase.cpp
+        Source/LibraryStore.cpp
         Source/BeatGrid.cpp
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).

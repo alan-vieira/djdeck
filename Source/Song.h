@@ -21,6 +21,14 @@ struct Song
     double bpm = 0.0;          // 0 = desconhecido
     int rating = 0;            // 0..5 estrelas
 
+    // Identidade e estado de analise persistidos no SQLite (fonte da verdade
+    // da biblioteca desde a Task 3). trackId = -1 significa "ainda nao
+    // persistido". content_hash fica vazio ate o pipeline de hash (Task 7).
+    juce::int64 trackId = -1;
+    juce::String contentHash;
+    juce::String analysisStatus = "not_analyzed";
+    juce::String analysisError;
+
     Song() = default;
     explicit Song(const juce::File& f);
 

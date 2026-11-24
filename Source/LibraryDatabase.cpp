@@ -56,6 +56,14 @@ bool Statement::step()
     return sqlite3_step (stmt) == SQLITE_ROW;
 }
 
+int Statement::stepRaw()
+{
+    if (stmt == nullptr)
+        return SQLITE_ERROR;
+
+    return sqlite3_step (stmt);
+}
+
 void Statement::reset()
 {
     if (stmt != nullptr)
@@ -269,7 +277,7 @@ bool LibraryDatabase::initSchemaV1 ()
         "  tagged_key TEXT,"
         "  rating INTEGER NOT NULL DEFAULT 0,"
         "  duration_seconds REAL NOT NULL DEFAULT 0,"
-        "  analysis_status TEXT NOT NULL DEFAULT 'queued',"
+        "  analysis_status TEXT NOT NULL DEFAULT 'not_analyzed',"
         "  analysis_error TEXT NOT NULL DEFAULT '',"
         "  created_at INTEGER NOT NULL,"
         "  updated_at INTEGER NOT NULL"
@@ -326,4 +334,323 @@ void LibraryDatabase::recordError (int resultCode) const
         lastError = juce::String::fromUTF8 (sqlite3_errmsg (dbHandle));
     else
         lastError = "SQLite error " + juce::String (resultCode);
+}
+
+//==============================================================================
+juce::Array<Song> LibraryDatabase::loadTracks()
+{
+    juce::Array<Song> result;
+
+    Statement s;
+    if (! prepare (
+            "SELECT id, path, content_hash, title, artist, album, genre, year, "
+            "track_number, tagged_bpm, tagged_key, rating, duration_seconds, "
+            "analysis_status, analysis_error FROM tracks",
+            s))
+        return result;
+
+    while (s.step())
+    {
+        Song song;
+        song.trackId = s.columnInt64 (0);
+        song.file = juce::File (s.columnText (1));
+        song.contentHash = s.columnText (2);
+        song.title = s.columnText (3);
+        song.artist = s.columnText (4);
+        song.album = s.columnText (5);
+        song.genre = s.columnText (6);
+        song.year = s.columnText (7);
+        song.trackNumber = s.columnText (8);
+        song.bpm = s.columnDouble (9);
+        song.key = s.columnText (10);
+        song.rating = static_cast<int> (s.columnInt64 (11));
+        song.lengthInSeconds = s.columnDouble (12);
+        song.analysisStatus = s.columnText (13);
+        song.analysisError = s.columnText (14);
+        result.add (song);
+    }
+
+    s.reset();
+    return result;
+}
+
+//==============================================================================
+juce::int64 LibraryDatabase::upsertTrack (const Song& song)
+{
+    Statement s;
+    if (! prepare (
+            "INSERT INTO tracks (path, content_hash, file_size, file_mtime_ms, title, artist, album, "
+            "genre, year, track_number, tagged_bpm, tagged_key, rating, duration_seconds, "
+            "analysis_status, analysis_error, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_analyzed', ?, ?, ?) "
+            "ON CONFLICT(path) DO UPDATE SET "
+            // content_hash nao e apagado por um hash vazio na memoria: so
+            // sobrescreve quando o novo hash nao for vazio (Task 7 e quem
+            // gerencia hashes).
+            "content_hash = CASE WHEN excluded.content_hash <> '' THEN excluded.content_hash ELSE tracks.content_hash END, "
+            "file_size = excluded.file_size, "
+            "file_mtime_ms = excluded.file_mtime_ms, "
+            "title = excluded.title, "
+            "artist = excluded.artist, "
+            "album = excluded.album, "
+            "genre = excluded.genre, "
+            "year = excluded.year, "
+            "track_number = excluded.track_number, "
+            "tagged_bpm = excluded.tagged_bpm, "
+            "tagged_key = excluded.tagged_key, "
+            "rating = excluded.rating, "
+            "duration_seconds = excluded.duration_seconds, "
+            "updated_at = excluded.updated_at",
+            s))
+        return -1;
+
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    const juce::String path = song.file.getFullPathName();
+
+    if (! s.bindText (1, path)             || ! s.bindText (2, song.contentHash) ||
+        ! s.bindInt64 (3, song.file.getSize()) || ! s.bindInt64 (4, song.file.getLastModificationTime().toMilliseconds()) ||
+        ! s.bindText (5, song.title)        || ! s.bindText (6, song.artist) ||
+        ! s.bindText (7, song.album)        || ! s.bindText (8, song.genre) ||
+        ! s.bindText (9, song.year)         || ! s.bindText (10, song.trackNumber) ||
+        ! s.bindDouble (11, song.bpm)       || ! s.bindText (12, song.key) ||
+        ! s.bindInt64 (13, song.rating)     || ! s.bindDouble (14, song.lengthInSeconds) ||
+        ! s.bindText (15, song.analysisError) || ! s.bindInt64 (16, now) ||
+        ! s.bindInt64 (17, now))
+        return -1;
+
+    if (s.stepRaw() != SQLITE_DONE)
+    {
+        s.reset();
+        return -1;
+    }
+
+    // last_insert_rowid() nao e confiavel apos ON CONFLICT DO UPDATE: ele
+    // devolve o id da ultima linha inserida por um INSERT comum, nao o id da
+    // linha existente atualizada pelo conflito. Resolve o id real pelo path.
+    juce::int64 id = -1;
+    Statement rowid;
+    if (prepare ("SELECT id FROM tracks WHERE path = ?", rowid) && rowid.bindText (1, path) && rowid.step())
+        id = rowid.columnInt64 (0);
+    rowid.reset();
+    s.reset();
+    return id;
+}
+
+//==============================================================================
+bool LibraryDatabase::updateTrackMetadata (const Song& song)
+{
+    if (song.trackId < 0)
+        return false;
+
+    Statement s;
+    if (! prepare (
+            "UPDATE tracks SET path = ?, content_hash = CASE WHEN ? <> '' THEN ? ELSE content_hash END, "
+            "file_size = ?, file_mtime_ms = ?, "
+            "title = ?, artist = ?, album = ?, genre = ?, year = ?, track_number = ?, "
+            "tagged_bpm = ?, tagged_key = ?, rating = ?, duration_seconds = ?, updated_at = ? "
+            "WHERE id = ?",
+            s))
+        return false;
+
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    const juce::String path = song.file.getFullPathName();
+
+    if (! s.bindText (1, path)                                  || ! s.bindText (2, song.contentHash) ||
+        ! s.bindText (3, song.contentHash)                      || ! s.bindInt64 (4, song.file.getSize()) ||
+        ! s.bindInt64 (5, song.file.getLastModificationTime().toMilliseconds()) ||
+        ! s.bindText (6, song.title)                            || ! s.bindText (7, song.artist) ||
+        ! s.bindText (8, song.album)                            || ! s.bindText (9, song.genre) ||
+        ! s.bindText (10, song.year)                            || ! s.bindText (11, song.trackNumber) ||
+        ! s.bindDouble (12, song.bpm)                           || ! s.bindText (13, song.key) ||
+        ! s.bindInt64 (14, song.rating)                         || ! s.bindDouble (15, song.lengthInSeconds) ||
+        ! s.bindInt64 (16, now)                                 || ! s.bindInt64 (17, song.trackId))
+        return false;
+
+    const bool ok = s.stepRaw() == SQLITE_DONE && sqlite3_changes (dbHandle) > 0;
+    s.reset();
+    return ok;
+}
+
+//==============================================================================
+bool LibraryDatabase::updateAnalysisStatus (juce::int64 trackId,
+                                            const juce::String& status,
+                                            const juce::String& error)
+{
+    Statement s;
+    if (! prepare ("UPDATE tracks SET analysis_status = ?, analysis_error = ?, updated_at = ? WHERE id = ?", s))
+        return false;
+
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    if (! s.bindText (1, status) || ! s.bindText (2, error) ||
+        ! s.bindInt64 (3, now) || ! s.bindInt64 (4, trackId))
+        return false;
+
+    const bool ok = s.stepRaw() == SQLITE_DONE && sqlite3_changes (dbHandle) > 0;
+    s.reset();
+    return ok;
+}
+
+//==============================================================================
+bool LibraryDatabase::replaceTracks (const juce::Array<Song>& songs)
+{
+    if (! execute ("BEGIN"))
+        return false;
+
+    bool ok = true;
+
+    // Upsert de cada faixa da playlist.
+    for (int i = 0; i < songs.size() && ok; ++i)
+        ok = upsertTrack (songs.getReference (i)) > 0;
+
+    // Remove do banco as faixas que sairam da playlist. As linhas de
+    // analise/grade/onda delas caem pelo cascade da chave estrangeira; faixas
+    // que permanecem na lista nao perdem suas linhas de analise.
+    if (ok)
+    {
+        Statement allPaths;
+        if (! prepare ("SELECT path FROM tracks", allPaths))
+            ok = false;
+        else
+        {
+            juce::Array<juce::String> dbPaths;
+            while (allPaths.step())
+                dbPaths.add (allPaths.columnText (0));
+            allPaths.reset();
+
+            Statement del;
+            if (! prepare ("DELETE FROM tracks WHERE path = ?", del))
+                ok = false;
+            else
+            {
+                for (const auto& path : dbPaths)
+                {
+                    bool stillPresent = false;
+                    for (const auto& song : songs)
+                        if (song.file.getFullPathName() == path)
+                        {
+                            stillPresent = true;
+                            break;
+                        }
+                    if (! stillPresent)
+                    {
+                        if (! del.bindText (1, path) || del.stepRaw() != SQLITE_DONE)
+                        {
+                            ok = false;
+                            break;
+                        }
+                        del.reset();
+                    }
+                }
+            }
+        }
+    }
+
+    if (ok && ! execute ("COMMIT"))
+        ok = false;
+
+    if (! ok)
+    {
+        const bool rollbackOk = execute ("ROLLBACK");
+        juce::ignoreUnused (rollbackOk);
+        return false;
+    }
+
+    return true;
+}
+
+//==============================================================================
+int LibraryDatabase::migrateFromXml (const juce::Array<Song>& songs)
+{
+    // O banco ja tem autoridade: nao reimporta o XML sobre uma biblioteca existente.
+    juce::int64 existing = 0;
+    {
+        Statement s;
+        if (! prepare ("SELECT COUNT(*) FROM tracks", s))
+            return 0;
+        if (s.step())
+            existing = s.columnInt64 (0);
+        s.reset();
+    }
+    if (existing > 0)
+        return 0;
+
+    // Uma transacao so: begin, insere/atualiza cada faixa, commit. Qualquer
+    // falha desfaz tudo e retorna 0 — nenhuma faixa parcial sobrevive.
+    if (! execute ("BEGIN"))
+        return 0;
+
+    Statement upsert;
+    if (! prepare (
+            "INSERT INTO tracks (path, content_hash, file_size, file_mtime_ms, title, artist, album, "
+            "genre, year, track_number, tagged_bpm, tagged_key, rating, duration_seconds, "
+            "analysis_status, analysis_error, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_analyzed', ?, ?, ?) "
+            "ON CONFLICT(path) DO UPDATE SET "
+            "content_hash = excluded.content_hash, "
+            "file_size = excluded.file_size, "
+            "file_mtime_ms = excluded.file_mtime_ms, "
+            "title = excluded.title, "
+            "artist = excluded.artist, "
+            "album = excluded.album, "
+            "genre = excluded.genre, "
+            "year = excluded.year, "
+            "track_number = excluded.track_number, "
+            "tagged_bpm = excluded.tagged_bpm, "
+            "tagged_key = excluded.tagged_key, "
+            "rating = excluded.rating, "
+            "duration_seconds = excluded.duration_seconds, "
+            "updated_at = excluded.updated_at",
+            upsert))
+    {
+        const bool rollbackOk = execute ("ROLLBACK");
+        juce::ignoreUnused (rollbackOk);
+        return 0;
+    }
+
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    bool ok = true;
+
+    for (int i = 0; i < songs.size() && ok; ++i)
+    {
+        const auto& song = songs.getReference (i);
+        const juce::String path = song.file.getFullPathName();
+
+        upsert.reset();
+        if (! upsert.bindText (1, path) ||
+            ! upsert.bindText (2, song.contentHash) ||
+            ! upsert.bindInt64 (3, song.file.getSize()) ||
+            ! upsert.bindInt64 (4, song.file.getLastModificationTime().toMilliseconds()) ||
+            ! upsert.bindText (5, song.title) ||
+            ! upsert.bindText (6, song.artist) ||
+            ! upsert.bindText (7, song.album) ||
+            ! upsert.bindText (8, song.genre) ||
+            ! upsert.bindText (9, song.year) ||
+            ! upsert.bindText (10, song.trackNumber) ||
+            ! upsert.bindDouble (11, song.bpm) ||
+            ! upsert.bindText (12, song.key) ||
+            ! upsert.bindInt64 (13, song.rating) ||
+            ! upsert.bindDouble (14, song.lengthInSeconds) ||
+            ! upsert.bindText (15, song.analysisError) ||
+            ! upsert.bindInt64 (16, now) ||
+            ! upsert.bindInt64 (17, now))
+        {
+            ok = false;
+            break;
+        }
+
+        if (upsert.stepRaw() != SQLITE_DONE)
+            ok = false;
+    }
+
+    if (ok && ! execute ("COMMIT"))
+        ok = false;
+
+    if (! ok)
+    {
+        const bool rollbackOk = execute ("ROLLBACK");
+        juce::ignoreUnused (rollbackOk);
+        return 0;
+    }
+
+    return static_cast<int> (songs.size());
 }

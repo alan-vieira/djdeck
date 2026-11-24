@@ -3,9 +3,8 @@
 #include <juce_core/juce_core.h>
 
 //==============================================================================
-juce::File LibraryStore::getLibraryFile()
+juce::File LibraryStore::getAppFolder()
 {
-    // No Windows: C:\Users\<usuario>\AppData\Roaming\djdeck\library.xml
     auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
 
     if (folder == juce::File())
@@ -16,14 +15,66 @@ juce::File LibraryStore::getLibraryFile()
     if (! folder.exists())
         folder.createDirectory();
 
-    return folder.getChildFile ("library.xml");
+    return folder;
 }
 
 //==============================================================================
+juce::File LibraryStore::getLibraryFile()
+{
+    // No Windows: C:\Users\<usuario>\AppData\Roaming\djdeck\library.xml
+    return getAppFolder().getChildFile ("library.xml");
+}
+
+//==============================================================================
+juce::File LibraryStore::getDatabaseFile()
+{
+    // SQLite: %APPDATA%\djdeck\library.sqlite
+    return getAppFolder().getChildFile ("library.sqlite");
+}
+
+//==============================================================================
+juce::File LibraryStore::getBackupPath (const juce::File& xmlFile)
+{
+    const auto baseName = xmlFile.getFileName() + ".migrated";
+    auto candidate = xmlFile.getSiblingFile (baseName);
+
+    if (! candidate.existsAsFile())
+        return candidate;
+
+    for (int i = 1; ; ++i)
+    {
+        candidate = xmlFile.getSiblingFile (baseName + juce::String (".") + juce::String (i));
+        if (! candidate.existsAsFile())
+            return candidate;
+    }
+}
+
+//==============================================================================
+bool LibraryStore::backupXmlFile (const juce::File& xmlFile)
+{
+    if (! xmlFile.existsAsFile())
+        return false;
+
+    // Renomeia/move, nunca apaga a fonte. O nome de backup nao colide com
+    // backups anteriores.
+    const auto backup = getBackupPath (xmlFile);
+    return xmlFile.moveFileTo (backup);
+}
+
 bool LibraryStore::save (const juce::Array<Song>& songs)
 {
-    const auto file = getLibraryFile();
+    return saveToFile (songs, getLibraryFile());
+}
 
+//==============================================================================
+bool LibraryStore::save (const juce::Array<Song>& songs, const juce::File& xmlFile)
+{
+    return saveToFile (songs, xmlFile);
+}
+
+//==============================================================================
+bool LibraryStore::saveToFile (const juce::Array<Song>& songs, const juce::File& xmlFile)
+{
     juce::XmlElement root ("djdeckLibrary");
 
     root.setAttribute ("version", 1);
@@ -47,15 +98,15 @@ bool LibraryStore::save (const juce::Array<Song>& songs)
 
     // Escreve num arquivo temporario e renomeia: se o app cair no meio da
     // escrita, a biblioteca anterior nao e perdida.
-    const auto tempFile = file.getSiblingFile ("library.xml.tmp");
+    const auto tempFile = xmlFile.getSiblingFile (xmlFile.getFileName() + ".tmp");
 
     // writeTo() e a API atual do JUCE 9; writeToFile() esta depreciada.
     if (! root.writeTo (tempFile))
         return false;
 
     // No Windows o rename falha se o destino existir — apaga o antigo antes.
-    file.deleteFile();
-    tempFile.moveFileTo (file);
+    xmlFile.deleteFile();
+    tempFile.moveFileTo (xmlFile);
 
     return true;
 }
@@ -63,11 +114,21 @@ bool LibraryStore::save (const juce::Array<Song>& songs)
 //==============================================================================
 juce::Array<Song> LibraryStore::load()
 {
+    return loadFromFile (getLibraryFile());
+}
+
+//==============================================================================
+juce::Array<Song> LibraryStore::load (const juce::File& xmlFile)
+{
+    return loadFromFile (xmlFile);
+}
+
+//==============================================================================
+juce::Array<Song> LibraryStore::loadFromFile (const juce::File& xmlFile)
+{
     juce::Array<Song> result;
 
-    const auto file = getLibraryFile();
-
-    if (! file.existsAsFile())
+    if (! xmlFile.existsAsFile())
         return result;
 
     // O parsing de XML pode falhar se o arquivo estiver corrompido (ex: entidades
@@ -75,7 +136,7 @@ juce::Array<Song> LibraryStore::load()
     // derrubar o app — o usuario pode reimportar as faixas depois.
     try
     {
-        juce::XmlDocument document (file);
+        juce::XmlDocument document (xmlFile);
 
         // getDocumentElement() retorna um unique_ptr<XmlElement> no JUCE 9.
         // Manter o unique_ptr no escopo (rootPtr) para nao deixar root como

@@ -10,6 +10,7 @@
 // da biblioteca de faixas (Source/LibraryDatabase.*).
 
 #include <juce_core/juce_core.h>
+#include "Song.h"
 
 struct sqlite3;
 struct sqlite3_stmt;
@@ -36,6 +37,11 @@ public:
     // true = houve linha e o cursor esta posicionado nela;
     // false = fim do conjunto (SQLITE_DONE) ou erro.
     [[nodiscard]] bool step();
+
+    // Retorna o codigo bruto do sqlite3_step (SQLITE_ROW, SQLITE_DONE ou um
+    // codigo de erro). Usado por migracao, que precisa distinguir "linha
+    // pronta" de "falha na escrita" dentro de uma transacao.
+    [[nodiscard]] int stepRaw();
 
     // Reinicia o statement para reutilizacao (os binds ja feitos sao mantidos).
     void reset();
@@ -92,6 +98,41 @@ public:
 
     // Ultima mensagem de erro do SQLite (vazia quando a ultima operacao teve sucesso).
     [[nodiscard]] juce::String getLastError() const noexcept { return lastError; }
+
+    //==============================================================================
+    // API de dominio: leitura, escrita e atualizacao de faixas da biblioteca.
+
+    // Carrega todas as faixas persistidas, incluindo o trackId estavel e o
+    // analysisStatus de cada uma. Usada na reabertura (cache de metadados).
+    [[nodiscard]] juce::Array<Song> loadTracks();
+
+    // Insere uma faixa nova ou atualiza os metadados de um path existente
+    // (ON CONFLICT(path)). Nao toca em analysis_status, analysis_error nem em
+    // linhas de analise/grade/onda. Retorna o trackId estavel da faixa.
+    [[nodiscard]] juce::int64 upsertTrack (const Song& song);
+
+    // Atualizacao de metadados mutaveis de uma faixa existente (identificada
+    // por trackId). Preserva analysis_results, beat_grids e waveform_levels.
+    // Nao altera analysis_status/analysis_error.
+    [[nodiscard]] bool updateTrackMetadata (const Song& song);
+
+    // Atualiza apenas o estado de verificacao e o erro de uma faixa.
+    [[nodiscard]] bool updateAnalysisStatus (juce::int64 trackId,
+                                             const juce::String& status,
+                                             const juce::String& error);
+
+    // Substitui todo o conteudo da playlist numa unica transacao: upsert de
+    // cada faixa da lista e remocao das faixas que sairam dela. As linhas de
+    // analise/grade/onda das faixas que permanecem sao preservadas (cascade
+    // apenas remove as das faixas excluidas). Retorna false e faz rollback
+    // se qualquer operacao falhar.
+    [[nodiscard]] bool replaceTracks (const juce::Array<Song>& songs);
+
+    // Migracao transacional e idempotente do XML legado. Retorna o numero de
+    // faixas importadas; retorna 0 e não importa nada se o banco ja contiver
+    // faixas (deixa a biblioteca existente como autoridade). Em caso de
+    // falha no meio do caminho, faz rollback e retorna 0.
+    int migrateFromXml (const juce::Array<Song>& songs);
 
 private:
     // Inicializador de esquema v1 idempotente: cria tabelas/indices com

@@ -44,14 +44,18 @@ PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToU
     playlistTable.addMouseListener (this, true);
 
     // Carrega a biblioteca persistida do disco.
-    try
+    // Abre o banco SQLite (fonte da verdade) e carrega o cache de metadados.
+    // Nunca le os arquivos de audio nem dispara analise automaticamente aqui.
+    if (libraryDb.open (LibraryStore::getDatabaseFile()))
     {
-        loadLibrary();
-    }
-    catch (...)
-    {
-        // Se a leitura da biblioteca falhar, iniciamos com biblioteca vazia.
-        // O usuario pode reimportar as faixas pelo botao "Adicionar faixa".
+        try
+        {
+            loadLibrary();
+        }
+        catch (...)
+        {
+            // Se a leitura falhar, iniciamos com biblioteca vazia.
+        }
     }
 }
 
@@ -66,33 +70,44 @@ PlaylistComponent::~PlaylistComponent()
 //==============================================================================
 void PlaylistComponent::loadLibrary()
 {
-    const auto stored = LibraryStore::load();
-
-    if (stored.isEmpty())
-        return;
-
-    songs = stored;
-
-    // Relê os metadados do arquivo: uma edição feita fora do app (ou por
-    // outro programa de DJ) aparece na próxima vez que o djdeck abre.
-    // Faixas sem BPM na tag sao encaminhadas para a deteccao por analise de
-    // audio (roda em segundo plano, uma por vez).
-    for (int i = 0; i < songs.size(); ++i)
+    try
     {
-        auto& song = songs.getReference (i);
-        readMetadataFor (song);
+        // Cutover XML -> SQLite: se o banco esta vazio e existe um XML legado,
+        // importa uma unica vez. O XML so e renomeado para o backup apos o
+        // commit bem-sucedido da migracao transacional.
+        const auto xmlFile = LibraryStore::getLibraryFile();
 
-        if (song.bpm <= 0.0)
-            detectBpmFor (i);
+        if (xmlFile.existsAsFile() && libraryDb.loadTracks().isEmpty())
+        {
+            if (const auto songsFromXml = LibraryStore::load (xmlFile); !songsFromXml.isEmpty())
+            {
+                if (libraryDb.migrateFromXml (songsFromXml) > 0)
+                    LibraryStore::backupXmlFile (xmlFile);
+            }
+        }
+
+        songs = libraryDb.loadTracks();
+        playlistTable.updateContent();
     }
-
-    playlistTable.updateContent();
+    catch (...)
+    {
+        // Banco ou XML ilegivel: iniciamos com biblioteca vazia.
+        // O usuario pode reimportar as faixas pelo botao "Adicionar faixa".
+        songs.clear();
+        playlistTable.updateContent();
+    }
 }
 
 //==============================================================================
-void PlaylistComponent::saveLibrary() const
+void PlaylistComponent::saveLibrary()
 {
-    LibraryStore::save (songs);
+    if (! libraryDb.isOpen())
+        return;
+
+    // Toda a substituicao da playlist roda numa transacao com rollback em
+    // qualquer falha (ver LibraryDatabase::replaceTracks).
+    const bool replaced = libraryDb.replaceTracks (songs);
+    juce::ignoreUnused (replaced);
 }
 
 //==============================================================================
@@ -278,13 +293,8 @@ void PlaylistComponent::buttonClicked(juce::Button* button)
                                     {
                                         Song song{ f };
                                         readMetadataFor (song);
+                                        song.trackId = libraryDb.upsertTrack (song);
                                         songs.add (song);
-
-                                        // Se o arquivo nao tem BPM na tag,
-                                        // detecta por analise de audio em
-                                        // segundo plano.
-                                        if (song.bpm <= 0.0)
-                                            detectBpmFor (songs.size() - 1);
                                     }
                                     playlistTable.updateContent();
 
@@ -309,15 +319,12 @@ void PlaylistComponent::filesDropped(const juce::StringArray& files, int /*x*/, 
     {
         Song song{ juce::File(f) };
         readMetadataFor (song);
+        song.trackId = libraryDb.upsertTrack (song);
         songs.add(song);
-
-        // Se o arquivo nao tem BPM na tag, detecta por analise de audio.
-        if (song.bpm <= 0.0)
-            detectBpmFor (songs.size() - 1);
     }
     playlistTable.updateContent();
 
-    // Persiste a biblioteca.
+    // Persiste a biblioteca no SQLite.
     saveLibrary();
 }
 

@@ -3,6 +3,7 @@
 
 #include "BeatGrid.h"
 #include "LibraryDatabase.h"
+#include "LibraryStore.h"
 
 #include <juce_core/juce_core.h>
 
@@ -387,6 +388,573 @@ TEST_CASE ("Identidade estável: renomear o path preserva track_id e analise", "
         "WHERE t.content_hash = ? AND ar.analyzer_version = ?",
         "hash-estavel", 3, foundId));
     REQUIRE (foundId == trackId);
+
+    db.close();
+    file.deleteFile();
+}
+
+
+//==============================================================================
+namespace
+{
+// Helpers para os testes de migracao/biblioteca. Todos os caminhos ficam em
+// pastas temporarias — nenhum teste toca no %APPDATA%/djdeck real.
+
+// Cria uma pasta temporaria unica para o teste.
+juce::File tempDirForTest (const juce::String& prefix)
+{
+    juce::Random r;
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                   .getChildFile (prefix + "_" + juce::String (juce::Time::getCurrentTime().toMilliseconds())
+                                  + "_" + juce::String (r.nextInt (100000)));
+    dir.createDirectory();
+    return dir;
+}
+
+// Cria um arquivo de áudio placeholder de verdade (vazio). LibraryStore::load()
+// mantem apenas entradas cujo arquivo existe no disco, entao os placeholders
+// precisam existir para passarem pelo filtro do importador legado.
+juce::File placeholderAudioFile (const juce::File& dir, int index)
+{
+    auto file = dir.getChildFile ("track" + juce::String (index) + ".mp3");
+    file.create();
+    return file;
+}
+
+// Monta 3 faixas com metadados preenchidos e seus arquivos placeholders.
+juce::Array<Song> threeSongs (const juce::File& dir)
+{
+    juce::Array<Song> songs;
+    for (int i = 0; i < 3; ++i)
+    {
+        Song song (placeholderAudioFile (dir, i + 1));
+        song.title = "Titulo " + juce::String (i + 1);
+        song.artist = "Artista " + juce::String (i + 1);
+        song.album = "Album " + juce::String (i + 1);
+        song.genre = "Genero " + juce::String (i + 1);
+        song.key = juce::String ("C#m") + (i == 0 ? juce::String() : juce::String (i));
+        song.year = juce::String (2000 + i);
+        song.trackNumber = juce::String (i + 1);
+        song.bpm = 120.0 + i;
+        song.rating = i + 1;
+        song.lengthInSeconds = 100.0 + i;
+        songs.add (song);
+    }
+    return songs;
+}
+
+} // namespace
+
+//==============================================================================
+TEST_CASE ("Migracao: XML legado com 3 faixas, migrate duas vezes sem duplicar e status not_analyzed", "[Migration][Database]")
+{
+    const auto dir = tempDirForTest ("djdeck_migration");
+    const auto xmlFile = dir.getChildFile ("library.xml");
+
+    const auto songs = threeSongs (dir);
+    REQUIRE (LibraryStore::save (songs, xmlFile));
+
+    // O importador legado mantem so entradas cujo arquivo existe no disco.
+    const auto loaded = LibraryStore::load (xmlFile);
+    REQUIRE (loaded.size() == 3);
+
+    const auto dbFile = tempDbFile ("djdeck_migration_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+
+    const int imported = db.migrateFromXml (loaded);
+    REQUIRE (imported == 3);
+
+    const auto tracks = db.loadTracks();
+    REQUIRE (tracks.size() == 3);
+    for (const auto& track : tracks)
+    {
+        REQUIRE (track.trackId > 0);
+        REQUIRE (track.contentHash.isEmpty()); // content_hash so vem no pipeline de hash (Task 7)
+        REQUIRE (track.analysisStatus == "not_analyzed");
+        REQUIRE (track.analysisError.isEmpty());
+    }
+
+    // Idempotente: rodar novamente nao duplica e nao reimporta o XML.
+    REQUIRE (db.migrateFromXml (loaded) == 0);
+    REQUIRE (db.loadTracks().size() == 3);
+
+    db.close();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("Migracao: falha no meio da transacao faz rollback e zero faixas ficam", "[Migration][Database]")
+{
+    const auto dir = tempDirForTest ("djdeck_rollback");
+    const auto xmlFile = dir.getChildFile ("library.xml");
+
+    const auto songs = threeSongs (dir);
+    REQUIRE (LibraryStore::save (songs, xmlFile));
+    const auto loaded = LibraryStore::load (xmlFile);
+    REQUIRE (loaded.size() == 3);
+
+    const auto dbFile = tempDbFile ("djdeck_rollback_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+
+    // Gatilho de teste que aborta a insercao da segunda faixa em diante, de
+    // forma determinista dentro da transacao de migracao.
+    REQUIRE (db.execute (
+        "CREATE TEMP TRIGGER abort_migration_test BEFORE INSERT ON tracks "
+        "WHEN (SELECT COUNT(*) FROM tracks) > 0 "
+        "BEGIN SELECT RAISE (ABORT, 'test abort migration'); END;"));
+
+    const int imported = db.migrateFromXml (loaded);
+    REQUIRE (imported == 0);
+
+    // Rollback completo: nem a primeira faixa (ja inserida antes do aborto) permanece.
+    REQUIRE (db.loadTracks().isEmpty());
+
+    db.close();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("Migracao: banco ja contido faixas nao reimporta o XML", "[Migration][Database]")
+{
+    const auto dir = tempDirForTest ("djdeck_no_reimport");
+    const auto xmlFile = dir.getChildFile ("library.xml");
+
+    const auto songs = threeSongs (dir);
+    REQUIRE (LibraryStore::save (songs, xmlFile));
+    const auto loaded = LibraryStore::load (xmlFile);
+    REQUIRE (loaded.size() == 3);
+
+    const auto dbFile = tempDbFile ("djdeck_no_reimport_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+
+    // Semente: uma faixa ja autoritativa no banco.
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    {
+        Statement s;
+        REQUIRE (db.prepare ("INSERT INTO tracks (path, title, file_size, file_mtime_ms, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)", s));
+        REQUIRE (s.bindText (1, "PREEXISTING.mp3"));
+        REQUIRE (s.bindText (2, "Preexistente"));
+        REQUIRE (s.bindInt64 (3, 1234));
+        REQUIRE (s.bindInt64 (4, now));
+        REQUIRE (s.bindInt64 (5, now));
+        REQUIRE (s.bindInt64 (6, now));
+        REQUIRE (runDml (s, db));
+    }
+
+    REQUIRE (db.migrateFromXml (loaded) == 0);
+
+    const auto tracks = db.loadTracks();
+    REQUIRE (tracks.size() == 1);
+    REQUIRE (tracks.getReference (0).file.getFileName() == "PREEXISTING.mp3");
+    REQUIRE (tracks.getReference (0).title == "Preexistente");
+
+    db.close();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("Legado: XML corrompido nao trava e devolve biblioteca vazia", "[Database]")
+{
+    const auto dir = tempDirForTest ("djdeck_corrupt");
+    const auto xmlFile = dir.getChildFile ("library.xml");
+    xmlFile.replaceWithText ("\x00\x01\x02 lixo de XML <<< invalido @@@ sem fechar tag");
+
+    const auto songs = LibraryStore::load (xmlFile);
+    REQUIRE (songs.isEmpty());
+
+    // O arquivo corrompido nao e apagado nem renomeado; o usuario pode reimportar depois.
+    REQUIRE (xmlFile.existsAsFile());
+}
+
+//==============================================================================
+TEST_CASE ("Legado: backup nao destrutivo e sem sobrescrever backup existente", "[Migration][Database]")
+{
+    const auto dir = tempDirForTest ("djdeck_backup");
+    const auto xmlFile = dir.getChildFile ("library.xml");
+    xmlFile.replaceWithText ("<djdeckLibrary version=\"1\"></djdeckLibrary>");
+
+    // Primeiro backup: biblioteca.xml.migrated (sem colisao).
+    REQUIRE (LibraryStore::backupXmlFile (xmlFile));
+    REQUIRE (! xmlFile.existsAsFile());          // fonte movida, conteudo preservado no backup
+    const auto firstBackup = dir.getChildFile ("library.xml.migrated");
+    REQUIRE (firstBackup.existsAsFile());
+    REQUIRE (firstBackup.loadFileAsString().contains ("djdeckLibrary"));
+
+    // Mesmo XML recriado: colide com o backup existente -> library.xml.migrated.1
+    xmlFile.replaceWithText ("<djdeckLibrary version=\"1\"></djdeckLibrary>");
+    REQUIRE (LibraryStore::getBackupPath (xmlFile).getFileName() == "library.xml.migrated.1");
+    REQUIRE (LibraryStore::backupXmlFile (xmlFile));
+    REQUIRE (! xmlFile.existsAsFile());
+    const auto secondBackup = dir.getChildFile ("library.xml.migrated.1");
+    REQUIRE (secondBackup.existsAsFile());
+    REQUIRE (firstBackup.existsAsFile());        // backup anterior preservado, nao sobrescrito
+    REQUIRE (secondBackup.loadFileAsString().contains ("djdeckLibrary"));
+
+    // Terceira: usa library.xml.migrated.2.
+    xmlFile.replaceWithText ("<djdeckLibrary version=\"1\"></djdeckLibrary>");
+    REQUIRE (LibraryStore::getBackupPath (xmlFile).getFileName() == "library.xml.migrated.2");
+    REQUIRE (LibraryStore::backupXmlFile (xmlFile));
+    REQUIRE (dir.getChildFile ("library.xml.migrated.2").existsAsFile());
+}
+
+//==============================================================================
+TEST_CASE ("Migracao: metadados sobrevivem (title/artist/album/genre/year/track/BPM/key/rating/duracao)", "[Migration][Database]")
+{
+    const auto dir = tempDirForTest ("djdeck_metadata");
+    const auto xmlFile = dir.getChildFile ("library.xml");
+
+    const auto songs = threeSongs (dir);
+    REQUIRE (LibraryStore::save (songs, xmlFile));
+    const auto loaded = LibraryStore::load (xmlFile);
+    REQUIRE (loaded.size() == 3);
+
+    const auto dbFile = tempDbFile ("djdeck_metadata_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+    REQUIRE (db.migrateFromXml (loaded) == 3);
+
+    const auto tracks = db.loadTracks();
+    REQUIRE (tracks.size() == 3);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto& expected = songs.getReference (i);
+        const auto& actual = tracks.getReference (i);
+        REQUIRE (actual.trackId > 0);
+        REQUIRE (actual.file.getFullPathName() == expected.file.getFullPathName());
+        REQUIRE (actual.title == expected.title);
+        REQUIRE (actual.artist == expected.artist);
+        REQUIRE (actual.album == expected.album);
+        REQUIRE (actual.genre == expected.genre);
+        REQUIRE (actual.year == expected.year);
+        REQUIRE (actual.trackNumber == expected.trackNumber);
+        REQUIRE (actual.bpm == Catch::Approx (expected.bpm));
+        REQUIRE (actual.key == expected.key);
+        REQUIRE (actual.rating == expected.rating);
+        REQUIRE (actual.lengthInSeconds == Catch::Approx (expected.lengthInSeconds));
+        REQUIRE (actual.analysisStatus == "not_analyzed");
+        REQUIRE (actual.analysisError.isEmpty());
+    }
+
+    db.close();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("Banco: gravar, reabrir, atualizar metadata e status; analise/grade preservadas", "[Database]")
+{
+    const auto dbFile = tempDbFile ("djdeck_rw_test.sqlite");
+    juce::int64 trackId = -1;
+
+    {
+        LibraryDatabase db;
+        REQUIRE (db.open (dbFile));
+
+        Song s (juce::File ("A/musica.mp3"));
+        s.title = "Titulo original";
+        s.artist = "Artista original";
+        s.album = "Album";
+        s.genre = "Genero";
+        s.key = "C";
+        s.year = "2020";
+        s.trackNumber = "1";
+        s.bpm = 128.0;
+        s.rating = 4;
+        s.lengthInSeconds = 245.5;
+
+        trackId = db.upsertTrack (s);
+        REQUIRE (trackId > 0);
+        s.trackId = trackId;
+
+        // Um novo track importado inicia como not_analyzed, nunca queued.
+        {
+            auto t = db.loadTracks();
+            REQUIRE (t.size() == 1);
+            REQUIRE (t.getReference (0).analysisStatus == "not_analyzed");
+        }
+
+        REQUIRE (db.updateAnalysisStatus (trackId, "queued", ""));
+    }
+
+    {
+        LibraryDatabase db;
+        REQUIRE (db.open (dbFile));
+
+        auto t = db.loadTracks();
+        REQUIRE (t.size() == 1);
+        REQUIRE (t.getReference (0).trackId == trackId);
+        REQUIRE (t.getReference (0).title == "Titulo original");
+        REQUIRE (t.getReference (0).analysisStatus == "queued");
+
+        // Linhas de analise e grade (como a Task 8 escreveria) existem para o track.
+        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+        {
+            Statement s;
+            REQUIRE (db.prepare (
+                "INSERT INTO analysis_results (track_id, analyzer_version, bpm, bpm_confidence, bpm_source, "
+                "key_classical, key_camelot, key_confidence, model_id, model_version, completed_at) "
+                "VALUES (?, 3, 128.5, 0.9, 'beat_this', 'C major', '8B', 0.95, 'beat_this_small0', '1.0', ?)", s));
+            REQUIRE (s.bindInt64 (1, trackId));
+            REQUIRE (s.bindInt64 (2, now));
+            REQUIRE (runDml (s, db));
+        }
+        {
+            Statement s;
+            REQUIRE (db.prepare (
+                "INSERT INTO beat_grids (track_id, detected_grid, active_grid, updated_at) VALUES (?, X'0011', X'0011', ?)", s));
+            REQUIRE (s.bindInt64 (1, trackId));
+            REQUIRE (s.bindInt64 (2, now));
+            REQUIRE (runDml (s, db));
+        }
+
+        // Atualizacao de metadata nao deve apagar analise nem grade.
+        t.getReference (0).title = "Titulo alterado";
+        t.getReference (0).genre = "Rock";
+        REQUIRE (db.updateTrackMetadata (t.getReference (0)));
+        REQUIRE (db.updateAnalysisStatus (trackId, "done", ""));
+
+        auto t2 = db.loadTracks();
+        REQUIRE (t2.size() == 1);
+        REQUIRE (t2.getReference (0).trackId == trackId);
+        REQUIRE (t2.getReference (0).title == "Titulo alterado");
+        REQUIRE (t2.getReference (0).artist == "Artista original"); // inalterado
+        REQUIRE (t2.getReference (0).genre == "Rock");
+        REQUIRE (t2.getReference (0).analysisStatus == "done");
+        REQUIRE (t2.getReference (0).analysisError.isEmpty());
+
+        juce::int64 n = 0;
+        REQUIRE (readInt64Bound (db, "SELECT COUNT(*) FROM analysis_results WHERE track_id = ?", juce::String (trackId), n));
+        REQUIRE (n == 1);
+        REQUIRE (readInt64Bound (db, "SELECT COUNT(*) FROM beat_grids WHERE track_id = ?", juce::String (trackId), n));
+        REQUIRE (n == 1);
+
+        db.close();
+        dbFile.deleteFile();
+    }
+}
+
+//==============================================================================
+TEST_CASE ("Banco: import e reabertura nao submetem faixa a analise automaticamente", "[Database]")
+{
+    const auto dbFile = tempDbFile ("djdeck_no_analysis_test.sqlite");
+
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+
+    Song s (juce::File ("A/nova.mp3"));
+    s.title = "Nova";
+
+    const auto id = db.upsertTrack (s);
+    REQUIRE (id > 0);
+
+    auto tracks = db.loadTracks();
+    REQUIRE (tracks.size() == 1);
+    REQUIRE (tracks.getReference (0).trackId == id);
+    REQUIRE (tracks.getReference (0).analysisStatus == "not_analyzed");
+    REQUIRE (tracks.getReference (0).analysisError.isEmpty());
+
+    // Reabrir: cache preservado, status nao muda so por reabrir o banco.
+    db.close();
+    LibraryDatabase db2;
+    REQUIRE (db2.open (dbFile));
+
+    tracks = db2.loadTracks();
+    REQUIRE (tracks.size() == 1);
+    REQUIRE (tracks.getReference (0).analysisStatus == "not_analyzed");
+
+    // Atualizacao de metadata nao altera o status de analise.
+    tracks.getReference (0).title = "Renomeada";
+    REQUIRE (db2.updateTrackMetadata (tracks.getReference (0)));
+
+    tracks = db2.loadTracks();
+    REQUIRE (tracks.getReference (0).analysisStatus == "not_analyzed");
+    REQUIRE (tracks.getReference (0).title == "Renomeada");
+
+    db2.close();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+// Le uma coluna de texto vinculando um texto no parametro 1 (apenas testes).
+bool readTextBound (LibraryDatabase& db, const juce::String& sql, const juce::String& bind, juce::String& out)
+{
+    Statement s;
+    if (! db.prepare (sql, s))
+        return false;
+    if (! s.bindText (1, bind))
+        return false;
+    if (! s.step())
+    {
+        s.reset();
+        return false;
+    }
+    out = s.columnText (0);
+    s.reset();
+    return true;
+}
+
+//==============================================================================
+TEST_CASE ("Upsert: stable track id on conflict after another insert", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_upsert_stable_id_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const juce::String pathA = juce::File ("A/musica.mp3").getFullPathName();
+
+    Song a (juce::File ("A/musica.mp3"));
+    a.title = "Faixa A";
+    const auto idA = db.upsertTrack (a);
+    REQUIRE (idA > 0);
+
+    Song b (juce::File ("B/musica.mp3"));
+    b.title = "Faixa B";
+    const auto idB = db.upsertTrack (b);
+    REQUIRE (idB > 0);
+    REQUIRE (idB != idA);
+
+    // Insere outra faixa entre dois upserts de A: last_insert_rowid() nao
+    // pode ser usado para resolver o id de uma linha ja existente.
+    Song c (juce::File ("C/musica.mp3"));
+    c.title = "Faixa C";
+    const auto idC = db.upsertTrack (c);
+    REQUIRE (idC > 0);
+    REQUIRE (idC != idA);
+    REQUIRE (idC != idB);
+
+    // Reupsert A (conflito de path): deve retornar o mesmo id estavel.
+    const auto idA2 = db.upsertTrack (a);
+    REQUIRE (idA2 == idA);
+
+    // Confere contra o banco de verdade.
+    juce::int64 realId = 0;
+    REQUIRE (readInt64Bound (db, "SELECT id FROM tracks WHERE path = ?", pathA, realId));
+    REQUIRE (realId == idA);
+    REQUIRE (realId == idA2);
+
+    db.close();
+    file.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("Upsert: content hash preserved when empty, writable when non-empty", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_upsert_hash_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const juce::String pathA = juce::File ("A/musica.mp3").getFullPathName();
+    Song s (juce::File ("A/musica.mp3"));
+    s.title = "Faixa";
+    s.contentHash = "hash-real-123";
+    const auto id = db.upsertTrack (s);
+    REQUIRE (id > 0);
+
+    juce::String stored;
+    REQUIRE (readTextBound (db, "SELECT content_hash FROM tracks WHERE path = ?", pathA, stored));
+    REQUIRE (stored == "hash-real-123");
+
+    // Upsert com hash vazio na memoria: nao deve apagar o hash armazenado.
+    Song s2 (juce::File ("A/musica.mp3"));
+    s2.title = "Faixa alterada";
+    s2.contentHash = "";
+    REQUIRE (db.upsertTrack (s2) == id);
+    REQUIRE (readTextBound (db, "SELECT content_hash FROM tracks WHERE path = ?", pathA, stored));
+    REQUIRE (stored == "hash-real-123");
+
+    // Upsert com hash novo nao vazio: deve sobrescrever.
+    Song s3 (juce::File ("A/musica.mp3"));
+    s3.contentHash = "hash-novo-456";
+    REQUIRE (db.upsertTrack (s3) == id);
+    REQUIRE (readTextBound (db, "SELECT content_hash FROM tracks WHERE path = ?", pathA, stored));
+    REQUIRE (stored == "hash-novo-456");
+
+    // updateTrackMetadata com hash vazio tambem preserva o armazenado.
+    Song s4 (juce::File ("A/musica.mp3"));
+    s4.trackId = id;
+    s4.contentHash = "";
+    REQUIRE (db.updateTrackMetadata (s4));
+    REQUIRE (readTextBound (db, "SELECT content_hash FROM tracks WHERE path = ?", pathA, stored));
+    REQUIRE (stored == "hash-novo-456");
+
+    db.close();
+    file.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("replaceTracks: transaction failure rolls back, no partial tracks survive", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_replace_rollback_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    // Gatilho que aborta a segunda insercao, de forma deterministica.
+    REQUIRE (db.execute (
+        "CREATE TEMP TRIGGER abort_replace_test BEFORE INSERT ON tracks "
+        "WHEN (SELECT COUNT(*) FROM tracks) > 0 "
+        "BEGIN SELECT RAISE (ABORT, 'test abort replace'); END;"));
+
+    Song a (juce::File ("A/musica.mp3"));
+    a.title = "Faixa A";
+    Song b (juce::File ("B/musica.mp3"));
+    b.title = "Faixa B";
+
+    juce::Array<Song> songs;
+    songs.add (a);
+    songs.add (b);
+
+    REQUIRE (! db.replaceTracks (songs));
+
+    // Rollback completo: nada sobrevive.
+    juce::int64 n = 0;
+    REQUIRE (readInt64 (db, "SELECT COUNT(*) FROM tracks", n));
+    REQUIRE (n == 0);
+
+    db.close();
+    file.deleteFile();
+}
+
+//==============================================================================
+TEST_CASE ("replaceTracks: happy path replaces the whole playlist", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_replace_ok_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    // Semente: faixa ja existente que deve ser removida (nao esta na nova lista).
+    {
+        Statement s;
+        REQUIRE (db.prepare ("INSERT INTO tracks (path, title, file_size, file_mtime_ms, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)", s));
+        REQUIRE (s.bindText (1, "OLD/musica.mp3"));
+        REQUIRE (s.bindText (2, "Antiga"));
+        REQUIRE (s.bindInt64 (3, 100));
+        REQUIRE (s.bindInt64 (4, 1));
+        REQUIRE (s.bindInt64 (5, 1));
+        REQUIRE (s.bindInt64 (6, 1));
+        REQUIRE (runDml (s, db));
+    }
+
+    Song a (juce::File ("A/musica.mp3"));
+    a.title = "Faixa A";
+    Song b (juce::File ("B/musica.mp3"));
+    b.title = "Faixa B";
+
+    juce::Array<Song> songs;
+    songs.add (a);
+    songs.add (b);
+
+    REQUIRE (db.replaceTracks (songs));
+
+    juce::int64 n = 0;
+    REQUIRE (readInt64 (db, "SELECT COUNT(*) FROM tracks", n));
+    REQUIRE (n == 2);
+
+    juce::int64 oldCount = 0;
+    REQUIRE (readInt64Bound (db, "SELECT COUNT(*) FROM tracks WHERE path = ?", "OLD/musica.mp3", oldCount));
+    REQUIRE (oldCount == 0);
 
     db.close();
     file.deleteFile();
