@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Analisar cada faixa uma única vez ao adicioná-la à biblioteca e persistir no SQLite os metadados TagLib, BPM, grade de beats/downbeats, mipmaps da waveform e key detected, para que o deck carregue esses dados sem recalcular análise.
+**Goal:** Persistir no SQLite a biblioteca, seus metadados TagLib e os resultados de uma verificação heavy que só é executada quando o usuário solicita **Verificar / Verificar novamente**. Cada job pesado abre um único `AudioFormatReader`, produz um stream mono 22,05 kHz e distribui os mesmos samples a: (1) frontend Log-Mel/ONNX do Beat This!, (2) análise de key, e (3) construtor de picos da waveform. O modelo ML produz beats e downbeats dinâmicos; o editor converte essa grade em modo Linear ou Dynamic e guarda uma revisão editável separada do resultado detectado.
 
-**Architecture:** Um `AnalysisService` serializado por `juce::ThreadPool` coordena jobs de biblioteca. Cada job abre um único `AudioFormatReader`, produz um stream mono 22,05 kHz e distribui os mesmos samples a: (1) frontend Log-Mel/ONNX do Beat This!, (2) análise de key, e (3) construtor de picos da waveform. O modelo ML produz beats e downbeats dinâmicos; o editor converte essa grade em modo Linear ou Dynamic e guarda uma revisão editável separada do resultado detectado.
+**Comportamento aprovado:** na importação, apenas os metadados leves do TagLib são lidos e gravados automaticamente. Na reabertura, o app usa o cache SQLite sem varrer os arquivos. A análise heavy (BPM detectado, tom, grade de beats/downbeats e waveform) **nunca** começa automaticamente: ela é acionada pelo menu de contexto da faixa por **Verificar** ou **Verificar novamente**. O estado inicial é `not_analyzed`; `queued` significa solicitação explícita do usuário aguardando worker.
 
 **Tech Stack:** C++17, JUCE 9.0.5, SQLite 3.54.1 amalgamation (API C), TagLib 2.3.2, ONNX Runtime 1.32.0, Beat This! `small0` ONNX, Catch2 v3.5.2, CMake/FetchContent, Windows x64/MSVC `/MT`.
 
@@ -67,7 +67,7 @@
 - `CMakeLists.txt` — SQLite, ONNX Runtime, modelo, sources e testes.
 - `Source/LibraryStore.h/.cpp` — manter como importador XML de uma vez; remover XML como armazenamento primário.
 - `Source/Song.h` — carregar IDs/status/resultados do banco, sem duplicar blobs.
-- `Source/PlaylistComponent.h/.cpp` — importar via banco e submeter jobs; remover BPM ad hoc e save XML recorrente.
+- `Source/PlaylistComponent.h/.cpp` — importar via banco; metadados TagLib automáticos somente na importação; análise heavy apenas por comando manual; remover BPM ad hoc e save XML recorrente.
 - `Source/PlaylistDragPayload.h` — transportar `trackId` e snapshot da grade.
 - `Source/MainComponent.h/.cpp` — criar `LibraryDatabase`/`AnalysisService` e propagar grid ao deck e à big waveform.
 - `Source/DeckComponent.h/.cpp` — receber grid/beat jump quantizado e usar BPM persistido.
@@ -213,7 +213,7 @@ CREATE TABLE tracks (
   tagged_key TEXT,
   rating INTEGER NOT NULL DEFAULT 0,
   duration_seconds REAL NOT NULL DEFAULT 0,
-  analysis_status TEXT NOT NULL DEFAULT 'queued',
+  analysis_status TEXT NOT NULL DEFAULT 'not_analyzed',
   analysis_error TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
@@ -297,15 +297,15 @@ git commit -m "feat(db): add track analysis schema and beat grid codec"
 
 - [ ] **Step 1: Escrever teste RED de migração idempotente**
 
-Gerar XML sintético com três faixas, migrar duas vezes e verificar três tracks, nenhum duplicado e status `queued`.
+Gerar XML sintético com três faixas, migrar duas vezes e verificar três tracks, nenhum duplicado e status `not_analyzed`.
 
 - [ ] **Step 2: Implementar migração transacional**
 
-Importar path, tamanho, mtime e metadados; marcar `analysis_status='queued'`. Após commit bem-sucedido, renomear `library.xml` para `library.xml.migrated` sem apagá-lo.
+Importar path, tamanho, mtime e metadados; marcar `analysis_status='not_analyzed'`. Após commit bem-sucedido, renomear `library.xml` para `library.xml.migrated` sem apagá-lo.
 
 - [ ] **Step 3: Migrar a listagem para o banco**
 
-`PlaylistComponent::loadLibrary()` deve ler `tracks` do banco, enfileirar apenas tracks sem resultado válido e manter a lista reativa por callbacks.
+`PlaylistComponent::loadLibrary()` deve ler `tracks` do banco e usar o cache de metadados, sem iniciar análise. Na importação, ler apenas os metadados leves do TagLib e gravá-los no SQLite. A análise heavy só será submetida depois, pelo comando manual **Verificar / Verificar novamente**.
 
 - [ ] **Step 4: Testar idempotência e fallback**
 
@@ -749,7 +749,7 @@ extrator, como tratar ambiguidade) que e melhor isolar em uma task propria.
 
 - [ ] **Step 5: Integrar fallback DSP**
 
-Se ONNX não estiver instalado, o modelo falhar ou produzir menos de dois beats, usar `BpmDetector::estimate` e marcar `bpmSource="fallback_dsp"`; nunca falhar a importação por causa do ML.
+Se ONNX não estiver instalado, o modelo falhar ou produzir menos de dois beats, usar `BpmDetector::estimate` e marcar `bpmSource="fallback_dsp"`; nunca falhar a verificação manual por causa do ML.
 
 - [ ] **Step 6: Testar cancelamento e determinismo**
 
@@ -1162,9 +1162,9 @@ Gravar `analysis_results`, `beat_grids` e `waveform_mipmaps` juntos; se qualquer
 
 Reutilizar quando `file_size`, `file_mtime_ms`, `analyzer_version` e `model_version` coincidirem; reanálise manual limpa apenas `detected_grid`, preservando `active_grid` manual.
 
-- [ ] **Step 5: Integrar importação**
+- [ ] **Step 5: Integrar comando manual de verificação**
 
-`PlaylistComponent` deve inserir/atualizar o track, salvar imediatamente e submeter análise; remover `BpmDetectionJob` e `bpmPool` duplicados.
+`PlaylistComponent` deve inserir/atualizar o track e salvar imediatamente, mas **nunca submeter análise na importação ou reabertura**. Remover `BpmDetectionJob` e `bpmPool` duplicados. No menu de contexto da faixa, adicionar **Verificar** para faixa `not_analyzed`/`failed`/`cancelled` e **Verificar novamente** para faixa já `done`; somente esse comando explícito atualiza o status para `queued` e submete o job ao `AnalysisService`. A ação deve operar na faixa clicada com o botão direito.
 
 - [ ] **Step 6: Commit**
 
@@ -1189,7 +1189,7 @@ Verificar que o grid chega a mini e big waveform e que Beat Jump usa `60/bpm` do
 
 - [ ] **Step 2: Remover detecção no caminho de carga do deck**
 
-O deck não deve iniciar `DeckPlayer::detectBpm`; ele apenas usa o resultado do banco. Arquivo solto fora da biblioteca entra na biblioteca e enfileira análise antes de ser carregado.
+O deck não deve iniciar `DeckPlayer::detectBpm`; ele apenas usa o resultado do banco. Arquivo solto fora da biblioteca entra na biblioteca e fica `not_analyzed`; a análise heavy só é submetida quando o usuário escolhe **Verificar / Verificar novamente**.
 
 - [ ] **Step 3: Adaptar desenho da grade**
 
@@ -1547,7 +1547,7 @@ git commit -m "docs: describe offline analysis and beat grid editor"
 
 ## Acceptance Criteria
 
-- Adicionar uma faixa dispara uma única análise offline; importar a mesma faixa modificada invalida o cache.
+- Adicionar uma faixa lê e grava apenas os metadados leves automaticamente; a análise heavy só ocorre após **Verificar / Verificar novamente**, e importar a mesma faixa modificada invalida o cache.
 - O arquivo é decodificado uma vez por job e nunca carregado integralmente em memória.
 - Beat This! entrega beat/downbeat com o contrato de pré-processamento validado contra Python.
 - Falha/ausência do ONNX degrada para `BpmDetector` DSP sem impedir a importação.
