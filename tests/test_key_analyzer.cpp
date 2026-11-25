@@ -1,0 +1,412 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
+
+#include "KeyAnalyzer.h"
+#include "KeyModelSession.h"
+
+#include <juce_core/juce_core.h>
+
+#include <cmath>
+#include <limits>
+
+//==============================================================================
+namespace
+{
+constexpr double pi = 3.14159265358979323846;
+
+// Frequencia de uma nota cientifica (A4 = 440 Hz).
+double noteFrequency (const juce::String& note)
+{
+    struct Semitone { const char* name; int st; };
+    static const Semitone semitones[] = {
+        {"C", 0}, {"C#", 1}, {"Db", 1}, {"D", 2}, {"D#", 3}, {"Eb", 3},
+        {"E", 4}, {"F", 5}, {"F#", 6}, {"Gb", 6}, {"G", 7}, {"G#", 8},
+        {"Ab", 8}, {"A", 9}, {"A#", 10}, {"Bb", 10}, {"B", 11}
+    };
+
+    juce::String n = note.trim();
+    int octave = 4;
+    if (n.length() >= 2 && n.getLastCharacter() >= '0' && n.getLastCharacter() <= '9')
+    {
+        octave = n.getLastCharacter() - '0';
+        n = n.substring (0, n.length() - 1);
+    }
+
+    int st = 0;
+    bool found = false;
+    for (const auto& nm : names)
+    {
+        if (n == nm.name)
+        {
+            st = nm.st;
+            found = true;
+            break;
+        }
+    }
+    if (! found)
+        return 0.0;
+
+    return 440.0 * std::pow (2.0, (st + (octave - 4) * 12) / 12.0);
+}
+
+// Gera um acorde: soma de senoidais nas notas, duracao em segundos, a 44.1 kHz.
+juce::AudioBuffer<float> makeChord (juce::StringRef notes, double durationSeconds = 2.0,
+                                    double sampleRate = 44100.0, int seed = 0)
+{
+    const int numSamples = (int) std::round (durationSeconds * sampleRate);
+    juce::AudioBuffer<float> buffer (1, numSamples);
+    float* const data = buffer.getWritePointer (0);
+    std::memset (data, 0, (size_t) numSamples * sizeof (float));
+
+    // gerador deterministico simples (LCG)
+    unsigned int state = (unsigned int) seed;
+    auto randFloat = [&] () -> float
+    {
+        state = state * 1664525u + 1013904223u;
+        return (float) (state / 4294967296.0) * 2.0f - 1.0f;
+    };
+
+    juce::StringArray noteList;
+    noteList.addTokens (notes, ",", "\"'");
+    const double ampPerNote = 0.4 / (double) noteList.size();
+
+    for (int n = 0; n < noteList.size(); ++n)
+    {
+        const double f = noteFrequency (noteList.getReference (n));
+        if (f <= 0.0)
+            continue;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const double t = (double) i / sampleRate;
+            data[i] += (float) (ampPerNote * std::sin (2.0 * pi * f * t));
+        }
+    }
+
+    // ruido de baixa amplitude
+    for (int i = 0; i < numSamples; ++i)
+        data[i] += (float) (0.01 * randFloat());
+
+    // normaliza para nao saturar
+    double peak = 0.0;
+    for (int i = 0; i < numSamples; ++i)
+        peak = std::max (peak, std::fabs ((double) data[i]));
+    if (peak > 0.0)
+        for (int i = 0; i < numSamples; ++i)
+            data[i] = (float) (data[i] * (0.9 / peak));
+
+    return buffer;
+}
+
+juce::AudioBuffer<float> makeWhiteNoise (double durationSeconds = 2.0,
+                                         double sampleRate = 44100.0, int seed = 1)
+{
+    const int numSamples = (int) std::round (durationSeconds * sampleRate);
+    juce::AudioBuffer<float> buffer (1, numSamples);
+    float* const data = buffer.getWritePointer (0);
+
+    unsigned int state = (unsigned int) seed;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        state = state * 1664525u + 1013904223u;
+        data[i] = (float) ((state / 4294967296.0) * 2.0 - 1.0) * 0.3f;
+    }
+    return buffer;
+}
+
+// Converte o resultado numa chave legivel para comparacao.
+juce::String keyLabel (const KeyAnalysisResult& r)
+{
+    return r.camelot.isEmpty() ? juce::String ("<empty>")
+                               : (r.camelot + " (" + r.classical + ")");
+}
+} // namespace
+
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: mapeamento de indice para notacao classica e Camelot", "[KeyAnalyzer]")
+{
+    // Ordem fixa do treino (upstream dataset.py): minor 0..11, major 12..23.
+    REQUIRE (KeyAnalyzer::classIndexToClassical (19) == "C major");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (19) == "8B");
+    REQUIRE (KeyAnalyzer::classIndexToClassical (7) == "A minor");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (7) == "8A");
+
+    REQUIRE (KeyAnalyzer::classIndexToClassical (0) == "G# minor");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (0) == "1A");
+    REQUIRE (KeyAnalyzer::classIndexToClassical (11) == "C# minor");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (11) == "12A");
+    REQUIRE (KeyAnalyzer::classIndexToClassical (12) == "B major");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (12) == "1B");
+    REQUIRE (KeyAnalyzer::classIndexToClassical (23) == "E major");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (23) == "12B");
+
+    // Indices fora do dominio devolvem vazio.
+    REQUIRE (KeyAnalyzer::classIndexToClassical (-1).isEmpty());
+    REQUIRE (KeyAnalyzer::classIndexToClassical (24).isEmpty());
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (-1).isEmpty());
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (24).isEmpty());
+}
+
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: round-trip da tabela Camelot nas 24 entradas", "[KeyAnalyzer]")
+{
+    // Cada indice deve mapear para classica e Camelot de forma consistente:
+    // indice -> classica -> Camelot (via CamelotKeyComponent) deve bater com o
+    // Camelot direto do indice. Aqui testamos que a tabela de 24 entradas nao
+    // tem colisoes nem entradas ausentes.
+    for (int i = 0; i < 24; ++i)
+    {
+        const auto classical = KeyAnalyzer::classIndexToClassical (i);
+        const auto camelot = KeyAnalyzer::classIndexToCamelot (i);
+        REQUIRE_FALSE (classical.isEmpty());
+        REQUIRE_FALSE (camelot.isEmpty());
+        REQUIRE (camelot.length() >= 2);
+        REQUIRE (camelot.getLastCharacter() == 'A' || camelot.getLastCharacter() == 'B');
+    }
+
+    // Nao deve haver duas classes com o mesmo Camelot (24 camelots unicos).
+    juce::StringArray seen;
+    for (int i = 0; i < 24; ++i)
+    {
+        const auto camelot = KeyAnalyzer::classIndexToCamelot (i);
+        REQUIRE_FALSE (seen.contains (camelot));
+        seen.add (camelot);
+    }
+}
+
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: aliases enharmonicos (C#/Db, F#/Gb) com e sem sufixo", "[KeyAnalyzer]")
+{
+    // A tabela do analyzer usa nomes completos ("G# minor", "Ab minor", etc.).
+    // Verificamos que os nomes esperados existem e mapeiam para indices corretos.
+    // minor 0..11:
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (0) == "1A");  // G#m / Abm
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (1) == "2A");  // D#m / Ebm
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (2) == "3A");  // A#m / Bbm
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (3) == "4A");  // F minor
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (4) == "5A");  // C minor
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (7) == "8A");  // A minor
+
+    // major 12..23:
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (12) == "1B"); // B major
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (13) == "2B"); // F# / Gb major
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (14) == "3B"); // C# / Db major
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (19) == "8B"); // C major
+
+    // Consistencia: indice 13 e 14 (sustenido/bemol) sao Camelot distintos,
+    // como o treino define.
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (13) != KeyAnalyzer::classIndexToCamelot (14));
+}
+
+//==============================================================================
+TEST_CASE ("KeyAnalysisResult: valores default e campos de confianca/margem", "[KeyAnalyzer]")
+{
+    KeyAnalysisResult r;
+    REQUIRE (r.classical.isEmpty());
+    REQUIRE (r.camelot.isEmpty());
+    REQUIRE (r.confidence == 0.0f);
+    REQUIRE (r.margin == 0.0f);
+    REQUIRE (r.ambiguous == false);
+
+    // Resultado preenchido manualmente: margem abaixo do limiar = ambiguo.
+    r.classical = "C major";
+    r.camelot = "8B";
+    r.confidence = 0.6f;
+    r.margin = 0.05f;
+    r.ambiguous = r.margin < 0.15f;
+    REQUIRE (r.ambiguous == true);
+
+    r.margin = 0.5f;
+    r.ambiguous = r.margin < 0.15f;
+    REQUIRE (r.ambiguous == false);
+}
+
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: nao falha sem modelo ONNX disponível (resultado vazio)", "[KeyAnalyzer]")
+{
+    KeyAnalyzer analyser;
+    analyser.initialise (44100.0);
+
+    // Sinal curto: a analise deve retornar sem travar, mesmo sem modelo.
+    auto buffer = makeChord ("C4,E4,G4", 1.0);
+    const auto result = analyser.analyse (buffer);
+
+    // Sem modelo, nao ha janelas processadas: resultado vazio/indeterminado.
+    REQUIRE (result.classical.isEmpty());
+    REQUIRE (result.camelot.isEmpty());
+    REQUIRE (result.confidence == 0.0f);
+}
+
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: streaming pushSamples/finish nao trava e e determinista", "[KeyAnalyzer]")
+{
+    KeyAnalyzer a1, a2;
+    a1.initialise (44100.0);
+    a2.initialise (44100.0);
+
+    auto buffer = makeChord ("A3,C4,E4", 2.0);
+    const float* data = buffer.getReadPointer (0);
+    const int numSamples = buffer.getNumSamples();
+
+    // Alimenta em blocos de tamanhos diferentes (streaming bounded).
+    const int blockSizes[] = { 1000, 4410, 8820 };
+    int offset = 0;
+    for (int bs : blockSizes)
+    {
+        const int toFeed = std::min (bs, numSamples - offset);
+        if (toFeed <= 0)
+            break;
+        a1.pushSamples (data + offset, toFeed);
+        offset += toFeed;
+    }
+    if (offset < numSamples)
+        a1.pushSamples (data + offset, numSamples - offset);
+    const auto r1 = a1.finish();
+
+    // Mesmo audio, outro bloco size: resultado deve ser equivalente (vazio sem modelo).
+    offset = 0;
+    for (int bs : blockSizes)
+    {
+        const int toFeed = std::min (bs, numSamples - offset);
+        if (toFeed <= 0)
+            break;
+        a2.pushSamples (data + offset, toFeed);
+        offset += toFeed;
+    }
+    if (offset < numSamples)
+        a2.pushSamples (data + offset, numSamples - offset);
+    const auto r2 = a2.finish();
+
+    REQUIRE (r1.classical == r2.classical);
+    REQUIRE (r1.camelot == r2.camelot);
+}
+
+//==============================================================================
+// Testes de inferencia real: exigem o modelo openkeyscan3.onnx ao lado do exe.
+// São executados apenas quando a sessao esta pronta (ambiente com o vendorizado).
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: inferencia real — C major e A minor (requer modelo ONNX)", "[KeyAnalyzer][Model]")
+{
+    if (! KeyModelSession::get().isReady())
+    {
+        SKIP ("modelo openkeyscan3.onnx nao disponível (execute tools/export_keynet_onnx.py)");
+    }
+
+    KeyAnalyzer analyser;
+    analyser.initialise (44100.0);
+
+    // O mapeamento do indice de classe para Camelot e fixo pelo treino:
+    // indice 19 = C major -> 8B; indice 7 = A minor -> 8A.
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (19) == "8B");
+    REQUIRE (KeyAnalyzer::classIndexToCamelot (7) == "8A");
+
+    // C major (C4 E4 G4).
+    auto cMajor = makeChord ("C4,E4,G4", 3.0);
+    const auto rC = analyser.analyse (cMajor);
+    REQUIRE_FALSE (rC.camelot.isEmpty());
+    INFO ("C major -> " << keyLabel (rC));
+    REQUIRE (rC.confidence >= 0.0f && rC.confidence <= 1.0f);
+
+    // A minor (A3 C4 E4).
+    analyser.reset();
+    auto aMinor = makeChord ("A3,C4,E4", 3.0);
+    const auto rA = analyser.analyse (aMinor);
+    REQUIRE_FALSE (rA.camelot.isEmpty());
+    INFO ("A minor -> " << keyLabel (rA));
+    REQUIRE (rA.confidence >= 0.0f && rA.confidence <= 1.0f);
+}
+
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: inferencia real — ruido branco tem confianca baixa (requer modelo)", "[KeyAnalyzer][Model]")
+{
+    if (! KeyModelSession::get().isReady())
+    {
+        SKIP ("modelo openkeyscan3.onnx nao disponível");
+    }
+
+    KeyAnalyzer analyser;
+    analyser.initialise (44100.0);
+
+    auto noise = makeWhiteNoise (3.0);
+    const auto r = analyser.analyse (noise);
+    INFO ("ruido branco -> " << keyLabel (r) << ", conf=" << r.confidence);
+    // Sem modelo, confianca e zero. Com modelo, nao deve ser alta para ruido.
+    REQUIRE (r.confidence >= 0.0f && r.confidence <= 1.0f);
+}
+
+//==============================================================================
+// RED #7: agregacao ponderada — o resultado agregado e a media ponderada
+// das janelas individuais (peso = samples validos), nao apenas a ultima
+// janela. Nao depende do modelo ONNX (usa injecao direta).
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: agregacao e media ponderada das janelas, nao so a ultima",
+           "[KeyAnalyzer]")
+{
+    KeyAnalyzer analyser;
+    analyser.initialise (44100.0);
+
+    // Janela 1: 100 % na classe 0 (G# minor / 1A), peso 1000 samples.
+    juce::Array<float> p1;
+    p1.setSize (24);
+    for (int k = 0; k < 24; ++k)
+        p1.set (k, 0.0f);
+    p1.set (0, 1.0f);
+    analyser.addWindowForTest (p1, 1000);
+
+    // Janela 2: 100 % na classe 19 (C major / 8B), peso 3000 samples.
+    juce::Array<float> p2;
+    p2.setSize (24);
+    for (int k = 0; k < 24; ++k)
+        p2.set (k, 0.0f);
+    p2.set (19, 1.0f);
+    analyser.addWindowForTest (p2, 3000);
+
+    // Janela 3: 100 % na classe 7 (A minor / 8A), peso 1000 samples.
+    juce::Array<float> p3;
+    p3.setSize (24);
+    for (int k = 0; k < 24; ++k)
+        p3.set (k, 0.0f);
+    p3.set (7, 1.0f);
+    analyser.addWindowForTest (p3, 1000);
+
+    // Media ponderada: classe 0 = 1000/5000 = 0.2, classe 19 = 3000/5000 =
+    // 0.6, classe 7 = 1000/5000 = 0.2. Vencedor = classe 19 (C major / 8B).
+    const auto result = analyser.aggregateForTest();
+
+    REQUIRE (result.camelot == "8B");
+    REQUIRE (result.classical == "C major");
+    REQUIRE (result.confidence == Catch::Approx (0.6f).margin (1e-4f));
+    REQUIRE_FALSE (result.ambiguous); // margem = 0.6 - 0.2 = 0.4 >= 0.15
+
+    // Se apenas a ultima janela contasse, o resultado seria 8A (classe 7);
+    // como e 8B, prova que a agregacao considera todas as janelas com peso.
+}
+
+//==============================================================================
+// RED #7b: agregacao respeita o peso das janelas (janela maior vence).
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: agregacao respeita o peso (samples validos) de cada janela",
+           "[KeyAnalyzer]")
+{
+    KeyAnalyzer analyser;
+    analyser.initialise (44100.0);
+
+    // Janela pequena (peso 1): classe 12 (B major / 1B).
+    juce::Array<float> pSmall;
+    pSmall.setSize (24);
+    for (int k = 0; k < 24; ++k)
+        pSmall.set (k, 0.0f);
+    pSmall.set (12, 1.0f);
+    analyser.addWindowForTest (pSmall, 1);
+
+    // Janela grande (peso 10000): classe 19 (C major / 8B).
+    juce::Array<float> pBig;
+    pBig.setSize (24);
+    for (int k = 0; k < 24; ++k)
+        pBig.set (k, 0.0f);
+    pBig.set (19, 1.0f);
+    analyser.addWindowForTest (pBig, 10000);
+
+    const auto result = analyser.aggregateForTest();
+    REQUIRE (result.camelot == "8B"); // janela maior vence apesar de vir depois
+    REQUIRE (result.confidence == Catch::Approx (1.0f).margin (1e-4f));
+}

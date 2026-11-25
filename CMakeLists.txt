@@ -273,7 +273,9 @@ add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
         "${ONNXRUNTIME_DLL}"           "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
         "${CMAKE_CURRENT_SOURCE_DIR}/models/beat_this_small0.onnx"  "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
         "${CMAKE_CURRENT_SOURCE_DIR}/models/manifest.json"          "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
-    COMMENT "Copiando onnxruntime.dll, modelo e manifesto ao lado do ${PROJECT_NAME}.exe"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3.onnx"      "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3_manifest.json" "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+    COMMENT "Copiando onnxruntime.dll, modelos e manifestos ao lado do ${PROJECT_NAME}.exe"
     VERBATIM)
 
 #===============================================================================
@@ -311,6 +313,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_beat_grid.cpp
         tests/test_beat_this_feature.cpp
         tests/test_analysis_pipeline.cpp
+        tests/test_key_analyzer.cpp   # deteccao de tom (Task 7b)
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -332,6 +335,8 @@ if (DJDECK_ENABLE_TESTS)
         Source/FileHash.cpp
         Source/TrackAnalysisPipeline.cpp
         Source/WaveformPeakBuilder.cpp
+        Source/KeyAnalyzer.cpp          # deteccao de tom (Task 7b)
+        Source/KeyModelSession.cpp      # sessao ONNX do KeyNet (Task 7b)
     )
 
     target_link_libraries(djdeck_tests PRIVATE
@@ -382,5 +387,7 @@ add_custom_command(TARGET djdeck_tests POST_BUILD
         "${ONNXRUNTIME_DLL}"           "$<TARGET_FILE_DIR:djdeck_tests>"
         "${CMAKE_CURRENT_SOURCE_DIR}/models/beat_this_small0.onnx"  "$<TARGET_FILE_DIR:djdeck_tests>"
         "${CMAKE_CURRENT_SOURCE_DIR}/models/manifest.json"          "$<TARGET_FILE_DIR:djdeck_tests>"
-    COMMENT "Copiando onnxruntime.dll, modelo e manifesto ao lado do djdeck_tests.exe"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3.onnx"      "$<TARGET_FILE_DIR:djdeck_tests>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3_manifest.json" "$<TARGET_FILE_DIR:djdeck_tests>"
+    COMMENT "Copiando onnxruntime.dll, modelos e manifestos ao lado do djdeck_tests.exe"
     VERBATIM)

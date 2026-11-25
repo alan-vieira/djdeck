@@ -1,0 +1,117 @@
+{
+  "sample_rate": 44100,
+  "hop_length": 8820,
+  "n_bins": 105,
+  "bins_per_octave": 24,
+  "fmin": 65.0,
+  "index_to_classical": [
+    "G# minor",
+    "D# minor",
+    "A# minor",
+    "F minor",
+    "C minor",
+    "G minor",
+    "D minor",
+    "A minor",
+    "E minor",
+    "B minor",
+    "F# minor",
+    "C# minor",
+    "B major",
+    "F# major",
+    "C# major",
+    "G# major",
+    "D# major",
+    "A# major",
+    "F major",
+    "C major",
+    "G major",
+    "D major",
+    "A major",
+    "E major"
+  ],
+  "index_to_camelot": [
+    "1A",
+    "2A",
+    "3A",
+    "4A",
+    "5A",
+    "6A",
+    "7A",
+    "8A",
+    "9A",
+    "10A",
+    "11A",
+    "12A",
+    "1B",
+    "2B",
+    "3B",
+    "4B",
+    "5B",
+    "6B",
+    "7B",
+    "8B",
+    "9B",
+    "10B",
+    "11B",
+    "12B"
+  ],
+  "cases": {
+    "C major": {
+      "notes": [
+        "C4",
+        "E4",
+        "G4"
+      ],
+      "pytorch_index": 22,
+      "pytorch_camelot": "11B",
+      "pytorch_confidence": 0.14392970502376556,
+      "onnx_index": 22,
+      "onnx_camelot": "11B",
+      "onnx_confidence": 0.14392982423305511,
+      "match": true,
+      "features_shape": [
+        1,
+        1,
+        105,
+        29
+      ]
+    },
+    "A minor": {
+      "notes": [
+        "A3",
+        "C4",
+        "E4"
+      ],
+      "pytorch_index": 10,
+      "pytorch_camelot": "11A",
+      "pytorch_confidence": 0.13777828216552734,
+      "onnx_index": 10,
+      "onnx_camelot": "11A",
+      "onnx_confidence": 0.137778177857399,
+      "match": true,
+      "features_shape": [
+        1,
+        1,
+        105,
+        29
+      ]
+    },
+    "white noise": {
+      "expected_index": null,
+      "pytorch_index": 0,
+      "pytorch_camelot": "1A",
+      "pytorch_confidence": 0.1355896145105362,
+      "onnx_index": 0,
+      "onnx_camelot": "1A",
+      "onnx_confidence": 0.1355896145105362,
+      "low_confidence": true,
+      "features_shape": [
+        1,
+        1,
+        105,
+        29
+      ]
+    }
+  }
+}

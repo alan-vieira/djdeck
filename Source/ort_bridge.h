@@ -33,6 +33,17 @@ int ort_bridge_run_chunk (OrtBridgeSessionH h,
                           const float* input, int totalChunk,
                           float* beatOut, float* downbeatOut);
 
+// Executa o KeyNet: input tem layout [1, 1, nBins, nFrames] (espectrograma
+// CQT log-magnitude) e produz numClasses logitos em logitsOut.
+// Retorna 0 em sucesso.
+int ort_bridge_run_key (OrtBridgeSessionH h,
+                        const float* input, int nBins, int nFrames,
+                        float* logitsOut, int numClasses);
+
+// Valida a assinatura tensor do KeyNet: exatamente 1 entrada chamada "cqt"
+// e 1 saida chamada "logits". Retorna 1 se valida, 0 caso contrario.
+int ort_bridge_validate_key_signature (OrtBridgeSessionH h);
+
 #ifdef __cplusplus
 }
 #endif

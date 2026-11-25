@@ -1,0 +1,147 @@
+{
+  "checkpoint": {
+    "sha256": "5610691be2b3aa21764c5978ca0c2524fcdbf600f09dcbda6c2da937745db600",
+    "size_bytes": 18830452,
+    "url": "https://raw.githubusercontent.com/rekordcloud/openkeyscan-analyzer/master/checkpoints/openkeyscan3.pt"
+  },
+  "classes": {
+    "camelot_mapping": {
+      "A major": 22,
+      "A minor": 7,
+      "A# major": 17,
+      "A# minor": 2,
+      "Ab major": 15,
+      "Ab minor": 0,
+      "B major": 12,
+      "B minor": 9,
+      "Bb major": 17,
+      "Bb minor": 2,
+      "C major": 19,
+      "C minor": 4,
+      "C# major": 14,
+      "C# minor": 11,
+      "D major": 21,
+      "D minor": 6,
+      "D# major": 16,
+      "D# minor": 1,
+      "Db major": 14,
+      "Db minor": 11,
+      "E major": 23,
+      "E minor": 8,
+      "Eb major": 16,
+      "Eb minor": 1,
+      "F major": 18,
+      "F minor": 3,
+      "F# major": 13,
+      "F# minor": 10,
+      "G major": 20,
+      "G minor": 5,
+      "G# major": 15,
+      "G# minor": 0,
+      "Gb major": 13,
+      "Gb minor": 10
+    },
+    "count": 24,
+    "index_to_camelot": [
+      "1A",
+      "2A",
+      "3A",
+      "4A",
+      "5A",
+      "6A",
+      "7A",
+      "8A",
+      "9A",
+      "10A",
+      "11A",
+      "12A",
+      "1B",
+      "2B",
+      "3B",
+      "4B",
+      "5B",
+      "6B",
+      "7B",
+      "8B",
+      "9B",
+      "10B",
+      "11B",
+      "12B"
+    ],
+    "index_to_classical": [
+      "G# minor",
+      "D# minor",
+      "A# minor",
+      "F minor",
+      "C minor",
+      "G minor",
+      "D minor",
+      "A minor",
+      "E minor",
+      "B minor",
+      "F# minor",
+      "C# minor",
+      "B major",
+      "F# major",
+      "C# major",
+      "G# major",
+      "D# major",
+      "A# major",
+      "F major",
+      "C major",
+      "G major",
+      "D major",
+      "A major",
+      "E major"
+    ]
+  },
+  "exporter": {
+    "architecture": "KeyNet(num_classes=24, in_channels=1, Nf=64, p=0.3)",
+    "exporter_kind": "torch.onnx.export",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "opset": 18,
+    "torch": "2.8.0"
+  },
+  "filename": "openkeyscan3.onnx",
+  "inputs": [
+    {
+      "name": "cqt",
+      "shape": [
+        1,
+        1,
+        105,
+        -1
+      ]
+    }
+  ],
+  "model_id": "openkeyscan3",
+  "model_version": "1",
+  "opset": 18,
+  "outputs": [
+    {
+      "name": "logits",
+      "shape": [
+        1,
+        24
+      ]
+    }
+  ],
+  "parity": {
+    "frame_counts": [
+      61,
+      300,
+      1200
+    ],
+    "max_abs_logit_error": 1.6689300537109375e-06,
+    "threshold": 0.0001
+  },
+  "sha256": "4c73d99db6f3e5b4d0bb9ffd8d4160b4cea4d3586ea57e240e48cfa707491086",
+  "size_bytes": 18794759,
+  "upstream": {
+    "commit": "master",
+    "license": "MIT",
+    "license_notice": "Copyright (c) 2025 Alexander Sommer",
+    "repository": "https://github.com/rekordcloud/openkeyscan-analyzer"
+  }
+}

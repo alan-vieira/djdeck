@@ -282,3 +282,69 @@ int ort_bridge_run_chunk (OrtBridgeSessionH h,
     api->ReleaseValue (outputs[1]);
     return 0;
 }
+
+//==============================================================================
+// KeyNet: executa uma inferencia sobre um espectrograma CQT [1,1,nBins,nFrames]
+// e devolve os numClasses logitos.
+int ort_bridge_run_key (OrtBridgeSessionH h,
+                        const float* input, int nBins, int nFrames,
+                        float* logitsOut, int numClasses)
+{
+    if (h == NULL || h->api == NULL || h->session == NULL)
+        return -1;
+
+    const OrtApi* api = h->api;
+    OrtStatus* st = NULL;
+    OrtValue* inputValue = NULL;
+    OrtValue* outputs[1] = { NULL };
+
+    int64_t shape[4] = { 1, 1, (int64_t) nBins, (int64_t) nFrames };
+
+    st = api->CreateTensorAsOrtValue (h->allocator, shape, 4,
+                                      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
+                                      &inputValue);
+    if (st != NULL) { api->ReleaseStatus (st); return -1; }
+
+    float* tensorData = NULL;
+    st = api->GetTensorMutableData (inputValue, (void**) &tensorData);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); return -1; }
+    memcpy (tensorData, input, (size_t) nBins * nFrames * sizeof (float));
+
+    const char* inputNames[1] = { h->inputName };
+    const char* outputNames[1] = { h->outputBeatName }; // reusa o campo do unico output
+    OrtValue* inputs[1] = { inputValue };
+
+    st = api->Run (h->session, NULL, inputNames, inputs, 1,
+                   outputNames, (size_t) 1, outputs);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); return -1; }
+
+    float* logitsData = NULL;
+    st = api->GetTensorMutableData (outputs[0], (void**) &logitsData);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); api->ReleaseValue (outputs[0]); return -1; }
+
+    memcpy (logitsOut, logitsData, (size_t) numClasses * sizeof (float));
+
+    api->ReleaseValue (inputValue);
+    api->ReleaseValue (outputs[0]);
+    return 0;
+}
+
+//==============================================================================
+// Valida a assinatura tensor do KeyNet: 1 entrada "cqt" e 1 saida "logits".
+int ort_bridge_validate_key_signature (OrtBridgeSessionH h)
+{
+    if (h == NULL || h->api == NULL || h->session == NULL)
+        return 0;
+
+    const OrtApi* api = h->api;
+
+    if (h->inputCount != 1 || h->outputCount != 1)
+        return 0;
+
+    if (strcmp (h->inputName, "cqt") != 0)
+        return 0;
+    if (strcmp (h->outputBeatName, "logits") != 0)
+        return 0;
+
+    return 1;
+}
