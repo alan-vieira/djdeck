@@ -12,6 +12,7 @@
 // [1, 1, 105, T] (ver Ruling 2 do Controller: CQT implementado em C++,
 // CNN KeyNet exportado para ONNX). A saida e [1, 24] logitos -> softmax ->
 // 24 probabilidades.
+#include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
 #include <atomic>

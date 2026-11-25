@@ -103,7 +103,7 @@ bool validateManifest (const juce::File& manifestFile, juce::String& errorOut)
     }
     if (in0->getProperty ("name").toString () != expectedInputName)
     {
-        errorOut = "manifesto: input esperado \"" juce::String (expectedInputName)
+        errorOut = "manifesto: input esperado \"" + juce::String (expectedInputName)
                    + "\", obtido \"" + in0->getProperty ("name").toString () + "\"";
         return false;
     }
@@ -123,7 +123,7 @@ bool validateManifest (const juce::File& manifestFile, juce::String& errorOut)
     }
     if (out0->getProperty ("name").toString () != expectedOutputName)
     {
-        errorOut = "manifesto: output esperado \"" juce::String (expectedOutputName)
+        errorOut = "manifesto: output esperado \"" + juce::String (expectedOutputName)
                    + "\", obtido \"" + out0->getProperty ("name").toString () + "\"";
         return false;
     }

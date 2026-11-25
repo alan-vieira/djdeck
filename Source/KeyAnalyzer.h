@@ -41,6 +41,8 @@ struct KeyAnalysisResult
 class KeyAnalyzer
 {
 public:
+    KeyAnalyzer() = default;
+
     // Analisa a faixa inteira (mono a 44.100 Hz) em janelas sobrepostas e
     // devolve o resultado agregado. Nao retem o PCM integral: processa uma
     // janela de cada vez.

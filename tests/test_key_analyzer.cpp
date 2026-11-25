@@ -34,7 +34,7 @@ double noteFrequency (const juce::String& note)
 
     int st = 0;
     bool found = false;
-    for (const auto& nm : names)
+    for (const auto& nm : semitones)
     {
         if (n == nm.name)
         {
@@ -160,7 +160,9 @@ TEST_CASE ("KeyAnalyzer: round-trip da tabela Camelot nas 24 entradas", "[KeyAna
         REQUIRE_FALSE (classical.isEmpty());
         REQUIRE_FALSE (camelot.isEmpty());
         REQUIRE (camelot.length() >= 2);
-        REQUIRE (camelot.getLastCharacter() == 'A' || camelot.getLastCharacter() == 'B');
+        const auto lastChar = camelot.getLastCharacter();
+        const bool lastIsAB = (int) lastChar == (int) 'A' || (int) lastChar == (int) 'B';
+        REQUIRE (lastIsAB);
     }
 
     // Nao deve haver duas classes com o mesmo Camelot (24 camelots unicos).
@@ -304,7 +306,8 @@ TEST_CASE ("KeyAnalyzer: inferencia real — C major e A minor (requer modelo ON
     const auto rC = analyser.analyse (cMajor);
     REQUIRE_FALSE (rC.camelot.isEmpty());
     INFO ("C major -> " << keyLabel (rC));
-    REQUIRE (rC.confidence >= 0.0f && rC.confidence <= 1.0f);
+    REQUIRE (rC.confidence >= 0.0f);
+    REQUIRE (rC.confidence <= 1.0f);
 
     // A minor (A3 C4 E4).
     analyser.reset();
@@ -312,7 +315,8 @@ TEST_CASE ("KeyAnalyzer: inferencia real — C major e A minor (requer modelo ON
     const auto rA = analyser.analyse (aMinor);
     REQUIRE_FALSE (rA.camelot.isEmpty());
     INFO ("A minor -> " << keyLabel (rA));
-    REQUIRE (rA.confidence >= 0.0f && rA.confidence <= 1.0f);
+    REQUIRE (rA.confidence >= 0.0f);
+    REQUIRE (rA.confidence <= 1.0f);
 }
 
 //==============================================================================
@@ -330,7 +334,8 @@ TEST_CASE ("KeyAnalyzer: inferencia real — ruido branco tem confianca baixa (r
     const auto r = analyser.analyse (noise);
     INFO ("ruido branco -> " << keyLabel (r) << ", conf=" << r.confidence);
     // Sem modelo, confianca e zero. Com modelo, nao deve ser alta para ruido.
-    REQUIRE (r.confidence >= 0.0f && r.confidence <= 1.0f);
+    REQUIRE (r.confidence >= 0.0f);
+    REQUIRE (r.confidence <= 1.0f);
 }
 
 //==============================================================================
@@ -346,25 +351,25 @@ TEST_CASE ("KeyAnalyzer: agregacao e media ponderada das janelas, nao so a ultim
 
     // Janela 1: 100 % na classe 0 (G# minor / 1A), peso 1000 samples.
     juce::Array<float> p1;
-    p1.setSize (24);
+    p1.ensureStorageAllocated (24);
     for (int k = 0; k < 24; ++k)
-        p1.set (k, 0.0f);
+        p1.add (0.0f);
     p1.set (0, 1.0f);
     analyser.addWindowForTest (p1, 1000);
 
     // Janela 2: 100 % na classe 19 (C major / 8B), peso 3000 samples.
     juce::Array<float> p2;
-    p2.setSize (24);
+    p2.ensureStorageAllocated (24);
     for (int k = 0; k < 24; ++k)
-        p2.set (k, 0.0f);
+        p2.add (0.0f);
     p2.set (19, 1.0f);
     analyser.addWindowForTest (p2, 3000);
 
     // Janela 3: 100 % na classe 7 (A minor / 8A), peso 1000 samples.
     juce::Array<float> p3;
-    p3.setSize (24);
+    p3.ensureStorageAllocated (24);
     for (int k = 0; k < 24; ++k)
-        p3.set (k, 0.0f);
+        p3.add (0.0f);
     p3.set (7, 1.0f);
     analyser.addWindowForTest (p3, 1000);
 
@@ -392,17 +397,17 @@ TEST_CASE ("KeyAnalyzer: agregacao respeita o peso (samples validos) de cada jan
 
     // Janela pequena (peso 1): classe 12 (B major / 1B).
     juce::Array<float> pSmall;
-    pSmall.setSize (24);
+    pSmall.ensureStorageAllocated (24);
     for (int k = 0; k < 24; ++k)
-        pSmall.set (k, 0.0f);
+        pSmall.add (0.0f);
     pSmall.set (12, 1.0f);
     analyser.addWindowForTest (pSmall, 1);
 
     // Janela grande (peso 10000): classe 19 (C major / 8B).
     juce::Array<float> pBig;
-    pBig.setSize (24);
+    pBig.ensureStorageAllocated (24);
     for (int k = 0; k < 24; ++k)
-        pBig.set (k, 0.0f);
+        pBig.add (0.0f);
     pBig.set (19, 1.0f);
     analyser.addWindowForTest (pBig, 10000);
 
