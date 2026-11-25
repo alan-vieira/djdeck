@@ -591,18 +591,23 @@ bool LibraryDatabase::replaceDetectedBeatGrid (juce::int64 trackId, const BeatGr
 
     const auto detectedBlob = encodeBeatGrid (newlyDetected);
 
-    // Le o active existente, se houver.
+    // Inicia a transacao atomica ANTES de qualquer leitura, para que a
+    // leitura-modificacao-escrita do active seja indivisivel (Ruling 10).
+    if (! execute ("BEGIN IMMEDIATE"))
+        return false;
+
+    bool ok = false;
     BeatGrid existingActive{};
     bool hasExistingActive = false;
+
+    // Le o active existente dentro da transacao (leitura atomicamente ligada
+    // a escrita que se segue).
     {
         Statement s;
         if (! prepare ("SELECT active_grid FROM beat_grids WHERE track_id = ?", s))
-            return false;
+        { (void) execute ("ROLLBACK"); return false; }
         if (! s.bindInt64 (1, trackId))
-        {
-            s.reset();
-            return false;
-        }
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
         if (s.step())
         {
             BeatGrid decoded{};
@@ -628,12 +633,7 @@ bool LibraryDatabase::replaceDetectedBeatGrid (juce::int64 trackId, const BeatGr
         activeBlob = encodeBeatGrid (derived);
     }
 
-    // Escrita transacional: BEGIN IMMEDIATE ... UPSERT ... COMMIT; rollback
-    // em qualquer falha.
-    if (! execute ("BEGIN IMMEDIATE"))
-        return false;
-
-    bool ok = false;
+    // UPSERT dos dois blobs dentro da mesma transacao.
     {
         Statement s;
         if (! prepare ("INSERT INTO beat_grids (track_id, detected_grid, active_grid, updated_at) "
@@ -642,26 +642,15 @@ bool LibraryDatabase::replaceDetectedBeatGrid (juce::int64 trackId, const BeatGr
                        "detected_grid = excluded.detected_grid, "
                        "active_grid = excluded.active_grid, "
                        "updated_at = excluded.updated_at", s))
-        {
-            (void) execute ("ROLLBACK");
-            return false;
-        }
+        { (void) execute ("ROLLBACK"); return false; }
 
         const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
         if (! s.bindInt64 (1, trackId) || ! s.bindBlob (2, detectedBlob)
             || ! s.bindBlob (3, activeBlob) || ! s.bindInt64 (4, now))
-        {
-            s.reset();
-            (void) execute ("ROLLBACK");
-            return false;
-        }
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
 
         if (s.stepRaw() != SQLITE_DONE)
-        {
-            s.reset();
-            (void) execute ("ROLLBACK");
-            return false;
-        }
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
         s.reset();
         ok = true;
     }
