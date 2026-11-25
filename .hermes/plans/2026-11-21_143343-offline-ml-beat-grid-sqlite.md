@@ -1162,8 +1162,8 @@ stems ou de um modelo chord-per-frame, alem de uma timeline editavel).
 
 **Files:**
 - Create: `Source/AnalysisService.h/.cpp`
-- Modify: `Source/LibraryDatabase.h/.cpp`, `Source/PlaylistComponent.h/.cpp`
-- Test: `tests/test_analysis_pipeline.cpp`, `tests/test_library_database.cpp`
+- Modify: `Source/LibraryDatabase.h/.cpp`, `Source/PlaylistComponent.h/.cpp`, `Source/LibraryComponent.h/.cpp`, `Source/MainComponent.h/.cpp`
+- Test: `tests/test_analysis_pipeline.cpp`, `tests/test_library_database.cpp`, `tests/test_playlist_component.cpp`
 
 **Interfaces:**
 - Produces:
@@ -1172,10 +1172,11 @@ stems ou de um modelo chord-per-frame, alem de uma timeline editavel).
 class AnalysisService : private juce::ThreadPool
 {
 public:
-    explicit AnalysisService (LibraryDatabase&);
+    // Conexao SQLite propria no worker, apontando para o mesmo arquivo da GUI.
+    explicit AnalysisService (const juce::File& databaseFile);
     ~AnalysisService();
-    void submit (int trackId, const juce::File&, const juce::String& absolutePath);
-    void cancel (int trackId);
+    void submit (int64 trackId, const juce::File&, const juce::String& absolutePath);
+    void cancel (int64 trackId);
     void setCompletionCallback (std::function<void (const AnalysisResult&)>);
 };
 ```
@@ -1200,6 +1201,8 @@ Reutilizar quando `file_size`, `file_mtime_ms`, `analyzer_version` e `model_vers
 
 `PlaylistComponent` deve inserir/atualizar o track e salvar imediatamente, mas **nunca submeter análise na importação ou reabertura**. Remover `BpmDetectionJob` e `bpmPool` duplicados. No menu de contexto da faixa, adicionar **Verificar** para faixa `not_analyzed`/`failed`/`cancelled` e **Verificar novamente** para faixa já `done`; somente esse comando explícito atualiza o status para `queued` e submete o job ao `AnalysisService`. A ação deve operar na faixa clicada com o botão direito.
 
+`MainComponent` possui a conexão GUI do `LibraryDatabase`; `PlaylistComponent` a recebe por referência. `AnalysisService` abre uma conexão separada para o mesmo arquivo e usa-a na worker, de modo que uma transação do worker só fique visível para a GUI após COMMIT.
+
 - [ ] **Step 6: Aplicar as colunas exatas da playlist**
 
 A tabela visível deve ter exatamente `# | Título | Artista | Álbum | BPM | Tempo | Tonalidade`. `Tempo` é a duração (`m:ss`); `Tonalidade` prefere o Camelot detectado e cai para a key clássica efetiva. `Gênero` e `Rating` continuam persistidos, mas saem da visualização.
@@ -1209,7 +1212,7 @@ Display: BPM com duas casas (`128.00`, desconhecido `--.--`); Tempo `m:ss` (desc
 - [ ] **Step 7: Commit**
 
 ```bash
-git add Source/AnalysisService.h Source/AnalysisService.cpp Source/LibraryDatabase.h Source/LibraryDatabase.cpp Source/PlaylistComponent.h Source/PlaylistComponent.cpp Source/Song.h Source/Song.cpp tests/test_analysis_pipeline.cpp tests/test_library_database.cpp tests/test_playlist_component.cpp
+git add Source/AnalysisService.h Source/AnalysisService.cpp Source/LibraryDatabase.h Source/LibraryDatabase.cpp Source/PlaylistComponent.h Source/PlaylistComponent.cpp Source/LibraryComponent.h Source/LibraryComponent.cpp Source/MainComponent.h Source/MainComponent.cpp Source/Song.h Source/Song.cpp tests/test_analysis_pipeline.cpp tests/test_library_database.cpp tests/test_playlist_component.cpp
 git commit -m "feat(analysis): queue and persist library analysis jobs"
 ```
 
