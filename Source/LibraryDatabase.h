@@ -11,6 +11,7 @@
 
 #include <juce_core/juce_core.h>
 #include "Song.h"
+#include "BeatGrid.h"
 
 struct sqlite3;
 struct sqlite3_stmt;
@@ -33,6 +34,7 @@ public:
     [[nodiscard]] bool bindText (int index, const juce::String& text);
     [[nodiscard]] bool bindInt64 (int index, juce::int64 value);
     [[nodiscard]] bool bindDouble (int index, double value);
+    [[nodiscard]] bool bindBlob (int index, const juce::MemoryBlock& blob);
 
     // true = houve linha e o cursor esta posicionado nela;
     // false = fim do conjunto (SQLITE_DONE) ou erro.
@@ -91,7 +93,7 @@ public:
     [[nodiscard]] bool execute (const juce::String& sql);
 
     // Prepara `sql` para execucao parametrizada. Retorna false em falha.
-    [[nodiscard]] bool prepare (const juce::String& sql, Statement& outStatement);
+    [[nodiscard]] bool prepare (const juce::String& sql, Statement& outStatement) const;
 
     // Versao do esquema (PRAGMA user_version).
     [[nodiscard]] int getUserVersion() const;
@@ -120,6 +122,18 @@ public:
     [[nodiscard]] bool updateAnalysisStatus (juce::int64 trackId,
                                              const juce::String& status,
                                              const juce::String& error);
+
+    //==============================================================================
+    // API de grades de batida (Task 6): detetada e ativa sao registros separados
+    // e sao lidas/escritas explicitamente; nao ha merge implicito.
+    [[nodiscard]] bool loadBeatGrids (juce::int64 trackId,
+                                      BeatGrid& detectedOut,
+                                      BeatGrid& activeOut) const;
+    [[nodiscard]] bool saveBeatGrids (juce::int64 trackId,
+                                      const BeatGrid& detected,
+                                      const BeatGrid& active);
+    [[nodiscard]] bool saveActiveBeatGrid (juce::int64 trackId, const BeatGrid& active);
+    [[nodiscard]] bool replaceDetectedBeatGrid (juce::int64 trackId, const BeatGrid& newlyDetected);
 
     // Substitui todo o conteudo da playlist numa unica transacao: upsert de
     // cada faixa da lista e remocao das faixas que sairam dela. As linhas de

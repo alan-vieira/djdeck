@@ -48,6 +48,13 @@ bool Statement::bindDouble (int index, double value)
     return stmt != nullptr && sqlite3_bind_double (stmt, index, value) == SQLITE_OK;
 }
 
+bool Statement::bindBlob (int index, const juce::MemoryBlock& blob)
+{
+    if (stmt == nullptr)
+        return false;
+    return sqlite3_bind_blob (stmt, index, blob.getData(), static_cast<int> (blob.getSize()), SQLITE_TRANSIENT) == SQLITE_OK;
+}
+
 bool Statement::step()
 {
     if (stmt == nullptr)
@@ -195,7 +202,7 @@ bool LibraryDatabase::execute (const juce::String& sql)
     return rc == SQLITE_OK;
 }
 
-bool LibraryDatabase::prepare (const juce::String& sql, Statement& outStatement)
+bool LibraryDatabase::prepare (const juce::String& sql, Statement& outStatement) const
 {
     if (dbHandle == nullptr)
         return false;
@@ -488,6 +495,186 @@ bool LibraryDatabase::updateAnalysisStatus (juce::int64 trackId,
     const bool ok = s.stepRaw() == SQLITE_DONE && sqlite3_changes (dbHandle) > 0;
     s.reset();
     return ok;
+}
+
+//==============================================================================
+bool LibraryDatabase::loadBeatGrids (juce::int64 trackId,
+                                     BeatGrid& detectedOut,
+                                     BeatGrid& activeOut) const
+{
+    Statement s;
+    if (! prepare ("SELECT detected_grid, active_grid FROM beat_grids WHERE track_id = ?", s))
+        return false;
+    if (! s.bindInt64 (1, trackId))
+    {
+        s.reset();
+        return false;
+    }
+    if (! s.step())
+    {
+        s.reset();
+        return false; // sem linha para este track
+    }
+
+    // Decodifica em temporarios: so escreve as saidas se AMBOS forem validos.
+    BeatGrid detected{}, active{};
+    const bool ok = decodeBeatGrid (s.columnBlob (0), detected)
+                 && decodeBeatGrid (s.columnBlob (1), active);
+    s.reset();
+
+    if (! ok)
+        return false;
+    detectedOut = detected;
+    activeOut = active;
+    return true;
+}
+
+bool LibraryDatabase::saveBeatGrids (juce::int64 trackId,
+                                     const BeatGrid& detected,
+                                     const BeatGrid& active)
+{
+    if (! detected.isValid() || ! active.isValid())
+        return false;
+
+    const auto detectedBlob = encodeBeatGrid (detected);
+    const auto activeBlob = encodeBeatGrid (active);
+
+    Statement s;
+    if (! prepare ("INSERT INTO beat_grids (track_id, detected_grid, active_grid, updated_at) "
+                   "VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT(track_id) DO UPDATE SET "
+                   "detected_grid = excluded.detected_grid, "
+                   "active_grid = excluded.active_grid, "
+                   "updated_at = excluded.updated_at", s))
+        return false;
+
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    if (! s.bindInt64 (1, trackId) || ! s.bindBlob (2, detectedBlob)
+        || ! s.bindBlob (3, activeBlob) || ! s.bindInt64 (4, now))
+    {
+        s.reset();
+        return false;
+    }
+
+    const bool ok = s.stepRaw() == SQLITE_DONE;
+    s.reset();
+    return ok;
+}
+
+bool LibraryDatabase::saveActiveBeatGrid (juce::int64 trackId, const BeatGrid& active)
+{
+    if (! active.isValid())
+        return false;
+
+    const auto activeBlob = encodeBeatGrid (active);
+
+    Statement s;
+    if (! prepare ("UPDATE beat_grids SET active_grid = ?, updated_at = ? WHERE track_id = ?", s))
+        return false;
+
+    const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+    if (! s.bindBlob (1, activeBlob) || ! s.bindInt64 (2, now) || ! s.bindInt64 (3, trackId))
+    {
+        s.reset();
+        return false;
+    }
+
+    const bool ok = s.stepRaw() == SQLITE_DONE && sqlite3_changes (dbHandle) > 0;
+    s.reset();
+    return ok;
+}
+
+bool LibraryDatabase::replaceDetectedBeatGrid (juce::int64 trackId, const BeatGrid& newlyDetected)
+{
+    if (! newlyDetected.isValid())
+        return false;
+
+    const auto detectedBlob = encodeBeatGrid (newlyDetected);
+
+    // Le o active existente, se houver.
+    BeatGrid existingActive{};
+    bool hasExistingActive = false;
+    {
+        Statement s;
+        if (! prepare ("SELECT active_grid FROM beat_grids WHERE track_id = ?", s))
+            return false;
+        if (! s.bindInt64 (1, trackId))
+        {
+            s.reset();
+            return false;
+        }
+        if (s.step())
+        {
+            BeatGrid decoded{};
+            if (decodeBeatGrid (s.columnBlob (0), decoded))
+            {
+                existingActive = decoded;
+                hasExistingActive = true;
+            }
+        }
+        s.reset();
+    }
+
+    // Monta o blob do active: preserva o manual (userEdited) byte a byte;
+    // caso contrario (incluindo ausencia de linha), deriva um active Linear
+    // do novo detected com source = detected.
+    juce::MemoryBlock activeBlob;
+    if (hasExistingActive && existingActive.source == BeatGridSource::userEdited)
+        activeBlob = encodeBeatGrid (existingActive);
+    else
+    {
+        BeatGrid derived = makeLinearGrid (newlyDetected, newlyDetected.bpm);
+        derived.source = BeatGridSource::detected;
+        activeBlob = encodeBeatGrid (derived);
+    }
+
+    // Escrita transacional: BEGIN IMMEDIATE ... UPSERT ... COMMIT; rollback
+    // em qualquer falha.
+    if (! execute ("BEGIN IMMEDIATE"))
+        return false;
+
+    bool ok = false;
+    {
+        Statement s;
+        if (! prepare ("INSERT INTO beat_grids (track_id, detected_grid, active_grid, updated_at) "
+                       "VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(track_id) DO UPDATE SET "
+                       "detected_grid = excluded.detected_grid, "
+                       "active_grid = excluded.active_grid, "
+                       "updated_at = excluded.updated_at", s))
+        {
+            (void) execute ("ROLLBACK");
+            return false;
+        }
+
+        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+        if (! s.bindInt64 (1, trackId) || ! s.bindBlob (2, detectedBlob)
+            || ! s.bindBlob (3, activeBlob) || ! s.bindInt64 (4, now))
+        {
+            s.reset();
+            (void) execute ("ROLLBACK");
+            return false;
+        }
+
+        if (s.stepRaw() != SQLITE_DONE)
+        {
+            s.reset();
+            (void) execute ("ROLLBACK");
+            return false;
+        }
+        s.reset();
+        ok = true;
+    }
+
+    if (ok && ! execute ("COMMIT"))
+        ok = false;
+
+    if (! ok)
+    {
+        (void) execute ("ROLLBACK");
+        return false;
+    }
+    return true;
 }
 
 //==============================================================================

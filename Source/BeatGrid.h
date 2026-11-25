@@ -68,3 +68,14 @@ struct BeatGrid
 // impossivel. Em caso de falha nao sobrescreve parcialmente a saida.
 juce::MemoryBlock encodeBeatGrid (const BeatGrid&);
 bool decodeBeatGrid (const juce::MemoryBlock&, BeatGrid&);
+
+//==============================================================================
+// DJUCED operações de edição de grade (Task 6). Nenhuma delas muta o argumento
+// `const BeatGrid& detected` de makeLinearGrid/makeDynamicGrid.
+BeatGrid makeLinearGrid (const BeatGrid& detected, double bpm);
+BeatGrid makeDynamicGrid (const BeatGrid& detected);
+void nudgeGrid (BeatGrid& grid, juce::int64 deltaMs);
+void shiftDownbeat (BeatGrid& grid, int beats);
+void setDownbeat (BeatGrid& grid, juce::int64 beatTimeMs);
+void doubleBpm (BeatGrid& grid);
+void halfBpm (BeatGrid& grid);

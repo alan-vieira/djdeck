@@ -313,5 +313,268 @@ bool BeatGrid::isValid() const
         previous = t;
     }
 
+    // downbeatShiftBeats e persistido como um byte assinado (DJBG v1): dominio
+    // valido e [-127, 127]. Valores fora desse intervalo nao sobrevivem a um
+    // ciclo de encode/decode, entao sao rejeitados aqui.
+    if (downbeatShiftBeats < -127 || downbeatShiftBeats > 127)
+        return false;
+
     return true;
+}
+
+namespace
+{
+//==============================================================================
+// Divisao modular positiva: resultado sempre em [0, modulus).
+juce::int64 positiveModulo (juce::int64 value, juce::int64 modulus) noexcept
+{
+    jassert (modulus > 0);
+    auto r = value % modulus;
+    if (r < 0)
+        r += modulus;
+    return r;
+}
+
+// Adicao com saturacao de seguranca: devolve false em overflow.
+bool safeAdd (juce::int64 a, juce::int64 b, juce::int64& out) noexcept
+{
+    if (b > 0 && a > std::numeric_limits<juce::int64>::max() - b)
+        return false;
+    if (b < 0 && a < std::numeric_limits<juce::int64>::min() - b)
+        return false;
+    out = a + b;
+    return true;
+}
+} // namespace
+
+//==============================================================================
+BeatGrid makeLinearGrid (const BeatGrid& detected, double bpm)
+{
+    if (! detected.isValid())
+        return {};
+    if (! std::isfinite (bpm) || bpm <= 0.0)
+        return {};
+
+    // Resolucao da ancora (Ruling 7):
+    // 1. firstDownbeatMs so quando nao negativo e igual ao tempo de um beat
+    //    cuja flag e true;
+    // 2. senao, o primeiro beat com flag de downbeat true;
+    // 3. senao, o primeiro batimento detectado.
+    juce::int64 anchor = -1;
+    const int n = static_cast<int> (detected.beatTimesMs.size());
+    if (detected.firstDownbeatMs >= 0)
+    {
+        for (int i = 0; i < n; ++i)
+            if (detected.beatTimesMs.getUnchecked (i) == detected.firstDownbeatMs
+                && detected.downbeatFlags.getUnchecked (i))
+            {
+                anchor = detected.firstDownbeatMs;
+                break;
+            }
+    }
+    if (anchor < 0)
+    {
+        for (int i = 0; i < n; ++i)
+            if (detected.downbeatFlags.getUnchecked (i))
+            {
+                anchor = detected.beatTimesMs.getUnchecked (i);
+                break;
+            }
+    }
+    if (anchor < 0)
+        anchor = detected.beatTimesMs.getUnchecked (0);
+
+    // Intervalo de cobertura inclusivo: [primeiro, ultimo] tempo detectado.
+    const juce::int64 firstMs = detected.beatTimesMs.getUnchecked (0);
+    const juce::int64 lastMs = detected.beatTimesMs.getUnchecked (n - 1);
+    const double period = 60000.0 / bpm;
+
+    // Gera todos os k inteiros cujo timestamp arredondado cai no intervalo,
+    // incluindo k = 0 (a ancora). Margem de +-1 para cobrir casos de arredondamento
+    // em .5; o filtro por [firstMs, lastMs] descarta excedentes.
+    const juce::int64 kLo = static_cast<juce::int64> (std::floor ((static_cast<double> (firstMs) - 0.5 - static_cast<double> (anchor)) / period)) - 1;
+    const juce::int64 kHi = static_cast<juce::int64> (std::ceil  ((static_cast<double> (lastMs)  + 0.5 - static_cast<double> (anchor)) / period)) + 1;
+
+    juce::Array<juce::int64> times;
+    juce::Array<bool> flags;
+    juce::int64 previous = -1;
+    for (juce::int64 k = kLo; k <= kHi; ++k)
+    {
+        const juce::int64 t = static_cast<juce::int64> (std::llround (static_cast<double> (anchor)
+                                                                     + static_cast<double> (k) * period));
+        if (t < firstMs || t > lastMs)
+            continue;
+        if (previous >= 0 && t <= previous)
+            return {}; // arredondamento produziu duplicata ou nao estritamente crescente
+        times.add (t);
+        flags.add (positiveModulo (k, 4) == 0);
+        previous = t;
+    }
+
+    if (times.isEmpty())
+        return {};
+
+    BeatGrid result;
+    result.mode = BeatGridMode::linear;
+    result.source = detected.source; // o caller que edita define userEdited explicitamente
+    result.bpm = bpm;
+    result.confidence = detected.confidence;
+    result.firstDownbeatMs = anchor;
+    result.gridOffsetMs = detected.gridOffsetMs;
+    result.downbeatShiftBeats = detected.downbeatShiftBeats;
+    result.beatTimesMs = std::move (times);
+    result.downbeatFlags = std::move (flags);
+    return result;
+}
+
+//==============================================================================
+BeatGrid makeDynamicGrid (const BeatGrid& detected)
+{
+    if (! detected.isValid())
+        return {};
+    BeatGrid result = detected;
+    result.mode = BeatGridMode::dynamic;
+    return result;
+}
+
+//==============================================================================
+void nudgeGrid (BeatGrid& grid, juce::int64 deltaMs)
+{
+    // Calcula todos os resultados em temporarios: so grava quando nenhum
+    // tempo fica negativo e nao ha overflow (grade inteiramente inalterada
+    // caso contrario).
+    juce::Array<juce::int64> newTimes;
+    newTimes.ensureStorageAllocated (grid.beatTimesMs.size());
+    for (juce::int64 t : grid.beatTimesMs)
+    {
+        juce::int64 nt = 0;
+        if (! safeAdd (t, deltaMs, nt) || nt < 0)
+            return; // rejeitado: tempo negativo ou overflow
+        newTimes.add (nt);
+    }
+
+    juce::int64 newFdb = 0;
+    if (! safeAdd (grid.firstDownbeatMs, deltaMs, newFdb) || newFdb < 0)
+        return;
+
+    juce::int64 newOffset = 0;
+    if (! safeAdd (grid.gridOffsetMs, deltaMs, newOffset))
+        return; // overflow no offset: rejeita tudo
+
+    // Aplica (todos ja validados).
+    grid.beatTimesMs = std::move (newTimes);
+    grid.firstDownbeatMs = newFdb;
+    grid.gridOffsetMs = newOffset;
+    grid.source = BeatGridSource::userEdited;
+}
+
+//==============================================================================
+void shiftDownbeat (BeatGrid& grid, int beats)
+{
+    // Recupera a fase atual a partir do primeiro downbeat visível.
+    int firstTrue = -1;
+    for (int i = 0; i < grid.downbeatFlags.size(); ++i)
+        if (grid.downbeatFlags.getUnchecked (i))
+        { firstTrue = i; break; }
+    if (firstTrue < 0)
+        return; // sem downbeat: no-op
+
+    // Domínio de downbeatShiftBeats: [-127, 127]. Fora disso, no-op total.
+    const juce::int64 newShift = static_cast<juce::int64> (grid.downbeatShiftBeats) + beats;
+    if (newShift < -127 || newShift > 127)
+        return;
+
+    const int p = static_cast<int> (positiveModulo (firstTrue, 4));
+    const int pNew = static_cast<int> (positiveModulo (p + beats, 4));
+
+    // Regenera flags sem alterar timestamps.
+    for (int i = 0; i < grid.downbeatFlags.size(); ++i)
+        grid.downbeatFlags.set (i, positiveModulo (i, 4) == pNew);
+
+    // firstDownbeatMs = timestamp do primeiro downbeat visível após regeneração.
+    for (int i = 0; i < grid.downbeatFlags.size(); ++i)
+    {
+        if (grid.downbeatFlags.getUnchecked (i))
+        {
+            grid.firstDownbeatMs = grid.beatTimesMs.getUnchecked (i);
+            break;
+        }
+    }
+
+    grid.downbeatShiftBeats = static_cast<int> (newShift);
+    grid.source = BeatGridSource::userEdited;
+}
+
+//==============================================================================
+void setDownbeat (BeatGrid& grid, juce::int64 beatTimeMs)
+{
+    // Escolhe o batida mais próxima (empate escolhe o anterior/indice menor).
+    int targetIndex = -1;
+    juce::int64 bestDiff = 0;
+    for (int i = 0; i < grid.beatTimesMs.size(); ++i)
+    {
+        const juce::int64 t = grid.beatTimesMs.getUnchecked (i);
+        const juce::int64 diff = t >= beatTimeMs ? t - beatTimeMs : beatTimeMs - t;
+        if (targetIndex < 0 || diff < bestDiff)
+        {
+            targetIndex = i;
+            bestDiff = diff;
+        }
+        // empate (diff == bestDiff): mantém o índice anterior (não atualiza).
+    }
+    if (targetIndex < 0)
+        return;
+
+    const int pNew = static_cast<int> (positiveModulo (targetIndex, 4));
+
+    int firstTrue = -1;
+    for (int i = 0; i < grid.downbeatFlags.size(); ++i)
+        if (grid.downbeatFlags.getUnchecked (i))
+        { firstTrue = i; break; }
+
+    if (firstTrue >= 0)
+    {
+        // Equivalente a shiftDownbeat com o delta de fase entre o downbeat atual e o alvo.
+        const int p = static_cast<int> (positiveModulo (firstTrue, 4));
+        shiftDownbeat (grid, pNew - p);
+    }
+    else
+    {
+        // Sem downbeat atual: estabelece o alvo como fase diretamente.
+        for (int i = 0; i < grid.downbeatFlags.size(); ++i)
+            grid.downbeatFlags.set (i, positiveModulo (i, 4) == pNew);
+        grid.firstDownbeatMs = grid.beatTimesMs.getUnchecked (targetIndex);
+        // downbeatShiftBeats inalterado (não há fase anterior de onde deslocar).
+    }
+
+    grid.source = BeatGridSource::userEdited;
+}
+
+//==============================================================================
+void doubleBpm (BeatGrid& grid)
+{
+    if (grid.mode != BeatGridMode::linear || ! grid.isValid())
+        return; // Linear-only; Dynamic e no-op total
+    const double newBpm = grid.bpm * 2.0;
+    if (! std::isfinite (newBpm) || newBpm <= 0.0)
+        return;
+    const auto rebuilt = makeLinearGrid (grid, newBpm);
+    if (! rebuilt.isValid())
+        return;
+    grid = rebuilt;
+    grid.source = BeatGridSource::userEdited;
+}
+
+void halfBpm (BeatGrid& grid)
+{
+    if (grid.mode != BeatGridMode::linear || ! grid.isValid())
+        return; // Linear-only; Dynamic e no-op total
+    const double newBpm = grid.bpm / 2.0;
+    if (! std::isfinite (newBpm) || newBpm <= 0.0)
+        return;
+    const auto rebuilt = makeLinearGrid (grid, newBpm);
+    if (! rebuilt.isValid())
+        return;
+    grid = rebuilt;
+    grid.source = BeatGridSource::userEdited;
 }

@@ -959,3 +959,294 @@ TEST_CASE ("replaceTracks: happy path replaces the whole playlist", "[Database]"
     db.close();
     file.deleteFile();
 }
+
+//==============================================================================
+// ============ Task 6: persisticao de grades de batida (RED-GREEN) ============
+
+namespace
+{
+// Helpers locais para grades de teste (separados de tests/test_beat_grid.cpp).
+BeatGrid gridDetected()
+{
+    BeatGrid grid;
+    grid.mode = BeatGridMode::linear;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = 120.0;
+    grid.confidence = 0.9;
+    grid.firstDownbeatMs = 0;
+    grid.gridOffsetMs = 0;
+    grid.downbeatShiftBeats = 0;
+    grid.beatTimesMs.addArray ({ 0, 500, 1000, 1500, 2000 });
+    grid.downbeatFlags.addArray ({ true, false, false, false, false });
+    return grid;
+}
+
+BeatGrid gridActiveUserEdited()
+{
+    auto g = gridDetected();
+    g.source = BeatGridSource::userEdited;
+    g.firstDownbeatMs = 500;
+    g.downbeatFlags.set (1, true);
+    g.downbeatFlags.set (0, false);
+    return g;
+}
+
+void requireSameGrid (const BeatGrid& expected, const BeatGrid& actual)
+{
+    REQUIRE (actual.mode == expected.mode);
+    REQUIRE (actual.source == expected.source);
+    REQUIRE (actual.bpm == Catch::Approx (expected.bpm));
+    REQUIRE (actual.confidence == Catch::Approx (expected.confidence));
+    REQUIRE (actual.firstDownbeatMs == expected.firstDownbeatMs);
+    REQUIRE (actual.gridOffsetMs == expected.gridOffsetMs);
+    REQUIRE (actual.downbeatShiftBeats == expected.downbeatShiftBeats);
+    REQUIRE (actual.beatTimesMs.size() == expected.beatTimesMs.size());
+    for (int i = 0; i < expected.beatTimesMs.size(); ++i)
+        REQUIRE (actual.beatTimesMs[i] == expected.beatTimesMs[i]);
+    REQUIRE (actual.downbeatFlags.size() == expected.downbeatFlags.size());
+    for (int i = 0; i < expected.downbeatFlags.size(); ++i)
+        REQUIRE (actual.downbeatFlags[i] == expected.downbeatFlags[i]);
+}
+
+juce::int64 insertTrack (LibraryDatabase& db, const juce::String& path)
+{
+    Song s { juce::File (path) };
+    s.title = "Faixa";
+    const auto id = db.upsertTrack (s);
+    REQUIRE (id > 0);
+    return id;
+}
+} // namespace
+
+TEST_CASE ("Statement::bindBlob grava e le um blob com columnBlob", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_bindblob_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    Statement s;
+    REQUIRE (db.prepare ("SELECT ? AS b", s));
+
+    juce::MemoryBlock blob;
+    blob.append ("binario", 7);
+    REQUIRE (s.bindBlob (1, blob));
+    REQUIRE (s.step());
+    auto back = s.columnBlob (0);
+    REQUIRE (back.getSize() == 7);
+    REQUIRE (std::memcmp (back.getData(), blob.getData(), 7) == 0);
+    s.reset();
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("loadBeatGrids falha quando nao existe linha para o track", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_loadgrid_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+
+    BeatGrid d{}, a{};
+    d.bpm = 42.0; // sentinor: nao deve ser sobrescrito quando nao ha linha
+    REQUIRE (! db.loadBeatGrids (trackId, d, a));
+    REQUIRE (d.bpm == Catch::Approx (42.0)); // saida inalterada
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("saveBeatGrids e loadBeatGrids leem e escrevem detected e active separadamente", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_savegrid_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+
+    const auto detected = gridDetected();
+    const auto active = gridActiveUserEdited();
+
+    REQUIRE (db.saveBeatGrids (trackId, detected, active));
+
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    REQUIRE (d2.isValid());
+    REQUIRE (a2.isValid());
+    requireSameGrid (detected, d2);
+    requireSameGrid (active, a2);
+
+    // detected e active sao registros separados: editar active nao altera detected.
+    auto activeModified = active;
+    activeModified.firstDownbeatMs = 999;
+    REQUIRE (db.saveActiveBeatGrid (trackId, activeModified));
+
+    BeatGrid d3{}, a3{};
+    REQUIRE (db.loadBeatGrids (trackId, d3, a3));
+    requireSameGrid (detected, d3); // detected preservado
+    REQUIRE (a3.firstDownbeatMs == 999); // active alterado
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("saveActiveBeatGrid nao modifica detected_grid e falha em linha inexistente", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_saveactive_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto detected = gridDetected();
+    const auto active = gridActiveUserEdited();
+    REQUIRE (db.saveBeatGrids (trackId, detected, active));
+
+    // Atualiza so o active.
+    auto activeNew = active;
+    activeNew.firstDownbeatMs = 777;
+    REQUIRE (db.saveActiveBeatGrid (trackId, activeNew));
+
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (detected, d2);       // detected intacto
+    REQUIRE (a2.firstDownbeatMs == 777); // active atualizado
+
+    // Linha inexistente: saveActiveBeatGrid reporta falha (nenhuma linha atualizada).
+    REQUIRE (! db.saveActiveBeatGrid (99999, activeNew));
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("replaceDetectedBeatGrid preserva active userEdited na reanalise", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_replacedetected_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto detected = gridDetected();
+    const auto activeUserEdited = gridActiveUserEdited();
+    REQUIRE (db.saveBeatGrids (trackId, detected, activeUserEdited));
+
+    // Nova detecao (reanalise).
+    auto newlyDetected = gridDetected();
+    newlyDetected.bpm = 140.0;
+    newlyDetected.confidence = 0.8;
+    newlyDetected.beatTimesMs.clear();
+    newlyDetected.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    newlyDetected.downbeatFlags.clear();
+    newlyDetected.downbeatFlags.addArray ({ true, false, false, false });
+    newlyDetected.firstDownbeatMs = 0;
+
+    REQUIRE (db.replaceDetectedBeatGrid (trackId, newlyDetected));
+
+    // detected substituto; active userEdited preservado byte a byte.
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (newlyDetected, d2);
+    requireSameGrid (activeUserEdited, a2); // active manual nao foi apagado
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("replaceDetectedBeatGrid deriva active Linear quando nao ha active userEdited", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_replacedetected2_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto detected = gridDetected();
+    // active nao e userEdited (source = detected): deve ser substituida na reanalise.
+    auto activeDetected = gridDetected();
+    activeDetected.source = BeatGridSource::detected;
+    REQUIRE (db.saveBeatGrids (trackId, detected, activeDetected));
+
+    auto newlyDetected = gridDetected();
+    newlyDetected.bpm = 140.0;
+    newlyDetected.beatTimesMs.clear();
+    newlyDetected.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    newlyDetected.downbeatFlags.clear();
+    newlyDetected.downbeatFlags.addArray ({ true, false, false, false });
+    newlyDetected.firstDownbeatMs = 0;
+
+    REQUIRE (db.replaceDetectedBeatGrid (trackId, newlyDetected));
+
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (newlyDetected, d2);
+    // active derivada Linear do novo detected, com source = detected.
+    REQUIRE (a2.isValid());
+    REQUIRE (a2.mode == BeatGridMode::linear);
+    REQUIRE (a2.source == BeatGridSource::detected);
+    REQUIRE (a2.bpm == Catch::Approx (140.0));
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("replaceDetectedBeatGrid sem linha existente cria active Linear a partir do detected", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_replacedetected3_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    // Nenhuma linha em beat_grids ainda.
+
+    auto newlyDetected = gridDetected();
+    newlyDetected.bpm = 140.0;
+    newlyDetected.beatTimesMs.clear();
+    newlyDetected.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    newlyDetected.downbeatFlags.clear();
+    newlyDetected.downbeatFlags.addArray ({ true, false, false, false });
+    newlyDetected.firstDownbeatMs = 0;
+
+    REQUIRE (db.replaceDetectedBeatGrid (trackId, newlyDetected));
+
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (newlyDetected, d2);
+    REQUIRE (a2.isValid());
+    REQUIRE (a2.mode == BeatGridMode::linear);
+    REQUIRE (a2.source == BeatGridSource::detected);
+    REQUIRE (a2.bpm == Catch::Approx (140.0));
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("replaceDetectedBeatGrid e transacional: falha na escrita nao deixa saida parcial", "[Database]")
+{
+    auto file = tempDbFile ("djdeck_replacedetected_tx_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto detected = gridDetected();
+    const auto activeUserEdited = gridActiveUserEdited();
+    REQUIRE (db.saveBeatGrids (trackId, detected, activeUserEdited));
+
+    // Gatilho que faz o UPSERT de beat_grids falhar.
+    REQUIRE (db.execute (
+        "CREATE TEMP TRIGGER abort_replace_detected BEFORE INSERT ON beat_grids "
+        "WHEN (SELECT COUNT(*) FROM beat_grids) > 0 "
+        "BEGIN SELECT RAISE (ABORT, 'test abort replace detected'); END;"));
+
+    auto newlyDetected = gridDetected();
+    newlyDetected.bpm = 140.0;
+
+    REQUIRE (! db.replaceDetectedBeatGrid (trackId, newlyDetected));
+
+    // Rollback: linha anterior inalterada.
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (detected, d2);
+    requireSameGrid (activeUserEdited, a2);
+
+    db.close();
+    file.deleteFile();
+}
