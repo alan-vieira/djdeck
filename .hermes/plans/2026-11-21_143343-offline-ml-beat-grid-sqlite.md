@@ -493,10 +493,31 @@ git commit -m "feat(beatgrid): add linear dynamic and editable grids"
 
 ### Task 7: Criar pipeline de uma decodificação com fallback DSP
 
+> **Correções vinculantes do controller (2026-11-24):**
+> - A Task 7 **não cria** `KeyAnalyzer`, `KeyModelSession` nem
+>   `tests/test_key_analyzer.cpp`; esses artefatos pertencem à Task 7b. A
+>   Task 7 fornece uma seam de observadores para a Task 7b consumir o mesmo
+>   stream mono, sem segunda decodificação.
+> - “Uma decodificação” significa **uma única travessia sequencial do
+>   `AudioFormatReader`**. A leitura separada dos bytes para SHA-256 é uma
+>   varredura de hash, não uma segunda decodificação.
+> - O frontend Beat This! deve ser convertido para streaming antes de ser
+>   conectado à pipeline; ele não pode conservar o PCM integral da faixa.
+> - O fallback DSP deve reutilizar um buffer mono limitado (30 s) já
+>   decodificado, sem reabrir/reler o arquivo.
+> - A waveform persistida usa o formato nativo JUCE `jatm`; o gate universal
+>   é `AudioThumbnail::loadFrom()` + render equivalente, com igualdade
+>   exata min/max apenas para fixtures WAV PCM. Igualdade byte a byte contra
+>   `FileInputSource` não é exigida para readers comprimidos, que podem usar
+>   max levels aproximados por frame.
+>
+> O brief operacional completo está em
+> `.superpowers/sdd/2026-11-21_143343-offline-ml-beat-grid-sqlite/task-7-brief.md`.
+
 **Files:**
-- Create: `Source/AnalysisResult.h`, `Source/TrackAnalysisPipeline.h/.cpp`, `Source/WaveformPeakBuilder.h/.cpp`, `Source/KeyAnalyzer.h/.cpp`
-- Modify: `Source/BpmDetector.h/.cpp`
-- Test: `tests/test_analysis_pipeline.cpp`, `tests/test_key_analyzer.cpp`
+- Create: `Source/AnalysisResult.h`, `Source/FileHash.h/.cpp`, `Source/TrackAnalysisPipeline.h/.cpp`, `Source/WaveformPeakBuilder.h/.cpp`
+- Modify: `Source/BeatThisFeatureExtractor.h/.cpp`, `Source/BeatThisDetector.cpp`, `Source/BpmDetector.h/.cpp`
+- Test: `tests/test_analysis_pipeline.cpp`, `tests/test_beat_this_feature.cpp`
 
 **Interfaces:**
 - Produces:
@@ -740,17 +761,16 @@ precisa ser explicita (escalar por 127 e arredondar), e o erro de
 quantizacao testado no Step 3 deve ser medido contra esse limite de 8 bits
 — nao contra int16.
 
-- [ ] **Step 4: Ligar o key analyzer ao pipeline** (a implementacao esta na Task 7b)
+- [ ] **Step 4: Preparar a seam para KeyNet (implementação na Task 7b)**
 
-O `TrackAnalysisPipeline` ja entrega ao `KeyAnalyzer` o sinal mono a
-22.050 Hz que o fan-out produz. nesta task, so o **cabo**:
-`KeyAnalyzer::analyse (monoBuffer, sampleRate) -> KeyResult`, e o
-resultado vai para `AnalysisResult::keyClassical/keyCamelot/keyConfidence`.
+A `TrackAnalysisPipeline` expõe um observador de bloco que recebe o mesmo
+mono decodificado. A Task 7b conecta o `KeyAnalyzer` nesse observador; a
+Task 7 **não implementa** o detector de tom e **não** exige que o KeyNet
+receba a faixa inteira em memória.
 
-**A implementacao completa do detector de tom esta na Task 7b** (detalhe
-algoritmico, perfil de tonalidade, testes e medicao de acerto). Nao
-implementar aqui: o detector precisa de decisao de arquitetura (perfil,
-extrator, como tratar ambiguidade) que e melhor isolar em uma task propria.
+O contrato definitivo do `KeyAnalyzer` está na Task 7b: janelas de no máximo
+60 s a 44.100 Hz, 50% de sobreposição, cauda final curta e agregação
+ponderada pelo número de samples válidos.
 
 - [ ] **Step 5: Integrar fallback DSP**
 
@@ -768,6 +788,14 @@ git commit -m "feat(analysis): add one decode offline analysis pipeline"
 ```
 
 ### Task 7b: Implementar deteccao de tom offline (KeyNet via ONNX Runtime)
+
+> **Correção vinculante do controller (2026-11-24):** o KeyNet é executado
+> por janelas de no máximo 60 s a 44.100 Hz, com 50% de sobreposição e uma
+> janela final curta. As probabilidades das janelas são agregadas por média
+> ponderada pelo número de samples válidos. O detector **não** recebe nem
+> retém a faixa inteira; isso violaria o limite de memória da pipeline de uma
+> única decodificação. O brief operacional completo está em
+> `.superpowers/sdd/2026-11-21_143343-offline-ml-beat-grid-sqlite/task-7b-brief.md`.
 
 **Por que esta task existe:** o app **nao tem detector de tom hoje**.
 Verificado em 2026-11-22 no `Source/`: grep por
@@ -1175,6 +1203,8 @@ Reutilizar quando `file_size`, `file_mtime_ms`, `analyzer_version` e `model_vers
 - [ ] **Step 6: Aplicar as colunas exatas da playlist**
 
 A tabela visível deve ter exatamente `# | Título | Artista | Álbum | BPM | Tempo | Tonalidade`. `Tempo` é a duração (`m:ss`); `Tonalidade` prefere o Camelot detectado e cai para a key clássica efetiva. `Gênero` e `Rating` continuam persistidos, mas saem da visualização.
+
+Display: BPM com duas casas (`128.00`, desconhecido `--.--`); Tempo `m:ss` (desconhecido `--:--`); Tonalidade Camelot (`8A`) ou `--`; `#` inteiro começando em 1.
 
 - [ ] **Step 7: Commit**
 
