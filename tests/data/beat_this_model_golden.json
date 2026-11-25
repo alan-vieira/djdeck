@@ -34,8 +34,8 @@
     14.52,
     15.02
   ],
-  "expected_bpm": 122.0976,
-  "expected_confidence": 0.1593,
+  "expected_bpm": 122.09756305232203,
+  "expected_confidence": 0.15934065934065933,
   "expected_downbeats": [
     0.02,
     2.02,
@@ -104197,6 +104197,22 @@
   "opset": 18,
   "sample_rate": 22050,
   "seed": 20261124,
+  "upstream": {
+    "chunking": {
+      "aggregate_prediction": {
+        "border_discard": 6,
+        "overlap_mode": "keep_first"
+      },
+      "split_piece": {
+        "avoid_short_end": true,
+        "border_size": 6,
+        "chunk_size": 1500
+      }
+    },
+    "commit": "b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c",
+    "postprocessor": "beat_this.model.postprocessor.Postprocessor(type='minimal', fps=50)",
+    "repository": "https://github.com/CPJKU/beat_this"
+  },
   "versions": {
     "numpy": "2.1.3",
     "onnx": "1.23.2",

@@ -357,6 +357,10 @@ if (DJDECK_ENABLE_TESTS)
         # Caminho absoluto (independente do diretorio de trabalho do processo)
         # para o fixture golden do frontend Beat This (Task 4).
         "DJDECK_GOLDEN_JSON=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data/beat_this_frontend_golden.json\""
+
+        # Caminho absoluto (independente do diretorio de trabalho do processo)
+        # para a pasta de fixtures de teste (Task 5).
+        "DJDECK_TEST_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\""
     )
 
     # Os testes rodam como console app (sem janela GUI).

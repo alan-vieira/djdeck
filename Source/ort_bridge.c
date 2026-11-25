@@ -175,7 +175,12 @@ void ort_bridge_release_session (OrtBridgeSessionH h)
     free (h);
 }
 
-int ort_bridge_validate_signature (OrtBridgeSessionH h)
+int ort_bridge_validate_signature (
+    OrtBridgeSessionH h,
+    const char* expectedInputName,
+    const int64_t* expectedInputShape, int expectedInputShapeLen,
+    const char* expectedOutputBeatName,
+    const char* expectedOutputDownbeatName)
 {
     if (h == NULL || h->api == NULL || h->session == NULL)
         return 0;
@@ -184,19 +189,34 @@ int ort_bridge_validate_signature (OrtBridgeSessionH h)
 
     if (h->inputCount != 1 || h->outputCount != 2)
         return 0;
-    if (strcmp (h->inputName, "input_spectrogram") != 0)
+    if (expectedInputName == NULL || expectedOutputBeatName == NULL
+        || expectedOutputDownbeatName == NULL)
         return 0;
-    if (strcmp (h->outputBeatName, "beat") != 0
-        || strcmp (h->outputDownbeatName, "downbeat") != 0)
+
+    // Nomes devem bater com o declarado no manifesto.
+    if (strcmp (h->inputName, expectedInputName) != 0)
+        return 0;
+    if (strcmp (h->outputBeatName, expectedOutputBeatName) != 0)
+        return 0;
+    if (strcmp (h->outputDownbeatName, expectedOutputDownbeatName) != 0)
         return 0;
 
     int rank = 0;
     int64_t dims[8] = { 0 };
+
+    // Entrada: rank e dimensoes estaticas batem com o manifesto (dimensoes -1
+    // sao dinamicas e nao sao comparadas).
     if (! bridge_tensor_rank_and_dims (api, h->session, 0, 1, &rank, dims, 8))
         return 0;
-    if (rank != 3 || dims[0] != 1 || dims[2] != 128)
-        return 0; // dims[1] (tempo) e dinamico
+    if (rank != expectedInputShapeLen)
+        return 0;
+    for (int i = 0; i < rank; ++i)
+    {
+        if (expectedInputShape[i] != -1 && dims[i] != expectedInputShape[i])
+            return 0;
+    }
 
+    // Saidas: rank 2 (tempo e lotes dinamicos).
     if (! bridge_tensor_rank_and_dims (api, h->session, 0, 0, &rank, dims, 8))
         return 0;
     if (rank != 2)

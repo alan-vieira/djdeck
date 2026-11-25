@@ -49,6 +49,15 @@ private:
     juce::File modelFile;
     bool ready = false;
 
+    // Assinatura tensor declarada no manifesto (lida em loadManifest). Usada
+    // em validateSessionSignature() para vincular a sessao ORT ao contrato do
+    // manifesto, rejeitando manifestos com assinatura nao-canonica ou modelos
+    // cuja assinatura nao bate com o manifesto.
+    std::string manifestInputName;
+    std::vector<int64_t> manifestInputShape;
+    std::string manifestOutputBeatName;
+    std::string manifestOutputDownbeatName;
+
     // ONNX Runtime (opaco: onnxruntime_c_api.h so e incluido no .cpp para nao
     // arrastar a dependencia ORT para consumidores do cabecalho).
     struct Impl;

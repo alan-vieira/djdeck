@@ -184,14 +184,65 @@ bool BeatThisDetector::loadManifest()
 
     auto shaVar = obj->getProperty ("sha256");
     auto sizeVar = obj->getProperty ("size_bytes");
-    if (! shaVar.isString() || ! sizeVar.isInt())
+    if (! shaVar.isString () || ! sizeVar.isInt ())
     {
         juce::Logger::writeToLog ("[BeatThisDetector] manifesto falta sha256 ou size_bytes");
         return false;
     }
 
-    // sha256 e size_bytes sao validados em validateModelFile(); aqui apenas
-    // confirmamos que o manifesto e um objeto JSON valido com esses campos.
+    // Le a assinatura tensor declarada no manifesto (inputs/outputs) para
+    // vinculacao posterior em validateSessionSignature().
+    manifestInputName.clear();
+    manifestInputShape.clear();
+    manifestOutputBeatName.clear();
+    manifestOutputDownbeatName.clear();
+
+    auto readShape = [&] (juce::DynamicObject* source, const char* propName,
+                          std::vector<int64_t>& out)
+    {
+        auto var = source->getProperty (propName);
+        if (! var.isArray ())
+            return false;
+        out.clear ();
+        for (const auto& v : var.getArrayElements ())
+            out.push_back (static_cast<int64_t> (static_cast<double> (v)));
+        return true;
+    };
+
+    juce::var inputsVar = obj->getProperty ("inputs");
+    auto inputsElements = inputsVar.getArrayElements ();
+    if (inputsElements.size () == 0)
+    {
+        juce::Logger::writeToLog ("[BeatThisDetector] manifesto falta inputs");
+        return false;
+    }
+    auto* in0 = inputsElements[0].getDynamicObject ();
+    if (in0 == nullptr)
+        return false;
+    auto inNameVar = in0->getProperty ("name");
+    if (! inNameVar.isString())
+        return false;
+    manifestInputName = inNameVar.toString().toStdString();
+    if (! readShape (in0, "shape", manifestInputShape))
+        return false;
+
+    juce::var outputsVar = obj->getProperty ("outputs");
+    auto outputsElements = outputsVar.getArrayElements ();
+    if (outputsElements.size () < 2)
+    {
+        juce::Logger::writeToLog ("[BeatThisDetector] manifesto falta outputs");
+        return false;
+    }
+    auto* out0 = outputsElements[0].getDynamicObject ();
+    auto* out1 = outputsElements[1].getDynamicObject ();
+    if (out0 == nullptr || out1 == nullptr)
+        return false;
+    if (! out0->getProperty ("name").isString ()
+        || ! out1->getProperty ("name").isString ())
+        return false;
+    manifestOutputBeatName = out0->getProperty ("name").toString ().toStdString ();
+    manifestOutputDownbeatName = out1->getProperty ("name").toString ().toStdString ();
+
     return true;
 }
 
@@ -266,7 +317,29 @@ bool BeatThisDetector::validateSessionSignature() const
     if (impl == nullptr || impl->session == nullptr)
         return false;
 
-    if (! ort_bridge_validate_signature (impl->session))
+    // O manifesto deve declarar uma assinatura canônica (uma entrada
+    // input_spectrogram [1,-1,128] e saidas beat/downbeat rank 2).
+    const bool manifestIsCanonical =
+        manifestInputName == "input_spectrogram"
+        && manifestInputShape.size() == 3
+        && manifestInputShape[0] == 1
+        && manifestInputShape[2] == 128   // dims[1] (tempo) é dinâmico (-1)
+        && manifestOutputBeatName == "beat"
+        && manifestOutputDownbeatName == "downbeat";
+    if (! manifestIsCanonical)
+    {
+        juce::Logger::writeToLog ("[BeatThisDetector] manifesto declara assinatura tensor nao-canonica");
+        return false;
+    }
+
+    // A sessao ORT ao vivo deve bater com o declarado no manifesto.
+    if (! ort_bridge_validate_signature (
+            impl->session,
+            manifestInputName.c_str (),
+            manifestInputShape.data (),
+            static_cast<int> (manifestInputShape.size ()),
+            manifestOutputBeatName.c_str (),
+            manifestOutputDownbeatName.c_str ()))
     {
         juce::Logger::writeToLog ("[BeatThisDetector] assinatura tensor do modelo "
                                   "incompativel com o manifesto");

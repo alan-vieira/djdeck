@@ -458,15 +458,86 @@ def compute_bpm_confidence(beat_times: np.ndarray) -> tuple[float, float]:
 
 
 # ---------------------------------------------------------------------------
+# upstream chunking / aggregation replicas (numpy)
+#
+# beat_this.inference cannot be imported here: it imports soxr, whose pinned
+# 0.3.7 wheel is built against NumPy 1.x and fails to import under NumPy 2.1.3
+# (ABI break). split_piece / aggregate_prediction are therefore replicated
+# exactly (same start indices, zero-padding, border discard, keep_first
+# semantics) so the ONNX input chunks match the pinned upstream pipeline.
+# Postprocessor(type="minimal", fps=50) IS imported from the pinned upstream
+# package (beat_this.model.postprocessor pulls in no soxr).
+def split_piece_np(spect, chunk_size, border_size=6, avoid_short_end=True):
+    """Replica of beat_this.inference.split_piece over a numpy [T,128] spect."""
+    t = spect.shape[0]
+    step = chunk_size - 2 * border_size
+    starts = np.arange(-border_size, t - border_size, step)
+    if avoid_short_end and t > step:
+        starts[-1] = t - (chunk_size - border_size)
+    chunks = []
+    for start in starts:
+        chunk = spect[max(start, 0):min(start + chunk_size, t)]
+        left = max(0, -start)
+        right = max(0, min(border_size, start + chunk_size - t))
+        if left > 0 or right > 0:
+            chunk = np.pad(chunk, ((left, right), (0, 0)), mode="constant")
+        chunks.append(chunk)
+    return chunks, [int(s) for s in starts]
+
+
+def aggregate_prediction_np(pred_chunks, starts, full_size, chunk_size,
+                            border_size, overlap_mode="keep_first"):
+    """Replica of beat_this.inference.aggregate_prediction over numpy logits."""
+    if border_size > 0:
+        pred_chunks = [
+            {"beat": p["beat"][border_size:-border_size],
+             "downbeat": p["downbeat"][border_size:-border_size]}
+            for p in pred_chunks
+        ]
+    beat = np.full(full_size, -1000.0, dtype=np.float64)
+    downbeat = np.full(full_size, -1000.0, dtype=np.float64)
+    if overlap_mode == "keep_first":
+        pred_chunks = list(reversed(list(pred_chunks)))
+        starts = list(reversed(list(starts)))
+    for start, pchunk in zip(starts, pred_chunks):
+        beat[start + border_size:start + chunk_size - border_size] = pchunk["beat"]
+        downbeat[start + border_size:start + chunk_size - border_size] = pchunk["downbeat"]
+    return beat, downbeat
+
+
+# ---------------------------------------------------------------------------
 # golden generation
 # ---------------------------------------------------------------------------
 def generate_golden(onnx_path: Path, model_sha256: str, model_size: int) -> dict:
-    import torchaudio  # noqa: F401
+    """Deterministic model-level golden (Ruling 6 + finding 1/5).
+
+    Uses the pinned upstream chunking/aggregation semantics
+    (split_piece: chunk 1500, border 6, zero padding, avoid_short_end=True;
+    aggregate_prediction: discard 6 each side, keep_first) so ONNX sees the
+    same padded chunk inputs as the C++ detector / upstream, then applies the
+    pinned upstream ``Postprocessor(type="minimal", fps=50)`` to produce the
+    expected beat/downbeat arrays. The upstream commit and the official
+    postprocessor identity are recorded in the golden metadata.
+
+    ``load_model()``/``load_upstream()`` must have run first (main() guarantees
+    this; a standalone driver should call load_upstream before generate_golden)
+    so that ``beat_this.model.postprocessor`` is importable.
+    """
+    import torch
+
+    # Pinned upstream Postprocessor (minimal, fps=50). Imported here (not at
+    # module top) so the script only depends on it when generating the golden.
+    from beat_this.model.postprocessor import Postprocessor
 
     samples = make_waveform()
     frames = frames_from_waveform(samples)  # [T, 128]
     num_frames = int(frames.shape[0])
-    batch = frames[None, ...]  # [1, T, 128]
+
+    # Upstream chunking: split_piece (chunk 1500, border 6, zero padding,
+    # avoid_short_end=True). Each input tensor is bounded by one chunk + its
+    # borders — never the whole spectrogram (Ruling 5).
+    chunks, starts = split_piece_np(frames, CHUNK_SIZE, BORDER_SIZE,
+                                    avoid_short_end=True)
 
     so = ort.SessionOptions()
     so.intra_op_num_threads = 1
@@ -475,14 +546,30 @@ def generate_golden(onnx_path: Path, model_sha256: str, model_size: int) -> dict
         str(onnx_path), so, providers=["CPUExecutionProvider"]
     )
 
-    with torch.inference_mode():
+    # Run ORT on each chunk (bounded input).
+    pred_chunks = []
+    for chunk in chunks:
         bt, bdb = session.run(
-            None, {"input_spectrogram": batch.astype(np.float32)}
+            None, {"input_spectrogram": chunk[None, ...].astype(np.float32)}
         )
-    beat_logits = np.asarray(bt).reshape(-1).astype(np.float64)
-    downbeat_logits = np.asarray(bdb).reshape(-1).astype(np.float64)
+        pred_chunks.append({
+            "beat": np.asarray(bt).reshape(-1).astype(np.float64),
+            "downbeat": np.asarray(bdb).reshape(-1).astype(np.float64),
+        })
 
-    beat_times, downbeat_times = postprocess_minimal(beat_logits, downbeat_logits)
+    # aggregate_prediction: discard 6 each side, keep_first semantics.
+    beat_logits, downbeat_logits = aggregate_prediction_np(
+        pred_chunks, starts, num_frames, CHUNK_SIZE, BORDER_SIZE,
+        overlap_mode="keep_first")
+
+    # Pinned upstream Postprocessor(type="minimal", fps=50).
+    pp = Postprocessor(type="minimal", fps=FPS)
+    beat_times, downbeat_times = pp(
+        torch.from_numpy(beat_logits), torch.from_numpy(downbeat_logits)
+    )
+    beat_times = np.asarray(beat_times, dtype=np.float64)
+    downbeat_times = np.asarray(downbeat_times, dtype=np.float64)
+
     bpm, confidence = compute_bpm_confidence(beat_times)
 
     golden = {
@@ -508,6 +595,24 @@ def generate_golden(onnx_path: Path, model_sha256: str, model_size: int) -> dict
         "expected_downbeats": [float(v) for v in downbeat_times.tolist()],
         "expected_bpm": bpm,
         "expected_confidence": confidence,
+        # Pinned upstream provenance — makes the golden a genuine upstream
+        # oracle rather than an oracle generated by the C++ port (finding 1).
+        "upstream": {
+            "repository": "https://github.com/CPJKU/beat_this",
+            "commit": "b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c",
+            "postprocessor": "beat_this.model.postprocessor.Postprocessor(type='minimal', fps=50)",
+            "chunking": {
+                "split_piece": {
+                    "chunk_size": CHUNK_SIZE,
+                    "border_size": BORDER_SIZE,
+                    "avoid_short_end": True,
+                },
+                "aggregate_prediction": {
+                    "border_discard": BORDER_SIZE,
+                    "overlap_mode": "keep_first",
+                },
+            },
+        },
         "versions": {
             "torch": torch.__version__,
             "torchaudio": importlib.metadata.version("torchaudio"),

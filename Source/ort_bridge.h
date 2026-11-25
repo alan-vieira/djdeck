@@ -4,6 +4,8 @@
 // Implementado em ort_bridge.c (compilado como C, porque os cabeçalhos C da
 // ONNX Runtime nao analisam como C++ no MSVC por causa de noexcept em
 // typedefs de ponteiro de funcao).
+#include <stdint.h>   // int64_t (usado na assinatura de validate_signature)
+
 struct OrtBridgeSession;
 typedef struct OrtBridgeSession* OrtBridgeSessionH;
 
@@ -16,9 +18,14 @@ OrtBridgeSessionH ort_bridge_create_session (const void* modelPath);
 void ort_bridge_release_session (OrtBridgeSessionH h);
 
 // Valida a assinatura tensor da sessao:
-// exatamente 1 entrada "input_spectrogram" [1,-1,128] e 2 saidas "beat"/"downbeat" rank 2.
-// Retorna 1 se valida, 0 caso contrario.
-int ort_bridge_validate_signature (OrtBridgeSessionH h);
+// exatamente 1 entrada e 2 saidas cujos nomes/rank/dimensoes batem com o
+// esperado (declarado no manifesto). Retorna 1 se valida, 0 caso contrario.
+int ort_bridge_validate_signature (
+    OrtBridgeSessionH h,
+    const char* expectedInputName,
+    const int64_t* expectedInputShape, int expectedInputShapeLen,
+    const char* expectedOutputBeatName,
+    const char* expectedOutputDownbeatName);
 
 // Executa um chunk: input tem totalChunk*128 floats (layout [1,totalChunk,128]).
 // Preenche beatOut/downbeatOut (cada um com totalChunk floats). Retorna 0 em sucesso.

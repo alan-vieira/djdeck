@@ -517,6 +517,60 @@ TEST_CASE ("BeatThisDetector: rejeita ficheiro de modelo mal formado",
     manifest.deleteFile();
 }
 
+TEST_CASE ("BeatThisDetector: rejeita modelo valido com assinatura tensor errada (finding 2 / validate_session_signature)",
+           "[BeatThisDetector]")
+{
+    // Ficheiro ONNX VALIDO (carrega numa sessao ORT) mas com um nome de
+    // entrada diferente do canonico do manifesto. O manifesto temporario
+    // declara a assinatura CANONICA (input_spectrogram [1,-1,128]) com o
+    // sha256/tamanho corretos do ficheiro, pelo que hash+tamanho passam e a
+    // falha deve ocorrer na validacao de assinatura AO VIVO
+    // (validate_session_signature / ort_bridge_validate_signature), e nao na
+    // validacao do ficheiro/manifesto. Isto cobre especificamente o caminho
+    // que o teste de modelo mal formado (ficheiro vazio) nunca alcança.
+    juce::File testDataDir;
+#if defined(DJDECK_TEST_DATA_DIR)
+    testDataDir = juce::File (DJDECK_TEST_DATA_DIR);
+#else
+    testDataDir = {};
+#endif
+    REQUIRE (testDataDir.exists ());
+
+    juce::File fixture = testDataDir.getChildFile ("beat_this_wrong_signature_canonical.onnx");
+    REQUIRE (fixture.existsAsFile());
+
+    // sha256/tamanho fixados para o asset comprometido (gerado de forma
+    // deterministica com a toolchain Python fixa).
+    const char* fixtureSha = "6975dbe05eaef8606e612b769bec323e85d854e37339d6f3ed95a0419dd9089f";
+    juce::int64 fixtureSize = 231;
+
+    juce::File tmp = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    juce::File workOnnx = tmp.getChildFile ("beat_this_detector_wrongsig.onnx");
+    juce::File workManifest = tmp.getChildFile ("manifest.json");
+    if (workOnnx.existsAsFile())
+        workOnnx.deleteFile();
+
+    // Copia o asset para um local temporario (nao altera o ficheiro comprometido).
+    REQUIRE (fixture.copyFileTo (workOnnx));
+
+    // Manifesto com assinatura CANONICA (passa manifestIsCanonical) mas o
+    // modelo ao vivo tem entrada com nome errado -> falha na validacao ao vivo.
+    juce::String manifestText;
+    manifestText = "{";
+    manifestText += "\"sha256\":\"" + juce::String (fixtureSha) + "\",";
+    manifestText += "\"size_bytes\":" + juce::String (fixtureSize) + ",";
+    manifestText += "\"inputs\":[{\"name\":\"input_spectrogram\",\"shape\":[1,-1,128]}],";
+    manifestText += "\"outputs\":[{\"name\":\"beat\",\"shape\":[-1,-1]},{\"name\":\"downbeat\",\"shape\":[-1,-1]}]";
+    manifestText += "}";
+    workManifest.replaceWithText (manifestText);
+
+    BeatThisDetector d (workOnnx);
+    REQUIRE (! d.isReady());
+
+    workOnnx.deleteFile();
+    workManifest.deleteFile();
+}
+
 TEST_CASE ("BeatThisDetector: deteccao end-to-end no modelo embalado (golden)",
            "[BeatThisDetector]")
 {
@@ -569,4 +623,3 @@ TEST_CASE ("BeatThisDetector: deteccao end-to-end no modelo embalado (golden)",
         + " conf=" + juce::String (result.confidence, 3)
         + " (expected bpm=" + juce::String (g.expectedBpm, 3) + ")");
 }
-
