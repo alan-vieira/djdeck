@@ -1,0 +1,63 @@
+{
+  "checkpoint": {
+    "sha256": "6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b",
+    "size_bytes": 8451101,
+    "url": "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/small0.ckpt"
+  },
+  "exporter": {
+    "exporter_kind": "torch.onnx.export legacy",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "opset": 18,
+    "torch": "2.8.0",
+    "torchaudio": "2.8.0"
+  },
+  "filename": "beat_this_small0.onnx",
+  "inputs": [
+    {
+      "name": "input_spectrogram",
+      "shape": [
+        1,
+        -1,
+        128
+      ]
+    }
+  ],
+  "model_id": "beat_this_small0",
+  "model_version": "1",
+  "opset": 18,
+  "outputs": [
+    {
+      "name": "beat",
+      "shape": [
+        -1,
+        -1
+      ]
+    },
+    {
+      "name": "downbeat",
+      "shape": [
+        -1,
+        -1
+      ]
+    }
+  ],
+  "parity": {
+    "frame_counts": [
+      137,
+      300,
+      701,
+      1500
+    ],
+    "max_abs_logit_error": 3.814697265625e-06,
+    "threshold": 0.0001
+  },
+  "sha256": "67b5777c4b73fa43df59e6867857c39d694229ed4c0c5ace69aadfd5e5b40281",
+  "size_bytes": 9497195,
+  "upstream": {
+    "commit": "b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c",
+    "license": "MIT",
+    "license_notice": "Copyright (c) 2024 Institute of Computational Perception, JKU Linz, Austria",
+    "repository": "https://github.com/CPJKU/beat_this"
+  }
+}

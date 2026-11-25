@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "BeatThisFeatureExtractor.h"
+#include "BeatThisDetector.h"
 
 //==============================================================================
 // Testes do frontend Log-Mel igual ao Beat This! (Task 4).
@@ -357,3 +358,215 @@ TEST_CASE ("BeatThisFeatureExtractor nao deixa frames estaleiros apos finish() f
     // estaleiros de uma execucao anterior bem-sucedida).
     REQUIRE (e2.getFrames().size() == 0);
 }
+
+//==============================================================================
+// Testes do BeatThisDetector (Task 5).
+//
+// O detetor localiza o modelo e o manifesto ao lado do seu proprio
+// executavel (o CMake copia ambos apos a build). Os casos negativos usam
+// ficheiros temporarios para nao depender de artefactos de build.
+namespace
+{
+
+juce::File modelGoldenPath()
+{
+    auto frontend = goldenPath();
+    if (frontend.isEmpty())
+        return {};
+    return juce::File (frontend).getSiblingFile ("beat_this_model_golden.json");
+}
+
+struct ModelGolden
+{
+    juce::Array<BeatThisFeatureExtractor::Frame> frames;
+    juce::Array<double> expectedBeats;
+    juce::Array<double> expectedDownbeats;
+    double expectedBpm = 0.0;
+    double expectedConfidence = 0.0;
+};
+
+bool loadModelGolden (ModelGolden& g)
+{
+    auto path = modelGoldenPath();
+    if (! path.existsAsFile())
+        return false;
+
+    juce::var root = juce::JSON::parse (juce::File (path));
+    if (! root.isObject() || root.getDynamicObject() == nullptr)
+        return false;
+    auto* obj = root.getDynamicObject();
+
+    auto framesVar = obj->getProperty ("frames");
+    if (! framesVar.isArray())
+        return false;
+    g.frames.clear();
+    for (const auto& fv : framesVar.getArrayElements())
+    {
+        if (! fv.isArray())
+            return false;
+        BeatThisFeatureExtractor::Frame frame;
+        int i = 0;
+        for (const auto& v : fv.getArrayElements())
+        {
+            if (i >= BeatThisFeatureExtractor::melBands)
+                break;
+            frame[(size_t) i] = (float) static_cast<double> (v);
+            ++i;
+        }
+        g.frames.add (frame);
+    }
+
+    auto readDoubleArray = [&] (const char* name, juce::Array<double>& out)
+    {
+        auto var = obj->getProperty (name);
+        if (! var.isArray())
+            return false;
+        out.clear();
+        for (const auto& v : var.getArrayElements())
+            out.add (static_cast<double> (v));
+        return true;
+    };
+
+    if (! readDoubleArray ("expected_beats", g.expectedBeats))
+        return false;
+    if (! readDoubleArray ("expected_downbeats", g.expectedDownbeats))
+        return false;
+
+    auto bpmVar = obj->getProperty ("expected_bpm");
+    auto confVar = obj->getProperty ("expected_confidence");
+    g.expectedBpm = bpmVar.isVoid() ? 0.0 : static_cast<double> (bpmVar);
+    g.expectedConfidence = confVar.isVoid() ? 0.0 : static_cast<double> (confVar);
+    return true;
+}
+
+} // namespace
+
+//==============================================================================
+TEST_CASE ("BeatThisDetector: falha claramente quando o modelo ou o manifesto esta ausente",
+           "[BeatThisDetector]")
+{
+    // 1. ficheiro nao existe
+    {
+        BeatThisDetector d (juce::File ("nao_existe_qualquer_coisa.onnx"));
+        REQUIRE (! d.isReady());
+    }
+
+    // 2. manifesto ausente ao lado do ficheiro do modelo
+    {
+        juce::File tmp = juce::File::getSpecialLocation (juce::File::tempDirectory);
+        juce::File dummy = tmp.getChildFile ("beat_this_detector_dummy.onnx");
+        dummy.replaceWithText ("dummy");
+        BeatThisDetector d (dummy);
+        REQUIRE (! d.isReady());
+        dummy.deleteFile();
+    }
+}
+
+TEST_CASE ("BeatThisDetector: rejeita hash ou tamanho invalidos no manifesto",
+           "[BeatThisDetector]")
+{
+    juce::File tmp = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    juce::File dummy = tmp.getChildFile ("beat_this_detector_hash.onnx");
+    dummy.replaceWithText ("hello"); // 5 bytes; sha256 = 2cf24dba...
+
+    // hash errado, tamanho correto
+    {
+        juce::File manifest = tmp.getChildFile ("manifest.json");
+        manifest.replaceWithText (
+            "{\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\","
+            "\"size_bytes\":5}");
+        BeatThisDetector d (dummy);
+        REQUIRE (! d.isReady());
+        manifest.deleteFile();
+    }
+
+    // tamanho errado, hash correto ("hello")
+    {
+        juce::File manifest = tmp.getChildFile ("manifest.json");
+        manifest.replaceWithText (
+            "{\"sha256\":\"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\","
+            "\"size_bytes\":999}");
+        BeatThisDetector d (dummy);
+        REQUIRE (! d.isReady());
+        manifest.deleteFile();
+    }
+
+    dummy.deleteFile();
+}
+
+TEST_CASE ("BeatThisDetector: rejeita ficheiro de modelo mal formado",
+           "[BeatThisDetector]")
+{
+    // Ficheiro vazio nao e um modelo ONNX valido, mas o seu sha256/tamanho
+    // batem com o manifesto, pelo que a falha deve ocorrer na criacao da
+    // sessao ORT (assinatura de tensor invalida), e nao na validacao do
+    // ficheiro/manifesto.
+    juce::File tmp = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    juce::File empty = tmp.getChildFile ("beat_this_detector_empty.onnx");
+    empty.replaceWithText ("");
+
+    juce::File manifest = tmp.getChildFile ("manifest.json");
+    manifest.replaceWithText (
+        "{\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
+        "\"size_bytes\":0}");
+
+    BeatThisDetector d (empty);
+    REQUIRE (! d.isReady());
+
+    empty.deleteFile();
+    manifest.deleteFile();
+}
+
+TEST_CASE ("BeatThisDetector: deteccao end-to-end no modelo embalado (golden)",
+           "[BeatThisDetector]")
+{
+    // O modelo e o manifesto sao copiados ao lado do executavel de testes
+    // pelo CMake. Se nao estarem la, o teste e pulado (nao falha) para nao
+    // quebrar executoes fora do pipeline de build.
+    juce::File exeDir =
+        juce::File::getSpecialLocation (juce::File::invokedExecutableFile).getParentDirectory();
+    juce::File modelFile = exeDir.getChildFile ("beat_this_small0.onnx");
+    if (! modelFile.existsAsFile())
+    {
+        SKIP ("beat_this_small0.onnx nao foi copiado ao lado do executavel de testes");
+        return;
+    }
+
+    BeatThisDetector d (modelFile);
+    REQUIRE (d.isReady());
+
+    ModelGolden g;
+    REQUIRE (loadModelGolden (g));
+    REQUIRE (g.frames.size() > 0);
+    REQUIRE (g.expectedBeats.size() > 0);
+
+    BeatDetection result = d.detect (g.frames);
+    REQUIRE (result.valid);
+
+    // 20 ms = 1 frame a 50 fps: tolerancia para diferencas de ponto flutuante
+    // entre PyTorch e ONNX Runtime na escolha de picos.
+    constexpr double toleranceSeconds = 0.020;
+
+    REQUIRE (result.beatTimes.size() == g.expectedBeats.size());
+    for (size_t i = 0; i < result.beatTimes.size(); ++i)
+        REQUIRE (std::fabs (result.beatTimes[(size_t) i] - g.expectedBeats[(size_t) i])
+                 <= toleranceSeconds);
+
+    REQUIRE (result.downbeatTimes.size() == g.expectedDownbeats.size());
+    for (size_t i = 0; i < result.downbeatTimes.size(); ++i)
+        REQUIRE (std::fabs (result.downbeatTimes[(size_t) i]
+                            - g.expectedDownbeats[(size_t) i]) <= toleranceSeconds);
+
+    // BPM dentro de uma tolerancia solida; confianca em [0,1].
+    REQUIRE (std::fabs (result.bpm - g.expectedBpm) <= 1.0);
+    REQUIRE (result.confidence >= 0.0);
+    REQUIRE (result.confidence <= 1.0);
+
+    juce::Logger::writeToLog (
+        juce::String ("[beat-this-detector] beats=") + juce::String (result.beatTimes.size())
+        + " downbeats=" + juce::String (result.downbeatTimes.size())
+        + " bpm=" + juce::String (result.bpm, 3)
+        + " conf=" + juce::String (result.confidence, 3)
+        + " (expected bpm=" + juce::String (g.expectedBpm, 3) + ")");
+}
+

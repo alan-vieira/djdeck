@@ -1,0 +1,264 @@
+#include "ort_bridge.h"
+
+#include <onnxruntime_c_api.h>
+
+#include <string.h>
+
+struct OrtBridgeSession
+{
+    OrtEnv* env;
+    OrtSession* session;
+    OrtSessionOptions* sessionOptions;
+    OrtAllocator* allocator;
+    const OrtApi* api;
+
+    int inputCount;
+    int outputCount;
+    char inputName[128];
+    char outputBeatName[128];
+    char outputDownbeatName[128];
+};
+
+static const OrtApi* bridge_get_api (void)
+{
+    const OrtApiBase* base = OrtGetApiBase ();
+    return base->GetApi (ORT_API_VERSION);
+}
+
+static void bridge_release_status (const OrtApi* api, OrtStatus* status)
+{
+    if (status != NULL)
+        api->ReleaseStatus (status);
+}
+
+static int bridge_read_name (const OrtApi* api, OrtSession* session,
+                             OrtAllocator* allocator, int index,
+                             int isInput, char* out, size_t outSize)
+{
+    char* value = NULL;
+    OrtStatus* st;
+    if (isInput)
+        st = api->SessionGetInputName (session, (size_t) index, allocator, &value);
+    else
+        st = api->SessionGetOutputName (session, (size_t) index, allocator, &value);
+    if (st != NULL)
+    {
+        api->ReleaseStatus (st);
+        return 0;
+    }
+    if (value == NULL)
+        return 0;
+    size_t len = strlen (value);
+    if (len >= outSize)
+        len = outSize - 1;
+    memcpy (out, value, len);
+    out[len] = '\0';
+    api->AllocatorFree (allocator, value);
+    return 1;
+}
+
+static int bridge_tensor_rank_and_dims (const OrtApi* api, OrtSession* session,
+                                        int index, int isInput,
+                                        int* rank, int64_t* dims, size_t maxDims)
+{
+    OrtTypeInfo* typeInfo = NULL;
+    OrtTensorTypeAndShapeInfo* shapeInfo = NULL;
+    size_t count = 0;
+    OrtStatus* st;
+
+    if (isInput)
+        st = api->SessionGetInputTypeInfo (session, (size_t) index, &typeInfo);
+    else
+        st = api->SessionGetOutputTypeInfo (session, (size_t) index, &typeInfo);
+    if (st != NULL || typeInfo == NULL)
+    {
+        if (st != NULL) api->ReleaseStatus (st);
+        return 0;
+    }
+
+    st = api->CastTypeInfoToTensorInfo (typeInfo, &shapeInfo);
+    if (st != NULL || shapeInfo == NULL)
+    {
+        if (st != NULL) api->ReleaseStatus (st);
+        api->ReleaseTypeInfo (typeInfo);
+        return 0;
+    }
+
+    st = api->GetDimensionsCount (shapeInfo, &count);
+    if (st != NULL || count > maxDims)
+    {
+        api->ReleaseTypeInfo (typeInfo);
+        if (st != NULL) api->ReleaseStatus (st);
+        return 0;
+    }
+
+    st = api->GetDimensions (shapeInfo, dims, count);
+    // shapeInfo e typeInfo referenciam o mesmo objeto subjacente na ORT 1.32.0;
+    // liberar apenas o typeInfo e suficiente (liberar ambos e double-free).
+    api->ReleaseTypeInfo (typeInfo);
+    if (st != NULL)
+        return 0;
+
+    *rank = (int) count;
+    return 1;
+}
+
+OrtBridgeSessionH ort_bridge_create_session (const wchar_t* modelPath)
+{
+    const OrtApi* api = bridge_get_api ();
+    OrtBridgeSessionH h = (OrtBridgeSessionH) calloc (1, sizeof (struct OrtBridgeSession));
+    if (h == NULL)
+        return NULL;
+
+    OrtStatus* st = NULL;
+    OrtSessionOptions* so = NULL;
+
+    st = api->CreateEnv (ORT_LOGGING_LEVEL_WARNING, "djdeck", &h->env);
+    if (st != NULL) { api->ReleaseStatus (st); goto fail; }
+
+    st = api->CreateSessionOptions (&so);
+    if (st != NULL) { api->ReleaseStatus (st); goto fail; }
+    h->sessionOptions = so;
+
+    api->SetIntraOpNumThreads (so, 1);   // inferencia determinista
+    api->SetInterOpNumThreads (so, 1);
+    api->SetSessionGraphOptimizationLevel (so, ORT_ENABLE_ALL);   // otimizacao de grafo completa via API (ORT_ENABLE_ALL e enum, nao macro)
+
+    st = api->CreateSession (h->env, (const ORTCHAR_T*) modelPath, so, &h->session);
+    if (st != NULL) { api->ReleaseStatus (st); goto fail; }
+
+    st = api->GetAllocatorWithDefaultOptions (&h->allocator);
+    if (st != NULL) { api->ReleaseStatus (st); goto fail; }
+
+    h->api = api;
+    h->inputCount = 0;
+    h->outputCount = 0;
+    h->inputName[0] = '\0';
+    h->outputBeatName[0] = '\0';
+    h->outputDownbeatName[0] = '\0';
+
+    bridge_read_name (api, h->session, h->allocator, 0, 1,
+                      h->inputName, sizeof (h->inputName));
+    bridge_read_name (api, h->session, h->allocator, 0, 0,
+                      h->outputBeatName, sizeof (h->outputBeatName));
+    bridge_read_name (api, h->session, h->allocator, 1, 0,
+                      h->outputDownbeatName, sizeof (h->outputDownbeatName));
+
+    // Conta entradas/saidas.
+    {
+        size_t n = 0;
+        api->SessionGetInputCount (h->session, &n);
+        h->inputCount = (int) n;
+        n = 0;
+        api->SessionGetOutputCount (h->session, &n);
+        h->outputCount = (int) n;
+    }
+
+    return h;
+
+fail:
+    if (h->session != NULL) api->ReleaseSession (h->session);
+    if (h->sessionOptions != NULL) api->ReleaseSessionOptions (h->sessionOptions);
+    if (h->env != NULL) api->ReleaseEnv (h->env);
+    free (h);
+    return NULL;
+}
+
+void ort_bridge_release_session (OrtBridgeSessionH h)
+{
+    if (h == NULL)
+        return;
+    const OrtApi* api = h->api;
+    if (h->session != NULL) api->ReleaseSession (h->session);
+    if (h->sessionOptions != NULL) api->ReleaseSessionOptions (h->sessionOptions);
+    if (h->env != NULL) api->ReleaseEnv (h->env);
+    free (h);
+}
+
+int ort_bridge_validate_signature (OrtBridgeSessionH h)
+{
+    if (h == NULL || h->api == NULL || h->session == NULL)
+        return 0;
+
+    const OrtApi* api = h->api;
+
+    if (h->inputCount != 1 || h->outputCount != 2)
+        return 0;
+    if (strcmp (h->inputName, "input_spectrogram") != 0)
+        return 0;
+    if (strcmp (h->outputBeatName, "beat") != 0
+        || strcmp (h->outputDownbeatName, "downbeat") != 0)
+        return 0;
+
+    int rank = 0;
+    int64_t dims[8] = { 0 };
+    if (! bridge_tensor_rank_and_dims (api, h->session, 0, 1, &rank, dims, 8))
+        return 0;
+    if (rank != 3 || dims[0] != 1 || dims[2] != 128)
+        return 0; // dims[1] (tempo) e dinamico
+
+    if (! bridge_tensor_rank_and_dims (api, h->session, 0, 0, &rank, dims, 8))
+        return 0;
+    if (rank != 2)
+        return 0;
+    if (! bridge_tensor_rank_and_dims (api, h->session, 1, 0, &rank, dims, 8))
+        return 0;
+    if (rank != 2)
+        return 0;
+
+    return 1;
+}
+
+int ort_bridge_run_chunk (OrtBridgeSessionH h,
+                          const float* input, int totalChunk,
+                          float* beatOut, float* downbeatOut)
+{
+    if (h == NULL || h->api == NULL || h->session == NULL)
+        return -1;
+
+    const OrtApi* api = h->api;
+    OrtStatus* st = NULL;
+    OrtValue* inputValue = NULL;
+    OrtValue* outputs[2] = { NULL, NULL };
+
+    int64_t shape[3] = { 1, (int64_t) totalChunk, 128 };
+
+    // Cria o tensor de entrada (ORT aloca o buffer; copiamos os dados para ele).
+    st = api->CreateTensorAsOrtValue (h->allocator, shape, 3,
+                                      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
+                                      &inputValue);
+    if (st != NULL) { api->ReleaseStatus (st); return -1; }
+
+    float* tensorData = NULL;
+    st = api->GetTensorMutableData (inputValue, (void**) &tensorData);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); return -1; }
+    memcpy (tensorData, input, (size_t) totalChunk * 128 * sizeof (float));
+
+    // ORT C API contrato: o caminho do modelo e wide (ORTCHAR_T) em
+    // CreateSession, mas os nomes de entrada/saida em Run sao char* estreito
+    // (UTF-8). Nao converte os nomes para wide: passalos diretamente, caso
+    // contrario o ORT interpreta wchar_t como char e devolve ORT code 6
+    // (bad allocation) no Run.
+    const char* inputNames[1] = { h->inputName };
+    const char* outputNames[2] = { h->outputBeatName, h->outputDownbeatName };
+    OrtValue* inputs[1] = { inputValue };
+
+    st = api->Run (h->session, NULL, inputNames, inputs, 1,
+                   outputNames, (size_t) 2, outputs);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); return -1; }
+
+    float* beatData = NULL;
+    float* downbeatData = NULL;
+    st = api->GetTensorMutableData (outputs[0], (void**) &beatData);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); api->ReleaseValue (outputs[0]); api->ReleaseValue (outputs[1]); return -1; }
+    st = api->GetTensorMutableData (outputs[1], (void**) &downbeatData);
+    if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); api->ReleaseValue (outputs[0]); api->ReleaseValue (outputs[1]); return -1; }
+
+    memcpy (beatOut, beatData, (size_t) totalChunk * sizeof (float));
+    memcpy (downbeatOut, downbeatData, (size_t) totalChunk * sizeof (float));
+
+    api->ReleaseValue (inputValue);
+    api->ReleaseValue (outputs[0]);
+    api->ReleaseValue (outputs[1]);
+    return 0;
+}

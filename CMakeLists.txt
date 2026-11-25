@@ -73,6 +73,59 @@ target_compile_definitions (djdeck_sqlite PRIVATE
 target_include_directories (djdeck_sqlite INTERFACE ${djdeck_sqlite_SOURCE_DIR})
 
 #===============================================================================
+# ONNX Runtime 1.32.0 — pacote oficial Microsoft NuGet (apenas Windows x64/MSVC).
+#
+# Ruling 2: a fonte oficial e o NuGet 1.32.0 (o release do GitHub esta 404);
+# URL e SHA-256 fixados. Resolve o diretorio extraido via
+# FetchContent_GetProperties (nome da variavel e case-sensitive, igual ao SQLite).
+#
+#   URL:  https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.32.0/microsoft.ml.onnxruntime.1.32.0.nupkg
+#   SHA-256: a9150bc2992cbbb6722070da9910e1ffa989a8bfc67bdd5bb8e745ca755641db
+#   DLL SHA-256: 348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042
+#
+# BeatThisDetector requer Windows x64/MSVC; plataformas nao suportadas falham
+# claramente em vez de silenciar.
+#===============================================================================
+if (NOT (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_NAME STREQUAL "Windows"))
+    message(FATAL_ERROR
+        "BeatThisDetector/ONNX Runtime requer Windows x64/MSVC. "
+        "Plataformas nao suportadas falham claramente em vez de selecionar "
+        "uma biblioteca invalida.")
+endif()
+
+set(ONNXRUNTIME_URL "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.32.0/microsoft.ml.onnxruntime.1.32.0.nupkg")
+set(ONNXRUNTIME_SHA256 "a9150bc2992cbbb6722070da9910e1ffa989a8bfc67bdd5bb8e745ca755641db")
+
+FetchContent_Declare(
+    ONNXRUNTIME
+    URL ${ONNXRUNTIME_URL}
+    URL_HASH SHA256=${ONNXRUNTIME_SHA256})
+FetchContent_MakeAvailable(ONNXRUNTIME)
+
+# O nome da variavel de FetchContent e MAIUSCULO: ONNXRUNTIME_SOURCE_DIR.
+FetchContent_GetProperties(ONNXRUNTIME SOURCE_DIR onnxruntime_SOURCE_DIR)
+
+# O cabeçalho onnxruntime_c_api.h usa NO_EXception (= noexcept em C++) em
+# typedefs de ponteiro de funcao, que o MSVC rejeita (C2279). Gere uma copia
+# sanitizada (sem NO_EXception) no diretorio de build e inclua essa copia.
+file (READ "${onnxruntime_SOURCE_DIR}/build/native/include/onnxruntime_c_api.h" _ort_h)
+string (REGEX REPLACE "#[ \t]*(define|undef)[ \t]+NO_EXCEPTION[^\n]*\n?" "" _ort_h "${_ort_h}")
+string (REGEX REPLACE "NO_EXCEPTION" "" _ort_h "${_ort_h}")
+file (WRITE "${CMAKE_CURRENT_BINARY_DIR}/onnxruntime_c_api_sanitized.h" "${_ort_h}")
+
+set(ONNXRUNTIME_INCLUDE_DIR "${onnxruntime_SOURCE_DIR}/build/native/include")
+set(ONNXRUNTIME_SANITIZED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+set(ONNXRUNTIME_LIB "${onnxruntime_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.lib")
+set(ONNXRUNTIME_DLL "${onnxruntime_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.dll")
+
+if (NOT EXISTS "${ONNXRUNTIME_LIB}")
+    message(FATAL_ERROR "onnxruntime.lib nao encontrado em ${ONNXRUNTIME_LIB}")
+endif()
+if (NOT EXISTS "${ONNXRUNTIME_DLL}")
+    message(FATAL_ERROR "onnxruntime.dll nao encontrado em ${ONNXRUNTIME_DLL}")
+endif()
+
+#===============================================================================
 # Codegen do layout (JSON -> header C++)
 #===============================================================================
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -145,7 +198,10 @@ file(GLOB_RECURSE SourceFiles
 # Arquivos de diagnostico ficam em Scratch/ e nao devem ser compilados
 list(FILTER SourceFiles EXCLUDE REGEX "/Scratch/")
 
-target_sources("${PROJECT_NAME}" PRIVATE ${SourceFiles})
+target_sources("${PROJECT_NAME}" PRIVATE
+    ${SourceFiles}
+    Source/ort_bridge.c   # ponte C para o ONNX Runtime (Task 5; nao e pego pelo glob *.cpp)
+)
 
 # O target do TagLib chama-se `tag` (o nome `TagLib::taglib` so existe no
 # pacote instalado). O target `tag` expoe apenas os include dirs de
@@ -186,11 +242,14 @@ target_include_directories("${PROJECT_NAME}" PRIVATE
     ${taglib_SOURCE_DIR}/taglib   # taglib_export.h
     ${taglib_BINARY_DIR}          # config.h e taglib_config.h gerados
     ${utf8cpp_SOURCE_DIR}/source  # utf8.h, exigido pelos headers do TagLib
-    ${TAGLIB_INCLUDE_DIRS})       # "tfile.h", "toolkit/tstring.h", ...
+    ${TAGLIB_INCLUDE_DIRS}        # "tfile.h", "toolkit/tstring.h", ...
+    ${ONNXRUNTIME_SANITIZED_INCLUDE_DIR}  # onnxruntime_c_api_sanitized.h
+    ${ONNXRUNTIME_INCLUDE_DIR})           # onnxruntime_c_api.h (real, para simbolos)
 
 target_link_libraries("${PROJECT_NAME}" PRIVATE
     tag
     djdeck_sqlite
+    ${ONNXRUNTIME_LIB}            # import biblioteca do ONNX Runtime (win-x64)
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_formats
@@ -206,8 +265,19 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
 
+# Copia a DLL do ONNX Runtime, o modelo e o manifesto ao lado do exe
+# apos a build, para que o detetor encontre os artefactos independentemente
+# do diretorio de trabalho do processo.
+add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${ONNXRUNTIME_DLL}"           "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/beat_this_small0.onnx"  "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/manifest.json"          "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+    COMMENT "Copiando onnxruntime.dll, modelo e manifesto ao lado do ${PROJECT_NAME}.exe"
+    VERBATIM)
+
 #===============================================================================
-# Testes automatizados (opcional, ON por padrão)
+# Testes automatizados (opcional, ON por padrao)
 #
 # Desative com:  cmake -B Builds -DJDECK_ENABLE_TESTS=OFF ...
 # Ative com:     cmake -B Builds -DJDECK_ENABLE_TESTS=ON ...
@@ -251,6 +321,8 @@ if (DJDECK_ENABLE_TESTS)
         Source/LibraryStore.cpp
         Source/BeatGrid.cpp
         Source/BeatThisFeatureExtractor.cpp
+        Source/BeatThisDetector.cpp   # detetor ONNX Beat This! (Task 5)
+        Source/ort_bridge.c           # ponte C para o ONNX Runtime (compilado como C)
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
@@ -259,6 +331,7 @@ if (DJDECK_ENABLE_TESTS)
     target_link_libraries(djdeck_tests PRIVATE
         Catch2::Catch2
         djdeck_sqlite
+        ${ONNXRUNTIME_LIB}
         juce::juce_core
         juce::juce_events
         juce::juce_graphics
@@ -274,6 +347,8 @@ if (DJDECK_ENABLE_TESTS)
 
     target_include_directories(djdeck_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/Source
+        ${ONNXRUNTIME_SANITIZED_INCLUDE_DIR}
+        ${ONNXRUNTIME_INCLUDE_DIR}
     )
 
     target_compile_definitions(djdeck_tests PRIVATE
@@ -289,3 +364,13 @@ if (DJDECK_ENABLE_TESTS)
         WIN32_EXECUTABLE FALSE
     )
 endif()
+
+# Copia a DLL do ONNX Runtime, o modelo e o manifesto ao lado do exe de testes
+# (os testes localizam os ficheiros ao lado do proprio executavel).
+add_custom_command(TARGET djdeck_tests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${ONNXRUNTIME_DLL}"           "$<TARGET_FILE_DIR:djdeck_tests>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/beat_this_small0.onnx"  "$<TARGET_FILE_DIR:djdeck_tests>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/models/manifest.json"          "$<TARGET_FILE_DIR:djdeck_tests>"
+    COMMENT "Copiando onnxruntime.dll, modelo e manifesto ao lado do djdeck_tests.exe"
+    VERBATIM)
