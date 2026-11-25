@@ -249,32 +249,36 @@ namespace
 }
 
 //==============================================================================
-double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic<bool>* shouldCancel)
+// Núcleo compartilhado: estima o BPM a partir de mono já decodificado.
+//
+// Pipeline:
+//   1. Envelope de onsets por fluxo espectral (FFT de 2048 pontos,
+//      salto de hopSize, janela de Hann).
+//   2. Autocorrela o envelope nos lags correspondentes a 60..200 BPM e
+//      escolhe o pico com maior correlacao.
+//   3. Retorna 0.0 quando não há sinal suficiente ou o resultado não tem
+//      confiança.
+//
+// Nunca reabre o arquivo nem usa um reader: recebe o mono já decodificado.
+double BpmDetector::estimateFromMono (const float* mono, int numSamples,
+                                      double sampleRate,
+                                      const std::atomic<bool>* shouldCancel)
 {
-    if (reader.lengthInSamples <= 0 || reader.sampleRate <= 0.0)
-        return 0.0;
-
-    const double sampleRate = reader.sampleRate;
-
-    const auto samplesToRead = std::min((int64_t) reader.lengthInSamples,
-                                        (int64_t) (analysisSeconds * sampleRate));
-
-    if (samplesToRead < fftSize)
-        return 0.0;
-
-    // 1. Audio mono.
-    std::vector<float> mono;
-
-    if (! readMono (reader, mono, samplesToRead, shouldCancel))
+    if (mono == nullptr || numSamples < fftSize || sampleRate <= 0.0)
         return 0.0;
 
     if (shouldCancel != nullptr && shouldCancel->load())
         return 0.0;
 
+    std::vector<float> monoVec (mono, mono + numSamples);
+
     // 2. Envelope de onsets.
     std::vector<float> envelope;
 
-    if (! computeOnsetEnvelope (mono, envelope))
+    if (! computeOnsetEnvelope (monoVec, envelope))
+        return 0.0;
+
+    if (shouldCancel != nullptr && shouldCancel->load())
         return 0.0;
 
     // 3. Autocorrelacao.
@@ -328,7 +332,7 @@ double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic
         return 0.0;
 
     // Entre os picos fortes, escolhe o de MENOR lag: no envelope de onsets o
-    // fundamental e o pico mais rapido, e os picos em 2x/3x sao harmonicos.
+    // fundamental é o pico mais rapido, e os picos em 2x/3x sao harmonicos.
     int chosenLag = -1;
 
     for (const auto lag : peaks)
@@ -347,9 +351,7 @@ double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic
     if (correlation[(size_t) chosenLag] < minConfidence)
         return 0.0;
 
-    // 4. Refino do lag por interpolacao parabolica sobre o score: o pico
-    //    raramente cai exatamente num lag inteiro, e sem este refino a
-    //    resolucao em BPM seria de ~1 BPM (insuficiente para 128 BPM).
+    // Refino do lag por interpolacao parabolica sobre o score.
     double refinedLag = (double) chosenLag;
 
     if (chosenLag > minLag && chosenLag < maxLag)
@@ -378,6 +380,33 @@ double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic
         return 0.0;
 
     return bpm;
+}
+
+//==============================================================================
+double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic<bool>* shouldCancel)
+{
+    if (reader.lengthInSamples <= 0 || reader.sampleRate <= 0.0)
+        return 0.0;
+
+    const double sampleRate = reader.sampleRate;
+
+    const auto samplesToRead = std::min((int64_t) reader.lengthInSamples,
+                                        (int64_t) (analysisSeconds * sampleRate));
+
+    if (samplesToRead < fftSize)
+        return 0.0;
+
+    // 1. Audio mono (primeiros segundos do arquivo).
+    std::vector<float> mono;
+
+    if (! readMono (reader, mono, samplesToRead, shouldCancel))
+        return 0.0;
+
+    if (shouldCancel != nullptr && shouldCancel->load())
+        return 0.0;
+
+    // 2-4. Delegar ao núcleo compartilhado (sem reabrir o arquivo).
+    return estimateFromMono (mono.data(), (int) mono.size(), sampleRate, shouldCancel);
 }
 
 //==============================================================================

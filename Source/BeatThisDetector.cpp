@@ -2,13 +2,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include "FileHash.h"
 #include "ort_bridge.h"
-
-#if defined(JUCE_WINDOWS) && defined(_M_X64)
-#include <windows.h>
-#include <bcrypt.h>
-#pragma comment (lib, "bcrypt.lib")
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -29,101 +24,6 @@ constexpr int borderSize = 6;
 constexpr double fps = 50.0;
 
 //------------------------------------------------------------------------------
-// SHA-256 de um ficheiro usando a API Windows CNG BCrypt (sem dependencias
-// criptograficas adicionais no projeto).
-bool sha256File (const juce::File& file, juce::String& outHex)
-{
-#if ! (defined(JUCE_WINDOWS) && defined(_M_X64))
-    return false;
-#endif
-
-    BCRYPT_ALG_HANDLE hAlg = NULL;
-    BCRYPT_HASH_HANDLE hHash = NULL;
-    PBYTE pbBlob = NULL;
-    PBYTE pbHash = NULL;
-    DWORD cbBlob = 0, cbHash = 0, cbData = 0;
-    bool ok = false;
-
-    if (BCryptOpenAlgorithmProvider (&hAlg, BCRYPT_SHA256_ALGORITHM, NULL, 0) != 0)
-        return false;
-    if (BCryptGetProperty (hAlg, BCRYPT_OBJECT_LENGTH, (PBYTE)&cbBlob,
-                           sizeof (cbBlob), &cbData, 0) != 0)
-    {
-        BCryptCloseAlgorithmProvider (hAlg, 0);
-        return false;
-    }
-    pbBlob = (PBYTE) HeapAlloc (GetProcessHeap (), 0, cbBlob);
-    if (pbBlob == NULL)
-    {
-        BCryptCloseAlgorithmProvider (hAlg, 0);
-        return false;
-    }
-    if (BCryptCreateHash (hAlg, &hHash, pbBlob, cbBlob, NULL, 0, 0) != 0)
-    {
-        HeapFree (GetProcessHeap (), 0, pbBlob);
-        BCryptCloseAlgorithmProvider (hAlg, 0);
-        return false;
-    }
-    if (BCryptGetProperty (hAlg, BCRYPT_HASH_LENGTH, (PBYTE)&cbHash,
-                           sizeof (cbHash), &cbData, 0) != 0)
-    {
-        BCryptDestroyHash (hHash);
-        HeapFree (GetProcessHeap (), 0, pbBlob);
-        BCryptCloseAlgorithmProvider (hAlg, 0);
-        return false;
-    }
-    pbHash = (PBYTE) HeapAlloc (GetProcessHeap (), 0, cbHash);
-    if (pbHash == NULL)
-    {
-        BCryptDestroyHash (hHash);
-        HeapFree (GetProcessHeap (), 0, pbBlob);
-        BCryptCloseAlgorithmProvider (hAlg, 0);
-        return false;
-    }
-
-    std::unique_ptr<juce::InputStream> stream (file.createInputStream());
-    if (stream == nullptr)
-    {
-        HeapFree (GetProcessHeap (), 0, pbHash);
-        HeapFree (GetProcessHeap (), 0, pbBlob);
-        BCryptDestroyHash (hHash);
-        BCryptCloseAlgorithmProvider (hAlg, 0);
-        return false;
-    }
-
-    juce::MemoryBlock block (8192);
-    bool readOk = true;
-    while (! stream->isExhausted())
-    {
-        int n = (int) stream->read (block.getData(), (int) block.getSize());
-        if (n <= 0)
-        {
-            readOk = false;
-            break;
-        }
-        if (BCryptHashData (hHash, (PBYTE) block.getData(), (ULONG) n, 0) != 0)
-        {
-            readOk = false;
-            break;
-        }
-    }
-
-    if (readOk && BCryptFinishHash (hHash, pbHash, cbHash, 0) == 0)
-    {
-        juce::String hex;
-        for (DWORD i = 0; i < cbHash; ++i)
-            hex = hex + juce::String::formatted ("%02x", pbHash[i]);
-        outHex = hex;
-        ok = true;
-    }
-
-    HeapFree (GetProcessHeap (), 0, pbHash);
-    HeapFree (GetProcessHeap (), 0, pbBlob);
-    BCryptDestroyHash (hHash);
-    BCryptCloseAlgorithmProvider (hAlg, 0);
-    return ok;
-}
-
 } // namespace
 
 //==============================================================================
@@ -274,7 +174,7 @@ bool BeatThisDetector::validateModelFile() const
     int64_t expectedSize = (int64_t) sizeVar;
 
     juce::String actualSha;
-    if (! sha256File (modelFile, actualSha))
+    if (! FileHash::sha256File (modelFile, actualSha))
         return false;
 
     if (actualSha.compareIgnoreCase (expectedSha) != 0)

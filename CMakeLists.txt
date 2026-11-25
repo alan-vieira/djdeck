@@ -310,6 +310,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_library_database.cpp
         tests/test_beat_grid.cpp
         tests/test_beat_this_feature.cpp
+        tests/test_analysis_pipeline.cpp
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -326,6 +327,11 @@ if (DJDECK_ENABLE_TESTS)
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
+
+        # Pipeline de analise de uma decodificacao (Task 7).
+        Source/FileHash.cpp
+        Source/TrackAnalysisPipeline.cpp
+        Source/WaveformPeakBuilder.cpp
     )
 
     target_link_libraries(djdeck_tests PRIVATE

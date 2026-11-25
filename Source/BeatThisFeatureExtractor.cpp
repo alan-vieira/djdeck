@@ -109,6 +109,7 @@ bool BeatThisFeatureExtractor::initialise (double inputSampleRateArg)
 
     inputSampleRate = inputSampleRateArg;
     initialised = true;
+    finished_ = false;
     reset();
     return true;
 }
@@ -116,9 +117,30 @@ bool BeatThisFeatureExtractor::initialise (double inputSampleRateArg)
 void BeatThisFeatureExtractor::reset()
 {
     inputBuffer.setSize (1, 0);
+    inputConsumedOffset = 0;
+    totalInputsFed = 0;
+
     resampled.setSize (1, 0);
+    resampledStart = 0;
+    totalResampled = 0;
+    nextFrame = 0;
+
+    finished_ = false;
     resampler.reset();
     frames.clear();
+}
+
+// Retorna o índice absoluto da primeira amostra ainda necessária em
+// `resampled` para produzir o frame `nextFrameIdx` e seguintes. Amostras
+// abaixo desse índice já não são necessárias (salvo o reflect-pad inicial,
+// que só é usado pelos primeiros frames e fica protegido pelo limite acima).
+static int firstStillNeeded (int nextFrameIdx)
+{
+    // Frame nextFrameIdx precisa de amostras reais a partir de
+    // nextFrameIdx * hopSize - fftSize/2 (o padded[j<512] usa o reflect-pad
+    // inicial com amostras 1..512, protegidas separadamente).
+    const int lo = nextFrameIdx * BeatThisFeatureExtractor::hopSize - BeatThisFeatureExtractor::fftSize / 2;
+    return lo > 0 ? lo : 0;
 }
 
 bool BeatThisFeatureExtractor::pushSamples (const float* mono, int numSamples)
@@ -130,11 +152,209 @@ bool BeatThisFeatureExtractor::pushSamples (const float* mono, int numSamples)
     if (mono == nullptr)
         return false;
 
-    const int old = inputBuffer.getNumSamples();
-    inputBuffer.setSize (1, old + numSamples, true, false);
-    std::memcpy (inputBuffer.getWritePointer (0) + old, mono,
-                 (size_t) numSamples * sizeof (float));
+    // Quando a taxa de entrada já é a taxa alvo, não há resamplagem: as
+    // amostras vão diretamente para o buffer de saída do resamplador. Isso
+    // é importante porque o interpolador Lagrange com speedRatio=1.0 NÃO é
+    // transparente (aplica a janela de Lagrange), enquanto a versão em lote
+    // ignora o resamplador quando as taxas coincidem.
+    if (inputSampleRate == sampleRate)
+    {
+        const int old = resampled.getNumSamples();
+        resampled.setSize (1, old + numSamples, true, false);
+        std::memcpy (resampled.getWritePointer (0) + old, mono,
+                     (size_t) numSamples * sizeof (float));
+        totalResampled += numSamples;
+        totalInputsFed += numSamples;
+    }
+    else
+    {
+        // 1. Acumula as novas amostras brutas no buffer de entrada.
+        const int old = inputBuffer.getNumSamples();
+        inputBuffer.setSize (1, old + numSamples, true, false);
+        std::memcpy (inputBuffer.getWritePointer (0) + old, mono,
+                     (size_t) numSamples * sizeof (float));
+        totalInputsFed += numSamples;
+
+        // 2. Reamostra o suficiente para atingir a meta de saída acumulada.
+        //    Meta: totalResampled == floor(totalInputsFed * sampleRate / inputSampleRate),
+        //    igual ao processamento em lote (batch). O resamplador mantém estado
+        //    entre blocos, portanto o resultado é idêntico ao batch.
+        const int targetResampled = (int) std::floor (double (totalInputsFed) * sampleRate / inputSampleRate);
+        const int nOutDesired = targetResampled - totalResampled;
+        if (nOutDesired > 0)
+            resamplePending (nOutDesired);
+    }
+
+    // 3. Emite quantos frames STFT forem possíveis sem reflect-pad final.
+    produceAvailableFrames();
+
+    // Compacta o buffer de saida do resamplador quando o offset de descarte
+    // cresce demais, mantendo a memoria limitada sem copiar a cada bloco.
+    if (resampledStart > 8192)
+    {
+        const int numSamples = resampled.getNumSamples();
+        const int remaining = numSamples - resampledStart;
+        if (remaining > 0)
+            std::memmove (resampled.getWritePointer (0),
+                          resampled.getReadPointer (0) + resampledStart,
+                          (size_t) remaining * sizeof (float));
+        resampled.setSize (1, remaining, false, false);
+        resampledStart = 0;
+    }
+
+    // Compacta inputBuffer quando o offset de consumo cresce demais.
+    if (inputConsumedOffset > 8192)
+    {
+        const int remaining = inputBuffer.getNumSamples() - inputConsumedOffset;
+        if (remaining > 0)
+            std::memmove (inputBuffer.getWritePointer (0), inputBuffer.getReadPointer (0) + inputConsumedOffset,
+                          (size_t) remaining * sizeof (float));
+        inputBuffer.setSize (1, remaining, false, false);
+        inputConsumedOffset = 0;
+    }
+
     return true;
+}
+
+int BeatThisFeatureExtractor::resamplePending (int nOutDesired)
+{
+    const double speedRatio = inputSampleRate / sampleRate;
+    int produced = 0;
+
+    while (produced < nOutDesired)
+    {
+        const float* const inPtr = inputBuffer.getReadPointer (0) + inputConsumedOffset;
+        const int inAvailable = inputBuffer.getNumSamples() - inputConsumedOffset;
+        if (inAvailable <= 0)
+            break;
+
+        // Quantas saídas podemos produzir com as entradas disponíveis sem
+        // ler além do buffer. O interpolador precisa de speedRatio entradas
+        // por saída; a margem fracionária é tratada pelo estado interno
+        // (subSamplePos) e pelo valor de retorno numUsed.
+        const int maxByInput = (int) std::floor (inAvailable / speedRatio);
+        if (maxByInput <= 0)
+            break;
+
+        const int nOut = juce::jmin (nOutDesired - produced, maxByInput);
+        juce::AudioBuffer<float> outBlock (1, nOut);
+
+        // process() devolve o número de amostras de entrada consumidas e
+        // produz exatamente nOut saídas.
+        const int nConsumed = resampler.process (speedRatio, inPtr,
+                                                 outBlock.getWritePointer (0), nOut);
+
+        // Acumula as saídas no buffer resampled.
+        const int old = resampled.getNumSamples();
+        resampled.setSize (1, old + nOut, true, false);
+        std::memcpy (resampled.getWritePointer (0) + old, outBlock.getReadPointer (0),
+                     (size_t) nOut * sizeof (float));
+
+        produced += nOut;
+        totalResampled += nOut;
+        inputConsumedOffset += nConsumed;
+
+        // Se o resamplador não consumiu nenhuma entrada (estagna), evita loop infinito.
+        if (nConsumed <= 0)
+            break;
+    }
+
+    return produced;
+}
+
+void BeatThisFeatureExtractor::produceAvailableFrames()
+{
+    // Enquanto o frame nextFrame estiver totalmente disponível (sem precisar
+    // do reflect-pad final), emite-o.
+    while (true)
+    {
+        const int frameStart = nextFrame * hopSize;
+        // O frame precisa da última amostra real da janela (antes do pad final):
+        // índice frameStart + fftSize/2 - 1.
+        const int lastRealNeeded = frameStart + fftSize / 2 - 1;
+        if (lastRealNeeded >= totalResampled)
+            break; // ainda não há amostras suficientes (precisaria do pad final)
+
+        // O frame 0 e o 1 tocam o reflect-pad inicial (amostras 1..512),
+        // que exige totalResampled >= 513.
+        if (nextFrame <= 1 && totalResampled < fftSize / 2 + 1)
+            break;
+
+        produceFrame (nextFrame);
+        ++nextFrame;
+    }
+}
+
+void BeatThisFeatureExtractor::produceFrame (int frameIndex)
+{
+    float padded[fftSize];
+    gatherPadded (frameIndex, padded, false);
+    processFrame (padded);
+}
+
+void BeatThisFeatureExtractor::gatherPadded (int frameIndex, float* padded, bool allowRightReflect) const
+{
+    const int half = fftSize / 2;
+    const float* const samples = resampled.getReadPointer (0);
+    const int frameStart = frameIndex * hopSize;
+
+    for (int j = 0; j < fftSize; ++j)
+    {
+        const int paddedIndex = frameStart + j;
+        const int sampleIndex = paddedIndex - half; // índice na amostra real (padded = sample + 512)
+
+        if (sampleIndex < 0)
+        {
+            // Reflect-pad inicial: padded[j] = samples[half - j] (eixo na borda, sem repetir).
+            // sampleIndex < 0 => paddedIndex < half => usa samples[half - paddedIndex].
+            const int src = half - paddedIndex; // samples[512 - paddedIndex]
+            padded[j] = samples[src - resampledStart];
+        }
+        else if (sampleIndex < totalResampled)
+        {
+            padded[j] = samples[sampleIndex - resampledStart];
+        }
+        else
+        {
+            // Reflect-pad final (apenas em finish(), allowRightReflect == true).
+            // padded[j] = samples[totalResampled - 2 - (sampleIndex - (totalResampled - 1))]
+            //            = samples[2 * totalResampled - 2 - sampleIndex]
+            jassert (allowRightReflect);
+            const int src = 2 * totalResampled - 2 - sampleIndex;
+            padded[j] = samples[src - resampledStart];
+        }
+    }
+}
+
+void BeatThisFeatureExtractor::processFrame (const float* padded)
+{
+    const int numFreqs = fftSize / 2 + 1;
+    const float norm = (float) std::sqrt (double (fftSize));
+    float fftData[fftSize * 2];
+
+    float* const fftReal = fftData;
+    for (int n = 0; n < fftSize; ++n)
+        fftReal[n] = padded[n] * window.getRawDataPointer()[n];
+    std::memset (fftReal + fftSize, 0, (size_t) fftSize * sizeof (float));
+
+    fft.performFrequencyOnlyForwardTransform (fftReal, true);
+
+    std::array<float, fftSize / 2 + 1> mag;
+    float* const magData = mag.data();
+    for (int k = 0; k < numFreqs; ++k)
+        magData[k] = fftReal[k] / norm;
+
+    Frame frame;
+    const float* const melBase = melMatrix.getRawDataPointer();
+    for (int j = 0; j < melBands; ++j)
+    {
+        const float* const band = melBase + (size_t) j * numFreqs;
+        double energy = 0.0;
+        for (int k = 0; k < numFreqs; ++k)
+            energy += double (band[k]) * double (magData[k]);
+        frame[j] = (float) std::log1p (1000.0 * energy);
+    }
+    frames.add (frame);
 }
 
 bool BeatThisFeatureExtractor::finish()
@@ -142,95 +362,25 @@ bool BeatThisFeatureExtractor::finish()
     if (! initialised)
         return false;
 
-    const float* inData = inputBuffer.getReadPointer (0);
-    const int nIn = inputBuffer.getNumSamples();
+    finished_ = true;
 
-    const float* procData = inData;
-    int procSamples = nIn;
-
-    if (inputSampleRate != sampleRate)
-    {
-        // Reamostra Lagrange para 22 050 Hz. speedRatio = amostras de entrada
-        // por amostra de saida. Estado do interpolador reiniciado: inicio
-        // deterministico de cada faixa.
-        const double speedRatio = inputSampleRate / sampleRate;
-        const int nOut = (int) std::floor (double (nIn) * sampleRate / inputSampleRate);
-        resampled.setSize (1, nOut > 0 ? nOut : 0);
-        if (nOut > 0)
-        {
-            resampler.reset();
-            resampler.process (speedRatio, procData, resampled.getWritePointer (0), nOut);
-        }
-        procData = resampled.getReadPointer (0);
-        procSamples = nOut;
-    }
-
-    // torchaudio reflect-pad requires pad (= fftSize/2) < numSamples.
-    // Match upstream: fail explicitly instead of silently yielding zero frames.
-    // Clear frames on the failure path so getFrames() never reports stale
-    // data from a previous successful extraction after finish() == false.
-    if (procSamples <= fftSize / 2)
+    // torchaudio exige pad (512) < numSamples; N <= 512 falha explicitamente.
+    // Limpa frames para nunca reportar dados estaleiros após falha.
+    if (totalResampled <= fftSize / 2)
     {
         frames.clear();
         return false;
     }
 
-    processBlock (procData, procSamples);
-    return true;
-}
-
-void BeatThisFeatureExtractor::processBlock (const float* samples, int numSamples)
-{
-    frames.clear();
-    // Defensive guard: the reflect-pad loops below read samples out of bounds
-    // for numSamples <= fftSize/2 (512). finish() owns this contract, but the
-    // guard is kept here as well in case processBlock gains another caller.
-    if (numSamples <= fftSize / 2)
-        return;
-
-    juce::AudioBuffer<float> padded (1, numSamples + fftSize);
-    float* const p = padded.getWritePointer (0);
-
-    // Reflect (PyTorch): eixo de reflexao na amostra de borda, sem repeti-la.
-    const int half = fftSize / 2;
-    for (int i = 0; i < half; ++i)
-        p[i] = samples[half - i];           // p[0] = x[512], ..., p[511] = x[1]
-    std::memcpy (p + half, samples, (size_t) numSamples * sizeof (float));
-    for (int i = 0; i < half; ++i)
-        p[half + numSamples + i] = samples[numSamples - 2 - i]; // p[N+512] = x[N-2]
-
-    const int numFrames = 1 + numSamples / hopSize;
-    const int numFreqs = fftSize / 2 + 1;
-    const float norm = (float) std::sqrt (double (fftSize));
-
-    // Properly sized magnitude scratch (fftSize/2 + 1 = 513 bins), not a
-    // zero-logical-size Array with storage-only access.
-    std::array<float, fftSize / 2 + 1> mag;
-    float* const magData = mag.data();
-    float fftData[fftSize * 2];
-
-    for (int t = 0; t < numFrames; ++t)
+    // Emite os frames restantes que precisam do reflect-pad final.
+    const int totalFrames = 1 + totalResampled / hopSize;
+    while (nextFrame < totalFrames)
     {
-        const float* const src = p + t * hopSize;
-        float* const fftReal = fftData;
-        for (int n = 0; n < fftSize; ++n)
-            fftReal[n] = src[n] * window.getRawDataPointer()[n];
-        std::memset (fftReal + fftSize, 0, (size_t) fftSize * sizeof (float));
-
-        fft.performFrequencyOnlyForwardTransform (fftReal, true);
-        for (int k = 0; k < numFreqs; ++k)
-            magData[k] = fftReal[k] / norm;
-
-        Frame frame;
-        const float* const melBase = melMatrix.getRawDataPointer();
-        for (int j = 0; j < melBands; ++j)
-        {
-            const float* const band = melBase + (size_t) j * numFreqs;
-            double energy = 0.0;
-            for (int k = 0; k < numFreqs; ++k)
-                energy += double (band[k]) * double (magData[k]);
-            frame[j] = (float) std::log1p (1000.0 * energy);
-        }
-        frames.add (frame);
+        float padded[fftSize];
+        gatherPadded (nextFrame, padded, true);
+        processFrame (padded);
+        ++nextFrame;
     }
+
+    return true;
 }

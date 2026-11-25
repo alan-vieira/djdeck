@@ -359,6 +359,63 @@ TEST_CASE ("BeatThisFeatureExtractor nao deixa frames estaleiros apos finish() f
     REQUIRE (e2.getFrames().size() == 0);
 }
 
+TEST_CASE ("BeatThisFeatureExtractor: invariancia ao tamanho do bloco (1/17/441/8192)",
+           "[BeatThisFeatureExtractor]")
+{
+    // Mesmo audio processado em blocos de tamanhos diferentes deve produzir
+    // frames identicos (dentro de 1e-6) e o mesmo numero de frames.
+    juce::Array<float> input;
+    input.ensureStorageAllocated (44100);
+    for (int i = 0; i < 44100; ++i) // 1 segundo de tom a 440 Hz a 44.1 kHz
+        input.add (0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 44100.0));
+
+    auto runWithChunk = [&] (int chunk) -> juce::Array<BeatThisFeatureExtractor::Frame>
+    {
+        BeatThisFeatureExtractor e;
+        REQUIRE (e.initialise (22050.0));
+        int i = 0;
+        for (; i + chunk <= input.size(); i += chunk)
+            REQUIRE (e.pushSamples (input.getRawDataPointer() + i, chunk));
+        const int remainder = input.size() - i;
+        if (remainder > 0)
+            REQUIRE (e.pushSamples (input.getRawDataPointer() + i, remainder));
+        REQUIRE (e.finish());
+        return e.getFrames();
+    };
+
+    const auto frames1   = runWithChunk (1);
+    const auto frames17  = runWithChunk (17);
+    const auto frames441 = runWithChunk (441);
+    const auto frames8192 = runWithChunk (8192);
+
+    REQUIRE (frames1.size() == frames17.size());
+    REQUIRE (frames1.size() == frames441.size());
+    REQUIRE (frames1.size() == frames8192.size());
+    REQUIRE (frames1.size() > 0);
+
+    constexpr float tolerance = 1e-6f;
+    auto maxDiff = [&] (const juce::Array<BeatThisFeatureExtractor::Frame>& a,
+                        const juce::Array<BeatThisFeatureExtractor::Frame>& b) -> float
+    {
+        float err = 0.0f;
+        for (size_t i = 0; i < a.size(); ++i)
+            for (int band = 0; band < BeatThisFeatureExtractor::melBands; ++band)
+                err = juce::jmax (err, std::fabs (a[i][band] - b[i][band]));
+        return err;
+    };
+
+    std::fprintf (stderr, "[chunk-invariance] frames=%d diff1-17=%g diff1-441=%g diff1-8192=%g\\n",
+                  (int) frames1.size(),
+                  (double) maxDiff (frames1, frames17),
+                  (double) maxDiff (frames1, frames441),
+                  (double) maxDiff (frames1, frames8192));
+    std::fflush (stderr);
+
+    REQUIRE (maxDiff (frames1, frames17) <= tolerance);
+    REQUIRE (maxDiff (frames1, frames441) <= tolerance);
+    REQUIRE (maxDiff (frames1, frames8192) <= tolerance);
+}
+
 //==============================================================================
 // Testes do BeatThisDetector (Task 5).
 //

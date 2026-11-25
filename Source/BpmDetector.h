@@ -22,8 +22,17 @@ class BpmDetector
 {
 public:
     // Estima o BPM a partir de um reader ja aberto. Retorna 0.0 em caso de
-    // falha.
+    // falha. Lê os primeiros segundos do arquivo e delega ao núcleo
+    // compartilhado (estimateFromMono).
     static double estimate (juce::AudioFormatReader& reader, const std::atomic<bool>* shouldCancel = nullptr);
+
+    // Estima o BPM a partir de mono ja decodificado. Nunca reabre o arquivo
+    // nem chama estimate(reader). Usado pelo pipeline de uma decodificação
+    // (TrackAnalysisPipeline) como fallback DSP sobre um buffer limitado
+    // (primeiros 30 s de mono). Retorna 0.0 em caso de falha.
+    static double estimateFromMono (const float* mono, int numSamples,
+                                    double sampleRate,
+                                    const std::atomic<bool>* shouldCancel = nullptr);
 
     // Dispara a estimativa numa thread de fundo e avisa via callback,
     // executado na message thread (seguro para atualizar a UI).

@@ -1,0 +1,284 @@
+#include "TrackAnalysisPipeline.h"
+
+#include <juce_dsp/juce_dsp.h>
+#include <juce_core/juce_core.h>
+
+#include "BpmDetector.h"
+#include "FileHash.h"
+#include "WaveformPeakBuilder.h"
+
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+//==============================================================================
+namespace
+{
+
+// Numero de frames lidos por iteracao do reader (uma unica travessia,
+// sequencial, sem seek/reopen).
+constexpr int blockSize = 8192;
+
+// Quantos segundos de mono sao retidos para o fallback DSP (limite de
+// memoria: nunca a faixa inteira).
+constexpr double fallbackSeconds = 30.0;
+
+// Downmix de um bloco multicanal para mono (media dos canais).
+void downmixToMono (const juce::AudioBuffer<float>& block,
+                    juce::AudioBuffer<float>& mono)
+{
+    const int numChannels = block.getNumChannels();
+    const int numSamples = block.getNumSamples();
+    mono.setSize (1, numSamples);
+    float* const m = mono.getWritePointer (0);
+
+    if (numChannels == 1)
+    {
+        std::memcpy (m, block.getReadPointer (0), (size_t) numSamples * sizeof (float));
+        return;
+    }
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        double sum = 0.0;
+        for (int c = 0; c < numChannels; ++c)
+            sum += block.getSample (c, i);
+        m[i] = (float) (sum / (double) numChannels);
+    }
+}
+
+// Converte o resultado ML do BeatThisDetector numa BeatGrid Dynamic.
+// Os tempos de beat/downbeat (segundos) tornam-se milissegundos inteiros;
+// a flag de downbeat marca os batidas que coincidem com um downbeat detectado.
+BeatGrid mlToBeatGrid (const BeatDetection& detection)
+{
+    BeatGrid grid;
+    grid.mode = BeatGridMode::dynamic;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = detection.bpm;
+    grid.confidence = detection.confidence;
+
+    grid.beatTimesMs.ensureStorageAllocated (detection.beatTimes.size());
+    for (double t : detection.beatTimes)
+        grid.beatTimesMs.add (juce::roundToInt (t * 1000.0));
+
+    grid.downbeatFlags.ensureStorageAllocated (detection.beatTimes.size());
+    for (int i = 0; i < grid.beatTimesMs.size(); ++i)
+    {
+        const double beatSec = grid.beatTimesMs.getUnchecked (i) / 1000.0;
+        bool isDown = false;
+        for (double dt : detection.downbeatTimes)
+        {
+            if (std::fabs (dt - beatSec) < 0.010) // 10 ms de tolerancia
+            {
+                isDown = true;
+                break;
+            }
+        }
+        grid.downbeatFlags.add (isDown);
+    }
+
+    if (! detection.downbeatTimes.isEmpty())
+        grid.firstDownbeatMs = juce::roundToInt (detection.downbeatTimes.getUnchecked (0) * 1000.0);
+    else
+        grid.firstDownbeatMs = 0;
+
+    return grid;
+}
+
+} // namespace
+
+//==============================================================================
+TrackAnalysisPipeline::TrackAnalysisPipeline (juce::AudioFormatManager& formatManagerArg)
+    : formatManager (formatManagerArg)
+{
+}
+
+TrackAnalysisPipeline::~TrackAnalysisPipeline() = default;
+
+void TrackAnalysisPipeline::addBlockObserver (BlockObserver observer)
+{
+    observers.add (observer);
+}
+
+AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
+                                               juce::int64 trackId,
+                                               BeatThisDetector* beatDetector,
+                                               const std::atomic<bool>* shouldCancel)
+{
+    AnalysisResult result;
+    result.trackId = trackId;
+    result.filePath = file.getFullPathName();
+
+    auto fail = [&] (const juce::String& message) -> AnalysisResult
+    {
+        result.cancelled = false;
+        result.error = message;
+        result.bpmSource.clear();
+        result.beatGrid = BeatGrid{};
+        result.waveformPeaks = juce::MemoryBlock{};
+        return result;
+    };
+
+    auto cancelledResult = [&] () -> AnalysisResult
+    {
+        result.cancelled = true;
+        result.error = "cancelado";
+        result.bpmSource.clear();
+        result.beatGrid = BeatGrid{};
+        result.waveformPeaks = juce::MemoryBlock{};
+        return result;
+    };
+
+    // 1. Valida arquivo.
+    if (! file.existsAsFile())
+        return fail ("arquivo nao encontrado");
+
+    if (shouldCancel != nullptr && shouldCancel->load())
+        return cancelledResult();
+
+    // 2. Hash dos bytes brutos (nao e decodificacao).
+    juce::String contentHash;
+    if (! FileHash::sha256File (file, contentHash))
+        return fail ("nao foi possível calcular o hash do arquivo");
+    result.contentHash = contentHash;
+
+    // 3. Abre UM reader e percorre sequencialmente.
+    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+    if (reader == nullptr)
+        return fail ("nao foi possivel abrir o reader de audio");
+
+    if (reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+        return fail ("arquivo sem audio valido");
+
+    const int numChannels = (int) reader->numChannels;
+    const double sampleRate = reader->sampleRate;
+    const juce::int64 totalSamples = reader->lengthInSamples;
+
+    // Frontend (streaming) e construtor de picos da waveform.
+    BeatThisFeatureExtractor extractor;
+    if (! extractor.initialise (sampleRate))
+        return fail ("nao foi possivel inicializar o frontend Beat This");
+
+    WaveformPeakBuilder peakBuilder;
+    peakBuilder.reset (1024, numChannels, (int) sampleRate, totalSamples);
+
+    // Buffer do fallback DSP: apenas os primeiros 30 s de mono.
+    std::vector<float> fallbackMono;
+    const int fallbackLimit = (int) std::floor (fallbackSeconds * sampleRate);
+    int fallbackFilled = 0;
+
+    juce::AudioBuffer<float> block (numChannels, blockSize);
+    juce::AudioBuffer<float> monoBlock (1, blockSize);
+
+    juce::int64 currentOffset = 0;
+    int mlFramesProduced = 0;
+
+    while (currentOffset < totalSamples)
+    {
+        if (shouldCancel != nullptr && shouldCancel->load())
+            return cancelledResult();
+
+        const int chunk = (int) juce::jmin ((juce::int64) blockSize,
+                                            totalSamples - currentOffset);
+        if (chunk <= 0)
+            break;
+
+        // Le um bloco sequencialmente (sem seek: currentOffset avança).
+        if (! reader->read (&block, 0, chunk, currentOffset, true, true))
+            return fail ("erro na leitura do audio");
+
+        // Preserva os canais originais para a waveform.
+        peakBuilder.addBlock (block, currentOffset);
+
+        // Downmix para mono.
+        downmixToMono (block, monoBlock);
+        const float* const monoData = monoBlock.getReadPointer (0);
+
+        // Alimenta o frontend Beat This (mono, 22.05 kHz alvo).
+        if (! extractor.pushSamples (monoData, chunk))
+            return fail ("erro no frontend Beat This");
+
+        // Retem apenas os primeiros 30 s de mono para o fallback DSP.
+        if (fallbackFilled < fallbackLimit)
+        {
+            const int toCopy = juce::jmin (chunk, fallbackLimit - fallbackFilled);
+            fallbackMono.insert (fallbackMono.end(), monoData, monoData + toCopy);
+            fallbackFilled += toCopy;
+        }
+
+        // Notifica observadores (Task 7b consome esse mesmo mono).
+        for (auto& obs : observers)
+            obs (monoBlock, currentOffset);
+
+        currentOffset += chunk;
+    }
+
+    // Fecha a ultima janela parcial da waveform e constroi o blob jatm.
+    peakBuilder.flush();
+    result.waveformPeaks = peakBuilder.buildJatmBlock();
+    result.waveformSamplesPerPoint = 1024;
+    result.waveformNumChannels = numChannels;
+    result.waveformSampleRate = (int) sampleRate;
+    result.waveformTotalSamples = totalSamples;
+
+    // Finaliza o frontend e obtem os frames Log-Mel.
+    if (! extractor.finish())
+    {
+        // Entrada curta para o frontend: sem frames, entao sem ML.
+    }
+    const auto& frames = extractor.getFrames();
+    mlFramesProduced = (int) frames.size();
+
+    // 5-6. Deteccao ML ou fallback DSP.
+    const bool mlAvailable = beatDetector != nullptr && beatDetector->isReady();
+
+    if (mlAvailable && mlFramesProduced >= 2)
+    {
+        const BeatDetection detection = beatDetector->detect (frames);
+        if (detection.valid && detection.beatTimes.size() >= 2 && detection.bpm > 0.0)
+        {
+            result.bpm = detection.bpm;
+            result.bpmConfidence = detection.confidence;
+            result.bpmSource = "beat_this_ml";
+            result.beatGrid = mlToBeatGrid (detection);
+            if (! result.beatGrid.isValid())
+            {
+                // Grid invalida: trata como sem ML util.
+                result.beatGrid = BeatGrid{};
+                result.bpmSource = "fallback_dsp";
+            }
+        }
+        else
+        {
+            result.beatGrid = BeatGrid{};
+        }
+    }
+
+    // Fallback DSP: BPM apenas, nunca inventa batidas/downbeats.
+    if (result.bpmSource.isEmpty())
+    {
+        double fallbackBpm = BpmDetector::estimateFromMono (
+            fallbackMono.empty() ? nullptr : fallbackMono.data(),
+            (int) fallbackMono.size(),
+            sampleRate,
+            shouldCancel);
+
+        if (shouldCancel != nullptr && shouldCancel->load())
+            return cancelledResult();
+
+        if (fallbackBpm > 0.0)
+        {
+            result.bpm = fallbackBpm;
+            result.bpmConfidence = 0.0;
+            result.bpmSource = "fallback_dsp";
+            result.beatGrid = BeatGrid{}; // invalida: sem timestamps de batida
+        }
+        else
+        {
+            return fail ("fallback DSP nao conseguiu estimar o BPM");
+        }
+    }
+
+    return result;
+}
