@@ -16,6 +16,11 @@ constexpr char manifestFileName[] = "openkeyscan3_manifest.json";
 constexpr char expectedInputName[] = "cqt";
 constexpr char expectedOutputName[] = "logits";
 
+// Flag de teste: quando falso, a sessao recusa-se a carregar o modelo, de modo
+// que o caminho "sem modelo ONNX" possa ser exercitado de forma deterministica
+// (o .onnx e copiado ao lado do executavel pelo POST_BUILD do CMake).
+std::atomic<bool> modelEnabledForTest { true };
+
 // Softmax numericamente estavel sobre um vetor de logitos.
 void softmax (const float* logits, int n, float* probabilities)
 {
@@ -148,7 +153,12 @@ KeyModelSession::~KeyModelSession()
 
 bool KeyModelSession::isReady() const noexcept
 {
-    return ready;
+    return modelEnabledForTest.load() && ready;
+}
+
+void KeyModelSession::setModelEnabledForTest (bool enabled) noexcept
+{
+    modelEnabledForTest.store (enabled);
 }
 
 juce::String KeyModelSession::getLastError() const noexcept
@@ -158,6 +168,12 @@ juce::String KeyModelSession::getLastError() const noexcept
 
 bool KeyModelSession::loadModel() const
 {
+    if (! modelEnabledForTest.load())
+    {
+        lastError = "carga do modelo KeyNet desativada (modo de teste)";
+        return false;
+    }
+
     if (ready)
         return true;
     lastError.clear();

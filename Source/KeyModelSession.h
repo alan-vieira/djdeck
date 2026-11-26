@@ -33,6 +33,12 @@ public:
     bool isReady() const noexcept;
     juce::String getLastError() const noexcept;
 
+    //===== teste: desliga a carga do modelo para exercitar o caminho "sem modelo" =====
+    // Sem este seam o caminho "sem modelo ONNX" so e alcancavel num ambiente
+    // onde o .onnx nao esteja ao lado do executavel — ou seja, praticamente
+    // nunca em dev, porque o POST_BUILD do CMake copia o modelo para la.
+    static void setModelEnabledForTest (bool enabled) noexcept;
+
     // Roda a inferencia sobre um espectrograma CQT ja calculado.
     // `cqt` deve ter nBins canais (105) e nFrames amostras por canal, ou seja,
     // cqt.getSample (bin, frame) = magnitude log do bin na frequência e frame.

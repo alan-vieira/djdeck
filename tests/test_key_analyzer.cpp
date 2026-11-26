@@ -223,14 +223,22 @@ TEST_CASE ("KeyAnalysisResult: valores default e campos de confianca/margem", "[
 }
 
 //==============================================================================
-TEST_CASE ("KeyAnalyzer: nao falha sem modelo ONNX disponível (resultado vazio)", "[KeyAnalyzer]")
+TEST_CASE ("KeyAnalyzer: nao falha sem modelo ONNX disponivel (resultado vazio)", "[KeyAnalyzer]")
 {
+    // Forca o caminho "sem modelo": o POST_BUILD do CMake copia o .onnx ao lado
+    // do executavel, entao sem este seam o resultado NUNCA seria vazio em dev.
+    KeyModelSession::setModelEnabledForTest (false);
+
     KeyAnalyzer analyser;
     analyser.initialise (44100.0);
 
     // Sinal curto: a analise deve retornar sem travar, mesmo sem modelo.
     auto buffer = makeChord ("C4,E4,G4", 1.0);
     const auto result = analyser.analyse (buffer);
+
+    // Restaura o modelo ANTES das assercoes: se alguma falhar, os testes
+    // seguintes ainda encontram a sessao com o modelo habilitado.
+    KeyModelSession::setModelEnabledForTest (true);
 
     // Sem modelo, nao ha janelas processadas: resultado vazio/indeterminado.
     REQUIRE (result.classical.isEmpty());

@@ -20,7 +20,7 @@ constexpr double pi = 3.14159265358979323846;
 void fillHann (juce::Array<float>& window, int n)
 {
     window.ensureStorageAllocated (n);
-    window.setSize (n);
+    window.resize (n);
     float* w = window.getRawDataPointer();
     if (n == 1)
     {

@@ -311,7 +311,7 @@ int ort_bridge_run_key (OrtBridgeSessionH h,
     memcpy (tensorData, input, (size_t) nBins * nFrames * sizeof (float));
 
     const char* inputNames[1] = { h->inputName };
-    const char* outputNames[1] = { h->outputBeatName }; // reusa o campo do unico output
+    const char* outputNames[2] = { h->outputBeatName, h->outputDownbeatName };
     OrtValue* inputs[1] = { inputValue };
 
     st = api->Run (h->session, NULL, inputNames, inputs, 1,
