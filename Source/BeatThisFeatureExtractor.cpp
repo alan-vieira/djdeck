@@ -121,7 +121,7 @@ void BeatThisFeatureExtractor::reset()
     totalInputsFed = 0;
 
     resampled.setSize (1, 0);
-    resampledStart = 0;
+    resampledBase = 0;
     totalResampled = 0;
     nextFrame = 0;
 
@@ -188,18 +188,24 @@ bool BeatThisFeatureExtractor::pushSamples (const float* mono, int numSamples)
     // 3. Emite quantos frames STFT forem possíveis sem reflect-pad final.
     produceAvailableFrames();
 
-    // Compacta o buffer de saida do resamplador quando o offset de descarte
+    // Avanca a fronteira de descarte para firstStillNeeded(nextFrame) e
+    // compacta o buffer de saida quando a distancia entre a base e a fronteira
     // cresce demais, mantendo a memoria limitada sem copiar a cada bloco.
-    if (resampledStart > 8192)
+    // A base (indice absoluto de resampled[0]) e a fronteira sao quantidades
+    // distintas: depois da compactacao, resampled[0] passa a ser a amostra
+    // absoluta da fronteira, mantendo o mapeamento absoluto->buffer correto.
+    const int frontier = firstStillNeeded (nextFrame);
+    const int discard = frontier - resampledBase;
+    if (discard > 8192)
     {
         const int numSamples = resampled.getNumSamples();
-        const int remaining = numSamples - resampledStart;
+        const int remaining = numSamples - discard;
         if (remaining > 0)
             std::memmove (resampled.getWritePointer (0),
-                          resampled.getReadPointer (0) + resampledStart,
+                          resampled.getReadPointer (0) + discard,
                           (size_t) remaining * sizeof (float));
-        resampled.setSize (1, remaining, false, false);
-        resampledStart = 0;
+        resampled.setSize (1, remaining, true, false);
+        resampledBase = frontier;
     }
 
     // Compacta inputBuffer quando o offset de consumo cresce demais.
@@ -308,11 +314,11 @@ void BeatThisFeatureExtractor::gatherPadded (int frameIndex, float* padded, bool
             // Reflect-pad inicial: padded[j] = samples[half - j] (eixo na borda, sem repetir).
             // sampleIndex < 0 => paddedIndex < half => usa samples[half - paddedIndex].
             const int src = half - paddedIndex; // samples[512 - paddedIndex]
-            padded[j] = samples[src - resampledStart];
+            padded[j] = samples[src - resampledBase];
         }
         else if (sampleIndex < totalResampled)
         {
-            padded[j] = samples[sampleIndex - resampledStart];
+            padded[j] = samples[sampleIndex - resampledBase];
         }
         else
         {
@@ -321,7 +327,7 @@ void BeatThisFeatureExtractor::gatherPadded (int frameIndex, float* padded, bool
             //            = samples[2 * totalResampled - 2 - sampleIndex]
             jassert (allowRightReflect);
             const int src = 2 * totalResampled - 2 - sampleIndex;
-            padded[j] = samples[src - resampledStart];
+            padded[j] = samples[src - resampledBase];
         }
     }
 }

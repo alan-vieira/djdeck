@@ -101,6 +101,11 @@ void TrackAnalysisPipeline::addBlockObserver (BlockObserver observer)
     observers.add (observer);
 }
 
+void TrackAnalysisPipeline::setReaderFactory (ReaderFactory factory)
+{
+    readerFactory = std::move (factory);
+}
+
 AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
                                                juce::int64 trackId,
                                                BeatThisDetector* beatDetector,
@@ -144,7 +149,13 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
     result.contentHash = contentHash;
 
     // 3. Abre UM reader e percorre sequencialmente.
-    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+    // Usa a fabrica injetada quando houver (seam para testes); caso contrario,
+    // o formatManager como hoje — comportamento por default inalterado.
+    std::shared_ptr<juce::AudioFormatReader> reader;
+    if (readerFactory)
+        reader = readerFactory (file);
+    else
+        reader = std::shared_ptr<juce::AudioFormatReader> (formatManager.createReaderFor (file));
     if (reader == nullptr)
         return fail ("nao foi possivel abrir o reader de audio");
 
@@ -244,9 +255,12 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
             result.beatGrid = mlToBeatGrid (detection);
             if (! result.beatGrid.isValid())
             {
-                // Grid invalida: trata como sem ML util.
+                // Grid invalida: descarta o resultado ML inteiro (BPM e confianca)
+                // e executa o fallback DSP, que fornece apenas BPM (regra 6).
+                result.bpm = 0.0;
+                result.bpmConfidence = 0.0;
+                result.bpmSource.clear();
                 result.beatGrid = BeatGrid{};
-                result.bpmSource = "fallback_dsp";
             }
         }
         else

@@ -3,7 +3,9 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 
+#include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include "BpmDetector.h"
 
@@ -156,4 +158,51 @@ TEST_CASE ("BpmDetector retorna zero para silencio", "[BpmDetector]")
     REQUIRE (reader != nullptr);
 
     REQUIRE (BpmDetector::estimate (*reader, nullptr) == 0.0);
+}
+
+//==============================================================================
+TEST_CASE ("BpmDetector: estimate(reader) e estimateFromMono concordam no mesmo audio",
+           "[BpmDetector]")
+{
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    const auto file = writeClickWav (128.0, 30.0);
+    std::shared_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+    REQUIRE (reader != nullptr);
+
+    const double sampleRate = reader->sampleRate;
+
+    // estimate(reader) le o reader e delega ao nucleo compartilhado.
+    const double bpmFromReader = BpmDetector::estimate (*reader, nullptr);
+    REQUIRE (bpmFromReader > 0.0);
+
+    // Le o MESMO reader num buffer mono, usando a mesma regra de downmix que
+    // estimate/readMono usa (media dos canais).
+    const int totalSamples = (int) reader->lengthInSamples;
+    const int numChannels = (int) reader->numChannels;
+    std::vector<float> mono;
+    mono.resize ((size_t) totalSamples);
+    juce::AudioBuffer<float> block (numChannels, 8192);
+    int offset = 0;
+    while (offset < totalSamples)
+    {
+        const int chunk = juce::jmin (8192, totalSamples - offset);
+        REQUIRE (reader->read (&block, 0, chunk, offset, true, true));
+        for (int i = 0; i < chunk; ++i)
+        {
+            float m = block.getSample (0, i);
+            for (int c = 1; c < numChannels; ++c)
+                m += block.getSample (c, i);
+            mono[(size_t) (offset + i)] = m / (float) numChannels;
+        }
+        offset += chunk;
+    }
+
+    // estimateFromMono no mesmo mono deve concordar com estimate(reader).
+    const double bpmFromMono = BpmDetector::estimateFromMono (
+        mono.data(), (int) mono.size(), sampleRate, nullptr);
+    REQUIRE (bpmFromMono > 0.0);
+    REQUIRE (std::abs (bpmFromReader - bpmFromMono) < 0.5);
+    REQUIRE (std::abs (bpmFromReader - 128.0) < 2.0);
 }

@@ -416,6 +416,49 @@ TEST_CASE ("BeatThisFeatureExtractor: invariancia ao tamanho do bloco (1/17/441/
     REQUIRE (maxDiff (frames1, frames8192) <= tolerance);
 }
 
+TEST_CASE ("BeatThisFeatureExtractor: memoria limitada (resampled compactado)", "[BeatThisFeatureExtractor]")
+{
+    // Sinal longo o suficiente para forcar varias compactacoes do buffer de saida.
+    // Sem compactacao, o buffer retem todos os samples (memoria linear no comprimento da faixa).
+    constexpr int totalSamples = 200000;
+    juce::Array<float> input;
+    input.ensureStorageAllocated (totalSamples);
+    for (int i = 0; i < totalSamples; ++i)
+        input.add (0.1f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 22050.0));
+
+    // Execucao em bloco unico (referencia).
+    BeatThisFeatureExtractor single;
+    REQUIRE (single.initialise (22050.0));
+    REQUIRE (single.pushSamples (input.getRawDataPointer(), totalSamples));
+    REQUIRE (single.finish());
+    const auto& framesSingle = single.getFrames();
+
+    // Blocos: frames devem ser identicos (compactacao nao pode deslocar dados absolutos).
+    BeatThisFeatureExtractor e;
+    REQUIRE (e.initialise (22050.0));
+    constexpr int chunk = 441;
+    int i = 0;
+    for (; i + chunk <= totalSamples; i += chunk)
+        REQUIRE (e.pushSamples (input.getRawDataPointer() + i, chunk));
+    const int rem = totalSamples - i;
+    if (rem > 0)
+        REQUIRE (e.pushSamples (input.getRawDataPointer() + i, rem));
+    REQUIRE (e.finish());
+    const auto& frames = e.getFrames();
+    REQUIRE (frames.size() == framesSingle.size());
+    for (size_t i = 0; i < frames.size(); ++i)
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+            REQUIRE (frames[i][b] == framesSingle[i][b]);
+
+    // Memoria residente limitada (nao proporcional ao comprimento da faixa).
+    const int resident = e.residentResampledSamples();
+    std::fprintf (stderr, "[beat-this memory] resident=%d totalSamples=%d frames=%d\n",
+                  resident, totalSamples, (int) frames.size());
+    std::fflush (stderr);
+    REQUIRE (resident > 0);
+    REQUIRE (resident < totalSamples / 4);
+}
+
 //==============================================================================
 // Testes do BeatThisDetector (Task 5).
 //

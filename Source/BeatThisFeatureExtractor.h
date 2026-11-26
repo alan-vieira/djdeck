@@ -50,6 +50,10 @@ public:
     using Frame = std::array<float, melBands>;
     const juce::Array<Frame>& getFrames() const noexcept { return frames; }
 
+    // Numero de samples atualmente retidos no buffer de saida do resamplador.
+    // Usado por testes para verificar que a memoria nao cresce com a faixa.
+    int residentResampledSamples() const noexcept { return resampled.getNumSamples(); }
+
 private:
     double inputSampleRate = 0.0;
     bool initialised = false;
@@ -66,8 +70,12 @@ private:
     int totalInputsFed = 0;        // total de amostras brutas entregues ao resamplador
 
     // resampled: amostras ja reamostradas ainda nao consumidas pelo STFT.
+    // buffer[0] contem a amostra absoluta resampledBase; apenas samples >=
+    // firstStillNeeded(nextFrame) (a fronteira de descarte) sao mantidos, o
+    // restante e descartado por compactacao. base e fronteira sao variaveis
+    // distintas para manter o mapeamento absoluto->buffer correto.
     juce::AudioBuffer<float> resampled;
-    int resampledStart = 0;        // offset da primeira amostra valida em resampled
+    int resampledBase = 0;         // indice absoluto de resampled[0]
     int totalResampled = 0;        // total de amostras reamostradas produzidas
     int nextFrame = 0;             // proximo frame STFT a produzir
 

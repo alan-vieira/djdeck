@@ -1,11 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_core/juce_core.h>
 
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 
 #include "AnalysisResult.h"
@@ -25,12 +27,14 @@ public:
     std::shared_ptr<juce::AudioFormatReader> source;
     int readCount = 0;
     int readMaxLevelsCount = 0;
+    juce::Array<juce::int64> readOffsets;   // posicoes absolutas lidas (ordem da travessia)
 
     explicit CountingReader (std::shared_ptr<juce::AudioFormatReader> src)
         : juce::AudioFormatReader (nullptr, juce::String ("CountingReader")), source (std::move (src))
     {
         numChannels = source->numChannels;
         lengthInSamples = source->lengthInSamples;
+        sampleRate = source->sampleRate;
         usesFloatingPointData = source->usesFloatingPointData;
     }
 
@@ -39,6 +43,7 @@ public:
                       int numSamples) override
     {
         ++readCount;
+        readOffsets.add (startSampleInFile);
         return source->readSamples (destChannels, numDestChannels,
                                     startOffsetInDestBuffer, startSampleInFile, numSamples);
     }
@@ -259,34 +264,61 @@ TEST_CASE ("TrackAnalysisPipeline: arquivo silencioso produz erro claro, sem cra
 }
 
 //==============================================================================
-TEST_CASE ("TrackAnalysisPipeline: reader contador - uma leitura sequencial, sem readMaxLevels",
+TEST_CASE ("TrackAnalysisPipeline: reader contador via fabrica injetada em pipeline.analyse",
            "[AnalysisPipeline]")
 {
     auto formatManager = createFormatManager();
     const auto file = writeClickWav (128.0, 10.0);
 
-    // Abre um reader real e o envolve no reader contador.
-    std::shared_ptr<juce::AudioFormatReader> realReader (
-        formatManager->createReaderFor (file));
-    REQUIRE (realReader != nullptr);
+    // Fabrica que envolve cada reader aberto num CountingReader, permitindo
+    // observar a travessia feita pelo pipeline (uma unica vez, em ordem).
+    CountingReader* countingPtr = nullptr;
+    int openCount = 0;
+    std::shared_ptr<CountingReader> countingHolder;
 
-    CountingReader counting (realReader);
-
-    // Percorre sequencialmente em blocos de 8192, espelhando o que o pipeline faz.
-    juce::AudioBuffer<float> block ((int) counting.numChannels, 8192);
-    juce::int64 offset = 0;
-    while (offset < counting.lengthInSamples)
+    auto factory = [&] (const juce::File& f) -> std::shared_ptr<juce::AudioFormatReader>
     {
-        const int chunk = (int) juce::jmin ((juce::int64) 8192,
-                                            counting.lengthInSamples - offset);
-        REQUIRE (counting.read (&block, 0, chunk, offset, true, true));
-        offset += chunk;
-    }
+        ++openCount;
+        auto* real = formatManager->createReaderFor (f);
+        REQUIRE (real != nullptr);
+        auto counting = std::make_shared<CountingReader> (
+            std::shared_ptr<juce::AudioFormatReader> (real));
+        countingPtr = counting.get();
+        countingHolder = counting;
+        return counting;
+    };
 
-    REQUIRE (counting.readCount > 0);
-    REQUIRE (counting.readMaxLevelsCount == 0); // nunca usa readMaxLevels para a waveform
-    std::fprintf (stderr, "[analysis-pipeline reader-count] readCount=%d readMaxLevelsCount=%d\\n",
-                  counting.readCount, counting.readMaxLevelsCount);
+    TrackAnalysisPipeline pipeline (*formatManager);
+    pipeline.setReaderFactory (factory);
+    std::atomic<bool> cancelFlag{ false };
+
+    AnalysisResult result = pipeline.analyse (file, 42, nullptr, &cancelFlag);
+
+    REQUIRE (result.cancelled == false);
+    REQUIRE (result.error.isEmpty());
+    REQUIRE (result.trackId == 42);
+
+    // Hash confere com leitura independente dos bytes.
+    juce::String independentHash;
+    REQUIRE (FileHash::sha256File (file, independentHash));
+    REQUIRE (result.contentHash == independentHash);
+
+    // Exatamente UM reader aberto, travessia sequencial, nunca readMaxLevels.
+    REQUIRE (openCount == 1);
+    REQUIRE (countingPtr != nullptr);
+    REQUIRE (countingPtr->readCount > 0);
+    REQUIRE (countingPtr->readMaxLevelsCount == 0);
+    REQUIRE (countingPtr->readOffsets.size() == (size_t) countingPtr->readCount);
+
+    // Offsets devem começar em 0 e crescer estritamente (uma travessia em ordem).
+    REQUIRE (countingPtr->readOffsets[0] == 0);
+    for (size_t i = 1; i < countingPtr->readOffsets.size(); ++i)
+        REQUIRE (countingPtr->readOffsets[(size_t) i] > countingPtr->readOffsets[i - 1]);
+
+    std::fprintf (stderr, "[analysis-pipeline reader-seam] openCount=%d readCount=%d "
+                  "readMaxLevelsCount=%d offsets=%d\\n",
+                  openCount, countingPtr->readCount, countingPtr->readMaxLevelsCount,
+                  (int) countingPtr->readOffsets.size());
     std::fflush (stderr);
 }
 
@@ -327,11 +359,291 @@ TEST_CASE ("TrackAnalysisPipeline: ML detector (quando o modelo esta disponível
     REQUIRE (result.beatGrid.downbeatFlags.size() == result.beatGrid.beatTimesMs.size());
     REQUIRE (result.waveformPeaks.getSize() > 0);
 
-    std::fprintf (stderr, "[analysis-pipeline ml] bpm=%f beats=%d downbeats=%d\\n",
+    std::fprintf (stderr, "[analysis-pipeline ml] bpm=%f beats=%d downbeats=%d\n",
                   result.bpm,
                   (int) result.beatGrid.beatTimesMs.size(),
                   (int) std::count_if (result.beatGrid.downbeatFlags.begin(),
                                        result.beatGrid.downbeatFlags.end(),
-                                       [](bool f) { return f; }));
+                                       [](bool f) { return f; }));;
     std::fflush (stderr);
+}
+
+namespace
+{
+// Escreve `numBytes` de `data` no ficheiro (auxiliar para os testes de hash).
+bool writeBytes (const juce::File& file, const void* data, size_t numBytes)
+{
+    std::unique_ptr<juce::OutputStream> os (file.createOutputStream());
+    if (os == nullptr)
+        return false;
+    os->write (data, numBytes);
+    return os->getPosition() == juce::int64 (numBytes);
+}
+} // namespace
+
+//==============================================================================
+TEST_CASE ("FileHash: vetores SHA-256 conhecidos e invariancia ao tamanho do bloco",
+           "[FileHash]")
+{
+    const juce::File tmpDir = juce::File::getSpecialLocation (juce::File::tempDirectory);
+
+    // Vetor conhecido: "hello"
+    {
+        const juce::File f = tmpDir.getChildFile ("t7_sha_hello.txt");
+        REQUIRE (writeBytes (f, "hello", 5));
+        juce::String hex;
+        REQUIRE (FileHash::sha256File (f, hex));
+        REQUIRE (hex == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+        REQUIRE (isLowercaseHex64 (hex));
+        f.deleteFile();
+    }
+
+    // Vetor conhecido: ficheiro vazio
+    {
+        const juce::File f = tmpDir.getChildFile ("t7_sha_empty.txt");
+        REQUIRE (writeBytes (f, "", 0));
+        juce::String hex;
+        REQUIRE (FileHash::sha256File (f, hex));
+        REQUIRE (hex == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        f.deleteFile();
+    }
+
+    // Ficheiro maior que um bloco
+    {
+        const juce::File f = tmpDir.getChildFile ("t7_sha_large.bin");
+        juce::MemoryBlock mb (100000);
+        {
+            auto* data = static_cast<juce::uint8*> (mb.getData());
+            for (size_t i = 0; i < mb.getSize(); ++i)
+                data[i] = (juce::uint8) (i * 7 + 3);
+        }
+        REQUIRE (writeBytes (f, mb.getData(), mb.getSize()));
+        juce::String hex;
+        REQUIRE (FileHash::sha256File (f, hex));
+        REQUIRE (isLowercaseHex64 (hex));
+        f.deleteFile();
+    }
+
+    // Invariancia ao tamanho do bloco: mesmo digest com blocos diferentes
+    {
+        const juce::File f = tmpDir.getChildFile ("t7_sha_block.bin");
+        juce::MemoryBlock mb (50000);
+        {
+            auto* data = static_cast<juce::uint8*> (mb.getData());
+            for (size_t i = 0; i < mb.getSize(); ++i)
+                data[i] = (juce::uint8) (i * 13 + 11);
+        }
+        REQUIRE (writeBytes (f, mb.getData(), mb.getSize()));
+
+        juce::String ref;
+        REQUIRE (FileHash::sha256File (f, ref));
+        REQUIRE (isLowercaseHex64 (ref));
+
+        for (int blockSize : { 1, 7, 4096, 65536, 1000000 })
+        {
+            juce::String hex;
+            REQUIRE (FileHash::sha256File (f, hex, blockSize));
+            REQUIRE (hex == ref);
+        }
+        f.deleteFile();
+    }
+}
+
+//==============================================================================
+// F2: Gate jatm (WaveformPeakBuilder) — sintético WAV PCM, sem arquivo externo.
+//==============================================================================
+namespace
+{
+
+// Preenche um buffer mono com uma rampa de -amp a +amp para cada janela.
+// Retorna os pares (min, max) esperados por janela.
+void fillWindowedRamp (juce::Array<float>& samples,
+                       juce::int64 totalSamples,
+                       int samplesPerPoint,
+                       int numChannels,
+                       juce::Array<juce::int8>& expectedMin,
+                       juce::Array<juce::int8>& expectedMax)
+{
+    samples.clear();
+    samples.ensureStorageAllocated ((size_t) (totalSamples * numChannels));
+    expectedMin.clear();
+    expectedMax.clear();
+
+    const int numThumbnailSamples = (totalSamples <= 0)
+        ? 1
+        : (int) (1 + static_cast<double> (totalSamples) / static_cast<double> (samplesPerPoint));
+
+    for (int p = 0; p < numThumbnailSamples; ++p)
+    {
+        const juce::int64 windowStart = (juce::int64) p * samplesPerPoint;
+        const juce::int64 windowEnd = juce::jmin (windowStart + samplesPerPoint, totalSamples);
+        const int windowLen = (int) (windowEnd - windowStart);
+        const float amp = 0.1f * (p + 1);
+
+        for (juce::int64 i = windowStart; i < windowEnd; ++i)
+        {
+            const int pos = (int) (i - windowStart);
+            const float v = (windowLen > 1)
+                ? -amp + 2.0f * amp * pos / (windowLen - 1)
+                : 0.0f;
+            for (int c = 0; c < numChannels; ++c)
+                samples.add (v);
+        }
+
+        int minQ = static_cast<int> (juce::jlimit (-128, 127, juce::roundToInt (-amp * 127.0f)));
+        int maxQ = static_cast<int> (juce::jlimit (-128, 127, juce::roundToInt (amp * 127.0f)));
+        if (minQ == maxQ)
+        {
+            if (maxQ == 127)
+                minQ = minQ - 1;
+            else
+                maxQ = maxQ + 1;
+        }
+        expectedMin.add (static_cast<juce::int8> (minQ));
+        expectedMax.add (static_cast<juce::int8> (maxQ));
+    }
+}
+
+} // namespace
+
+//==============================================================================
+TEST_CASE ("WaveformPeakBuilder: cabecalho jatm, quantizacao ponto-a-ponto e loadFrom",
+           "[Waveform]")
+{
+    const int sampleRate = 44100;
+    const int samplesPerPoint = 1024;
+    const int numChannels = 1;
+    const juce::int64 totalSamples = 1024 * 4 + 300; // 4 janelas cheias + 1 parcial
+    const int numThumbnailSamples = 1 + (int) std::floor (double (totalSamples) / samplesPerPoint);
+
+    juce::Array<float> samples;
+    juce::Array<juce::int8> expectedMin, expectedMax;
+    fillWindowedRamp (samples, totalSamples, samplesPerPoint, numChannels, expectedMin, expectedMax);
+
+    WaveformPeakBuilder builder;
+    builder.reset (samplesPerPoint, numChannels, sampleRate, totalSamples);
+
+    // Alimenta em blocos de 700 (cruzam fronteiras de janela de 1024).
+    constexpr int blockSize = 700;
+    juce::AudioBuffer<float> block (numChannels, blockSize);
+    juce::int64 i = 0;
+    for (; i + blockSize <= totalSamples; i += blockSize)
+    {
+        auto* data = block.getWritePointer (0);
+        for (int j = 0; j < blockSize; ++j)
+            data[j] = samples[(size_t) (i + j)];
+        builder.addBlock (block, i);
+    }
+    const int rem = (int) (totalSamples - i);
+    if (rem > 0)
+    {
+        juce::AudioBuffer<float> lastBlock (numChannels, rem);
+        auto* data = lastBlock.getWritePointer (0);
+        for (int j = 0; j < rem; ++j)
+            data[j] = samples[(size_t) (i + j)];
+        builder.addBlock (lastBlock, i);
+    }
+
+    builder.flush();
+    juce::MemoryBlock jatm = builder.buildJatmBlock();
+
+    // --- Cabecalho jatm ---
+    REQUIRE (jatm.getSize() > 0);
+    const juce::uint8* const data = static_cast<const juce::uint8*> (jatm.getData());
+    REQUIRE (memcmp (data, "jatm", 4) == 0);
+
+    int offset = 4;
+    auto readI32 = [&] () -> juce::int32
+    {
+        juce::int32 v;
+        std::memcpy (&v, data + offset, sizeof (v));
+        offset += sizeof (v);
+        return v;
+    };
+    auto readI64 = [&] () -> juce::int64
+    {
+        juce::int64 v;
+        std::memcpy (&v, data + offset, sizeof (v));
+        offset += sizeof (v);
+        return v;
+    };
+
+    REQUIRE (readI32() == samplesPerPoint);     // samplesPerThumbSample
+    REQUIRE (readI64() == totalSamples);         // totalSamples
+    REQUIRE (readI64() == totalSamples);         // numSamplesFinished == totalSamples
+    REQUIRE (readI32() == numThumbnailSamples);  // numThumbnailSamples
+    REQUIRE (readI32() == numChannels);          // numChannels
+    REQUIRE (readI32() == sampleRate);           // sampleRate
+    REQUIRE (readI64() == 0);                    // reservado 1
+    REQUIRE (readI64() == 0);                    // reservado 2
+
+    // --- Pares min/max quantizados ponto a ponto ---
+    for (int p = 0; p < numThumbnailSamples; ++p)
+    {
+        for (int c = 0; c < numChannels; ++c)
+        {
+            REQUIRE ((juce::int8) data[offset++] == expectedMin[(size_t) p]);
+            REQUIRE ((juce::int8) data[offset++] == expectedMax[(size_t) p]);
+        }
+    }
+
+    // --- AudioThumbnail::loadFrom restaura metadados ---
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+    juce::AudioThumbnailCache cache (4);
+    juce::AudioThumbnail thumbnail (samplesPerPoint, formatManager, cache);
+    juce::MemoryInputStream stream (jatm.getData(), jatm.getSize(), false);
+    REQUIRE (thumbnail.loadFrom (stream));
+    REQUIRE (thumbnail.getNumChannels() == numChannels);
+    REQUIRE (thumbnail.getNumSamplesFinished() == totalSamples);
+}
+
+//==============================================================================
+TEST_CASE ("WaveformPeakBuilder: addBlock invariante a blocos que cruzam janela",
+           "[Waveform]")
+{
+    const int sampleRate = 44100;
+    const int samplesPerPoint = 1024;
+    const int numChannels = 1;
+    const juce::int64 totalSamples = 1024 * 3 + 777; // 3 janelas cheias + 1 parcial
+
+    juce::Array<float> samples;
+    juce::Array<juce::int8> expectedMin, expectedMax;
+    fillWindowedRamp (samples, totalSamples, samplesPerPoint, numChannels, expectedMin, expectedMax);
+
+    auto buildFromBlocks = [&] (int blockSize) -> juce::MemoryBlock
+    {
+        WaveformPeakBuilder b;
+        b.reset (samplesPerPoint, numChannels, sampleRate, totalSamples);
+        juce::AudioBuffer<float> block (numChannels, blockSize);
+        juce::int64 i = 0;
+        for (; i + blockSize <= totalSamples; i += blockSize)
+        {
+            auto* data = block.getWritePointer (0);
+            for (int j = 0; j < blockSize; ++j)
+                data[j] = samples[(size_t) (i + j)];
+            b.addBlock (block, i);
+        }
+        const int rem = (int) (totalSamples - i);
+        if (rem > 0)
+        {
+            juce::AudioBuffer<float> lastBlock (numChannels, rem);
+            auto* data = lastBlock.getWritePointer (0);
+            for (int j = 0; j < rem; ++j)
+                data[j] = samples[(size_t) (i + j)];
+            b.addBlock (lastBlock, i);
+        }
+        b.flush();
+        return b.buildJatmBlock();
+    };
+
+    const auto jatmOne   = buildFromBlocks ((int) totalSamples); // um unico bloco
+    const auto jatmSplit = buildFromBlocks (700);                // blocos cruzando janelas
+    const auto jatmSmall = buildFromBlocks (1);                  // amostra por amostra
+
+    // Mesmo resultado independente do tamanho do bloco de entrada.
+    REQUIRE (jatmOne.getSize() == jatmSplit.getSize());
+    REQUIRE (jatmOne.getSize() == jatmSmall.getSize());
+    REQUIRE (memcmp (jatmOne.getData(), jatmSplit.getData(), jatmOne.getSize()) == 0);
+    REQUIRE (memcmp (jatmOne.getData(), jatmSmall.getData(), jatmOne.getSize()) == 0);
 }

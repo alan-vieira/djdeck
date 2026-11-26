@@ -33,6 +33,15 @@ public:
                                               juce::int64 startSample)>;
     void addBlockObserver (BlockObserver observer);
 
+    // Fabrica opcional para criacao de readers. Quando definida, e usada
+    // em analyse() para abrir o reader do ficheiro, permitindo que testes
+    // observem a travessia (contagem de reads, ordem, ausencia de
+    // readMaxLevels()). Quando nao definida, o pipeline usa o
+    // formatManager como hoje — a assinatura de analyse() nao muda e o
+    // comportamento por default e identico.
+    using ReaderFactory = std::function<std::shared_ptr<juce::AudioFormatReader> (const juce::File&)>;
+    void setReaderFactory (ReaderFactory factory);
+
     // Analisa `file` com uma unica decodificacao sequencial.
     //
     // beatDetector pode ser null/nao pronto: nesse caso usa o fallback DSP
@@ -48,6 +57,7 @@ private:
     juce::AudioFormatManager& formatManager;
 
     juce::Array<BlockObserver> observers;
+    ReaderFactory readerFactory;   // vazia -> usa formatManager.createReaderFor
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackAnalysisPipeline)
 };

@@ -12,7 +12,7 @@
 #include <memory>
 
 //==============================================================================
-bool FileHash::sha256File (const juce::File& file, juce::String& hexOut)
+bool FileHash::sha256File (const juce::File& file, juce::String& hexOut, int blockSize)
 {
 #if ! (defined(JUCE_WINDOWS) && defined(_M_X64))
     return false;
@@ -72,8 +72,9 @@ bool FileHash::sha256File (const juce::File& file, juce::String& hexOut)
         return false;
     }
 
-    // Leitura em blocos de 64 KiB (igual à implementacao original).
-    juce::MemoryBlock block (65536);
+    // Leitura em blocos de `blockSize` bytes (padrao 64 KiB).
+    const int effectiveBlockSize = blockSize > 0 ? blockSize : 65536;
+    juce::MemoryBlock block ((size_t) effectiveBlockSize);
     bool readOk = true;
     while (! stream->isExhausted())
     {
@@ -104,4 +105,9 @@ bool FileHash::sha256File (const juce::File& file, juce::String& hexOut)
     BCryptDestroyHash (hHash);
     BCryptCloseAlgorithmProvider (hAlg, 0);
     return ok;
+}
+
+bool FileHash::sha256File (const juce::File& file, juce::String& hexOut)
+{
+    return sha256File (file, hexOut, 65536);
 }
