@@ -421,5 +421,8 @@ TEST_CASE ("KeyAnalyzer: agregacao respeita o peso (samples validos) de cada jan
 
     const auto result = analyser.aggregateForTest();
     REQUIRE (result.camelot == "8B"); // janela maior vence apesar de vir depois
-    REQUIRE (result.confidence == Catch::Approx (1.0f).margin (1e-4f));
+    // 10000/10001 em float32 arredonda para 0.99989999f: o desvio de 1.0 e
+    // 1.0001e-4, ligeiramente acima de 1e-4. Margem de 1e-3 cobre o erro de
+    // representacao sem afrouxar a intencao (a janela maior domina).
+    REQUIRE (result.confidence == Catch::Approx (1.0f).margin (1e-3f));
 }

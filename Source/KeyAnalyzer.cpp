@@ -88,7 +88,7 @@ bool KeyAnalyzer::initialise (double inputSampleRateArg)
 
 void KeyAnalyzer::reset()
 {
-    monoBuffer.setSize (1, 0);
+    monoBuffer.clear();
     monoBufferSamples = 0;
     windows.clear();
 }
@@ -135,32 +135,38 @@ void KeyAnalyzer::pushSamples (const float* mono, int numSamples)
     const bool needsResample = inRate > 0.0
         && std::fabs (inRate - outRate) > 1.0;
 
-    // Buffer temporario para amostras (reamostradas se necessario).
-    juce::AudioBuffer<float> work (1, numSamples);
     if (needsResample)
     {
         // Reamostragem simples por interpolacao linear (Lagrange ordem 1).
         // Suficiente para o contrato offline; o caminho principal da pipeline
         // ja entrega mono a 44.1 kHz.
+        //
+        // ratio = saida/entrada. O numero de samples de saida e
+        // numSamples * ratio (NÃO numSamples / ratio: isso invertia a
+        // taxa e lia fora do buffer de entrada). A posicao na entrada do
+        // sample de saida i e i / ratio.
+        const double ratio = outRate / inRate;
+        const int outCount = (int) std::floor (static_cast<double> (numSamples) * ratio);
+        juce::AudioBuffer<float> work (1, outCount);
+
         const float* src = mono;
         float* dst = work.getWritePointer (0);
-        const double ratio = outRate / inRate;
-        const int outCount = (int) std::floor (static_cast<double> (numSamples) / ratio);
         for (int i = 0; i < outCount; ++i)
         {
             const double pos = static_cast<double> (i) / ratio;
-            const int i0 = (int) std::floor (pos);
+            const int i0 = std::min ((int) std::floor (pos), numSamples - 1);
             const double frac = pos - static_cast<double> (i0);
             const float s0 = src[i0];
             const float s1 = (i0 + 1 < numSamples) ? src[i0 + 1] : s0;
             dst[i] = s0 + (s1 - s0) * (float) frac;
         }
-        monoBuffer.copyFrom (0, monoBufferSamples, work.getReadPointer (0), outCount);
+        monoBuffer.insert (monoBuffer.end(), work.getReadPointer (0),
+                           work.getReadPointer (0) + outCount);
         monoBufferSamples += outCount;
     }
     else
     {
-        monoBuffer.copyFrom (0, monoBufferSamples, mono, numSamples);
+        monoBuffer.insert (monoBuffer.end(), mono, mono + numSamples);
         monoBufferSamples += numSamples;
     }
 
@@ -171,14 +177,16 @@ void KeyAnalyzer::pushSamples (const float* mono, int numSamples)
     while (monoBufferSamples >= windowSize)
     {
         juce::AudioBuffer<float> window (1, windowSize);
-        window.copyFrom (0, 0, monoBuffer.getReadPointer (0), windowSize);
+        window.copyFrom (0, 0, monoBuffer.data(), windowSize);
         processWindow (window);
 
         // Desloca o buffer pelo passo de salto (mantem a sobreposicao de 50%).
-        const int remain = monoBufferSamples - hopStep;
+        const int remain = std::max (0, monoBufferSamples - hopStep);
         if (remain > 0)
-            monoBuffer.copyFrom (0, 0, monoBuffer.getReadPointer (0) + hopStep, remain);
+            std::memmove (monoBuffer.data(), monoBuffer.data() + hopStep,
+                          (size_t) remain * sizeof (float));
         monoBufferSamples = remain;
+        monoBuffer.resize ((size_t) monoBufferSamples);
         if (hopStep <= 0)
             break;
     }
@@ -190,9 +198,10 @@ KeyAnalysisResult KeyAnalyzer::finish()
     if (monoBufferSamples > 0)
     {
         juce::AudioBuffer<float> window (1, monoBufferSamples);
-        window.copyFrom (0, 0, monoBuffer.getReadPointer (0), monoBufferSamples);
+        window.copyFrom (0, 0, monoBuffer.data(), monoBufferSamples);
         processWindow (window);
         monoBufferSamples = 0;
+        monoBuffer.clear();
     }
 
     return aggregate();

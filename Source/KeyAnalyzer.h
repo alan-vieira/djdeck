@@ -87,8 +87,11 @@ private:
     double inputSampleRate = 0.0;
     bool initialised = false;
 
-    // Buffer de acumulação de amostras mono (resampled se necessario).
-    juce::AudioBuffer<float> monoBuffer;
+    // Buffer de acumulacao de amostras mono (resampled se necessario).
+    // std::vector (e nao juce::AudioBuffer) porque o buffer precisa de CRESCER
+    // conforme chegam blocos: juce::AudioBuffer::copyFrom nao redimensiona, e
+    // escrever num canal de tamanho zero corrompe o heap.
+    std::vector<float> monoBuffer;
     int monoBufferSamples = 0;   // amostras validas em monoBuffer
 
     // Resultados parciais das janelas já processadas.
