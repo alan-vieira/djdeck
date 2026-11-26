@@ -66,10 +66,10 @@ public:
                        const juce::String&, int)> onSongSelected;
 
     // Carrega a faixa de um índice (usado no duplo-clique)
-    void loadSongAtRow(int row);
+    // Carrega a faixa de um índice (usado no duplo-clique)
 
     // MouseListener - duplo-clique numa linha carrega a faixa no deck 1
-    void mouseDoubleClick (const juce::MouseEvent& event) override;
+    // MouseListener - duplo-clique numa linha carrega a faixa no deck 1
 
 private:
     juce::AudioFormatManager& formatManager;
@@ -78,7 +78,13 @@ private:
     // importada).
     juce::ThreadPool bpmPool { 1 };
 
-    // Rating: 5 estrelas preenchidas, em ambar.
+        // Coluna 0: Rating (5 estrelas)
+        // Coluna 1: Título
+        // Coluna 2: Artista
+        // Coluna 3: Álbum
+        // Coluna 4: BPM (e status BPM)
+        // Coluna 5: Tempo (m:ss)
+        // Coluna 6: Tonalidade (Camelot ou --)
     void drawRating (juce::Graphics& g, int rating, const juce::Rectangle<int>& area);
 
     // Le os metadados do arquivo com o TagLib e aplica na faixa.

@@ -198,7 +198,7 @@ void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId
 }
 
 //==============================================================================
-// Rating: 5 estrelas, preenchidas em ambar (#DEAB38).
+        // Coluna 0: Rating (5 estrelas)\n        // Coluna 1: Título\n        // Coluna 2: Artista\n        // Coluna 3: Álbum\n        // Coluna 4: BPM (e status BPM)\n        // Coluna 5: Tempo (m:ss)\n        // Coluna 6: Tonalidade (Camelot ou --)
 void PlaylistComponent::drawRating (juce::Graphics& g, int rating,
                                     const juce::Rectangle<int>& area)
 {
