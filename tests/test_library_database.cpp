@@ -120,7 +120,7 @@ TEST_CASE ("LibraryDatabase abre e_version", "[Database]")
 
     LibraryDatabase db;
     REQUIRE (db.open (file));
-    REQUIRE (db.getUserVersion() == 1);
+    REQUIRE (db.getUserVersion() == LibraryDatabase::schemaVersion);
 
     db.close();
     file.deleteFile();
@@ -133,7 +133,7 @@ TEST_CASE ("Schema v1: inicializa tabelas, indices, foreign_keys e user_version"
 
     LibraryDatabase db;
     REQUIRE (db.open (file));
-    REQUIRE (db.getUserVersion() == 1);
+    REQUIRE (db.getUserVersion() == LibraryDatabase::schemaVersion);
 
     // Chaves estrangeiras habilitadas para toda a vida da conexao.
     juce::int64 foreignKeys = 0;
@@ -180,7 +180,7 @@ TEST_CASE ("Schema v1: inicializa tabelas, indices, foreign_keys e user_version"
 
     LibraryDatabase db2;
     REQUIRE (db2.open (file));
-    REQUIRE (db2.getUserVersion() == 1);
+    REQUIRE (db2.getUserVersion() == LibraryDatabase::schemaVersion);
 
     juce::int64 tracksAfter = 0;
     REQUIRE (readInt64 (db2, "SELECT COUNT(*) FROM tracks", tracksAfter));
@@ -198,11 +198,11 @@ TEST_CASE ("Schema v1: versao futura nao suportada falha sem mutar o banco", "[D
     {
         LibraryDatabase db;
         REQUIRE (db.open (file));
-        REQUIRE (db.getUserVersion() == 1);
+        REQUIRE (db.getUserVersion() == LibraryDatabase::schemaVersion);
 
         // Simula um banco de uma versao futura do djdeck.
-        REQUIRE (db.execute ("PRAGMA user_version = 2;"));
-        REQUIRE (db.getUserVersion() == 2);
+        REQUIRE (db.execute ("PRAGMA user_version = 99;"));
+        REQUIRE (db.getUserVersion() == 99);
         db.close();
     }
 
@@ -1246,6 +1246,118 @@ TEST_CASE ("replaceDetectedBeatGrid e transacional: falha na escrita nao deixa s
     REQUIRE (db.loadBeatGrids (trackId, d2, a2));
     requireSameGrid (detected, d2);
     requireSameGrid (activeUserEdited, a2);
+
+    db.close();
+    file.deleteFile();
+}
+
+//==============================================================================
+// ============ Task 9, Step 4: persistencia dos picos de waveform ============
+//
+// O blob "jatm" gravado pela analise tem de voltar do banco IDENTICO: e ele
+// que o AudioThumbnail::loadFrom() consome para desenhar a waveform sem
+// decodificar o arquivo. Um blob corrompido na transacao so apareceria como
+// "waveform vazia" em runtime — e o gate que evita isso.
+
+namespace
+{
+// Resultado de analise sintetico, com uma waveform (blob "jatm") e uma grade
+// valida: e o minimo que persistAnalysisResult exige.
+AnalysisResult syntheticAnalysisResult (juce::int64 trackId, const juce::String& path)
+{
+    AnalysisResult result;
+    result.trackId = trackId;
+    result.filePath = path;
+    result.contentHash = "hash-de-teste";
+    result.bpm = 128.0;
+    result.bpmConfidence = 0.9;
+    result.bpmSource = "beat_this_ml";
+    result.keyClassical = "C major";
+    result.keyCamelot = "8B";
+    result.keyConfidence = 0.8;
+
+    result.beatGrid.mode = BeatGridMode::dynamic;
+    result.beatGrid.source = BeatGridSource::detected;
+    result.beatGrid.bpm = 128.0;
+    result.beatGrid.confidence = 0.9;
+    result.beatGrid.beatTimesMs.addArray ({ 0, 469, 938, 1406 });
+    result.beatGrid.downbeatFlags.addArray ({ true, false, false, false });
+
+    result.waveformSamplesPerPoint = 1024;
+    result.waveformNumChannels = 2;
+    result.waveformSampleRate = 44100;
+    result.waveformTotalSamples = 4096;
+
+    // Blob "jatm" sintetico: cabecalho magico + alguns bytes de dados.
+    juce::MemoryBlock peaks;
+    peaks.append ("jatm", 4);
+    for (int i = 0; i < 64; ++i)
+        peaks.append (&i, sizeof (i));
+    result.waveformPeaks = peaks;
+
+    return result;
+}
+} // namespace
+
+TEST_CASE ("persistAnalysisResult grava a waveform e loadWaveformLevels devolve o blob byte a byte",
+           "[Database][Waveform]")
+{
+    auto file = tempDbFile ("djdeck_waveform_levels_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto result = syntheticAnalysisResult (trackId, "A/track.mp3");
+
+    AnalysisCacheKey cacheKey;
+    cacheKey.fileSize = 1024;
+    cacheKey.fileMtimeMs = 1000;
+    cacheKey.analyzerVersion = 1;
+    cacheKey.modelId = "beat_this_small0";
+    cacheKey.modelVersion = "1";
+
+    REQUIRE (db.persistAnalysisResult (trackId, result, cacheKey));
+
+    // O blob volta IDENTICO: e o contrato que o AudioThumbnail consome.
+    juce::MemoryBlock loaded;
+    REQUIRE (db.loadWaveformLevels (trackId, 1024, loaded));
+    REQUIRE (loaded.getSize() == result.waveformPeaks.getSize());
+    REQUIRE (loaded == result.waveformPeaks);
+
+    // Um nivel que nao foi gravado nao devolve nada (a resolucao decide).
+    juce::MemoryBlock otherLevel;
+    REQUIRE (! db.loadWaveformLevels (trackId, 2048, otherLevel));
+    REQUIRE (otherLevel.getSize() == 0);
+
+    // Uma faixa sem analise nao tem waveform.
+    const auto otherTrackId = insertTrack (db, "B/outra.mp3");
+    juce::MemoryBlock missing;
+    REQUIRE (! db.loadWaveformLevels (otherTrackId, 1024, missing));
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("persistAnalysisResult sem waveform nao persiste nada (transacao abortada)",
+           "[Database][Waveform]")
+{
+    auto file = tempDbFile ("djdeck_waveform_levels_tx_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    auto result = syntheticAnalysisResult (trackId, "A/track.mp3");
+    result.waveformPeaks = juce::MemoryBlock(); // sem waveform: invalido
+
+    AnalysisCacheKey cacheKey;
+    REQUIRE (! db.persistAnalysisResult (trackId, result, cacheKey));
+
+    // Nada foi gravado: nem a waveform, nem o resultado da analise.
+    juce::MemoryBlock loaded;
+    REQUIRE (! db.loadWaveformLevels (trackId, 1024, loaded));
+
+    AnalysisResult persisted;
+    REQUIRE (! db.loadAnalysisResult (trackId, persisted));
 
     db.close();
     file.deleteFile();

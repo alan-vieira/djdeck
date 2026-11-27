@@ -2,6 +2,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include "BeatGrid.h"
+
 //==============================================================================
 // Payload transportado durante o drag-and-drop interno da aplicação.
 //
@@ -26,12 +28,16 @@ public:
                          double bpmToUse = 0.0,
                          juce::String titleToUse = {},
                          juce::String artistToUse = {},
-                         juce::String keyToUse = {})
+                         juce::String keyToUse = {},
+                         juce::int64 trackIdToUse = -1,
+                         const BeatGrid& gridToUse = {})
         : file (std::move (fileToUse)),
           bpm (bpmToUse),
           title (std::move (titleToUse)),
           artist (std::move (artistToUse)),
-          key (std::move (keyToUse))
+          key (std::move (keyToUse)),
+          trackId (trackIdToUse),
+          grid (gridToUse)
     {
     }
 
@@ -40,6 +46,15 @@ public:
     juce::String title;
     juce::String artist;
     juce::String key;
+
+    // Task 9: identificador estavel da faixa na biblioteca. -1 = a faixa
+    // ainda nao foi registada (ex.: ficheiro solto arrastado de fora).
+    // Permite ao deck ir buscar a grade e os picos persistidos.
+    juce::int64 trackId = -1;
+
+    // Task 9: grade de batidas ativa da faixa (detectada ou editada pelo
+    // utilizador). Vazia = sem grade.
+    BeatGrid grid;
 
     static bool isPayload (const juce::var& value)
     {

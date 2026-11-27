@@ -28,30 +28,31 @@ juce::String formatDuration(double seconds)
 {
     if (seconds > 0.0)
     {
-        int minutes = static_cast<int>(seconds / 60.0);
-        int secs = static_cast<int>(std::fmod(seconds, 60.0));
-        return juce::String (minutes) + ":" + juce::String (secs, 2); // MM:SS format, but for simplicity m:ss
+        const int total = static_cast<int> (seconds);
+        const int minutes = total / 60;
+        const int secs = total % 60;
+        return juce::String (minutes) + ":" + juce::String (secs).paddedLeft ('0', 2);
     }
     return "--:--";
 }
 
 juce::String formatKey(const Song& song)
 {
-    // 1. Use detected Camelot if available (Task 8, Step 6)
-    if (!song.keyCamelot.isEmpty())
-    {
+    // 1. Camelot detectado (Task 8, Step 6): tem prioridade sobre tudo.
+    if (! song.keyCamelot.isEmpty())
         return song.keyCamelot;
-    }
-    
-    // 2. Fallback to canonical converter using classical key (Task 8, Step 6)
-    // This uses the existing converter from juce_gui_basics.
+
+    // 2. Fallback: converte a key classica efetiva em Camelot.
     int number = 0;
     char letter = ' ';
-    if (CamelotKeyComponent::musicalKeyToCamelot (song.key, number, letter))
+
+    if (CamelotKeyComponent::musicalKeyToCamelot (song.key, number, letter)
+        && number >= 1 && number <= 6
+        && (letter == 'A' || letter == 'B'))
     {
-        return CamelotKeyComponent::getCamelotCode();
+        return juce::String (number) + juce::String::charToString (letter);
     }
 
-    // 3. Final fallback
+    // 3. Sem tom conhecido.
     return "--";
 }

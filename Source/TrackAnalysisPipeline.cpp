@@ -69,7 +69,7 @@ BeatGrid mlToBeatGrid (const BeatDetection& detection)
         bool isDown = false;
         for (double dt : detection.downbeatTimes)
         {
-            if (std::fabs (dt - beatSec) < 0.010) // 10 ms de tolerancia
+            if (std::fabs (dt - beatSec) < 0.005) // 5 ms de tolerancia
             {
                 isDown = true;
                 break;

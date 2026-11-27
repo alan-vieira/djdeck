@@ -1,9 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
+
+#include "WaveformPeakBuilder.h"
+
+#include <cmath>
 
 //==============================================================================
 // Testes do caminho de carga da waveform.

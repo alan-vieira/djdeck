@@ -39,6 +39,15 @@ public:
     // em vez de manter o audio inteiro na memoria (~212 MB por faixa de 10 min).
     void loadURL (juce::URL audioURL);
 
+    // Carrega os picos JA CALCULADOS (Task 9, Step 4).
+    //
+    // `blob` e o conteudo de juce::AudioThumbnail::saveTo() (formato "jatm")
+    // lido do banco — o mesmo formato que o thumbnail produz.
+    void loadPeaks (const juce::MemoryBlock& blob);
+
+    // Verdadeiro se ha picos carregados (do banco ou decodificados).
+    bool hasPeaks() const noexcept { return fileLoaded; }
+
     // Define a posicao relativa do playhead (0.0 a 1.0)
     void setPositionRelative (double pos);
 

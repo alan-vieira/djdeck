@@ -4,15 +4,17 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "LibraryTreeModel.h"
 #include "PlaylistComponent.h"
+#include "AnalysisService.h"
+#include "LibraryDatabase.h"
 
 //==============================================================================
 // Biblioteca: arvore de navegacao a esquerda (~30%) + lista de faixas a
 // direita (~70%).
 //
 // ┌──────────────┬──────────────────────────────────────┐
-// │ Collection   │  Título  Artista  BPM  Rating  Time   │
+// │ Collection   │  #  Título  Artista  Álbum  BPM ...  │
 // │ ├ Playlists  │  ...                                  │
-// │ ├ Explorer   │  ...                                  │
+// │ ├ Explorer   │                                      │
 // │ ├ Devices    │                                      │
 // │ ├ Histories  │                                      │
 // │ └ Recordings │                                      │
@@ -27,7 +29,13 @@ class LibraryComponent : public juce::Component
 public:
     // O formatManager e necessario para a deteccao de BPM por analise de
     // audio ao importar faixas (ver PlaylistComponent).
-    LibraryComponent (juce::AudioFormatManager& formatManagerToUse);
+    //
+    // A conexao GUI do LibraryDatabase e recebida por REFERENCIA: e o
+    // MainComponent que a possui (Task 8, Step 5). O AnalysisService abre uma
+    // conexao SEPARADA para o mesmo ficheiro e corre na worker.
+    LibraryComponent (juce::AudioFormatManager& formatManagerToUse,
+                      LibraryDatabase& guiDatabase,
+                      AnalysisService& analysisServiceToUse);
     ~LibraryComponent() override;
 
     void paint (juce::Graphics& g) override;

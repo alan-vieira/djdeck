@@ -16,6 +16,7 @@ struct Song
     juce::String album;
     juce::String genre;
     juce::String key;          // notacao classica: "C#m", "Eb", ...
+    juce::String keyCamelot;   // Task 8: Camelot detectado (8A, 11B, ...)
     juce::String year;
     juce::String trackNumber;
     double bpm = 0.0;          // 0 = desconhecido

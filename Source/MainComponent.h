@@ -13,6 +13,9 @@
 #include "MixerComponent.h"
 #include "MixerDeviceScanner.h"
 #include "RekordboxLookAndFeel.h"
+#include "AnalysisService.h"
+#include "LibraryDatabase.h"
+#include "LibraryStore.h"
 
 //==============================================================================
 // Componente principal da aplicação.
@@ -72,6 +75,34 @@ private:
     std::unique_ptr<DeckPlayer> deckPlayer2;
     std::unique_ptr<DeckComponent> deck1;
     std::unique_ptr<DeckComponent> deck2;
+
+    // Biblioteca de faixas (Task 8).
+    //
+    // A conexao GUI do LibraryDatabase e propriedade do MainComponent: e
+    // repassada por REFERENCIA ao PlaylistComponent.
+    //
+    // O AnalysisService abre uma conexao SEPARADA para o MESMO ficheiro e
+    // usa-a na worker: assim, uma transacao do worker so fica visivel para
+    // a GUI depois do COMMIT. Ver o plano da Task 8, Step 5.
+    //
+    // ORDEM DE DESTRUICAO IMPORTANTE: os membros sao destruidos na ordem
+    // INVERSA da declaracao. `library` (que os referencia) tem de ser
+    // destruido ANTES deles, por isso `libraryDb` e `analysisService` sao
+    // declarados ANTES de `library`.
+    LibraryDatabase libraryDb;
+    std::unique_ptr<AnalysisService> analysisService;
+
+    // Task 9: le do banco o blob de picos persistidos de uma faixa.
+    //
+    // Tenta primeiro o nivel 2048 (nativo da big waveform) e cai para o
+    // 1024 (o unico que a analise persiste hoje, e o nativo da mini
+    // waveform). Devolve false se a faixa nao tem picos persistidos.
+    [[nodiscard]] bool loadPersistedPeaks (juce::int64 trackId, juce::MemoryBlock& blobOut) const;
+
+    // Task 9: id da faixa atualmente carregada em cada deck (-1 = nenhuma).
+    // Usado pelo callback de resultado tardio para saber a que deck
+    // aplicar o grid e os picos recem-analisados.
+    juce::int64 deckTrackIds[2] = { -1, -1 };
 
     // Seções do layout raiz (docs/DOCUMENTACAO_LAYOUT_UI.md §2.1)
     std::unique_ptr<BigWaveformsComponent> bigWaveforms;

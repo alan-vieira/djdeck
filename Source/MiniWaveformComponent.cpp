@@ -227,6 +227,35 @@ void MiniWaveformComponent::loadURL (juce::URL audioURL)
 }
 
 //==============================================================================
+void MiniWaveformComponent::loadPeaks (const juce::MemoryBlock& blob)
+{
+    // Solta a fonte antes do loadFrom(): sem isto o AudioThumbnail continua
+    // a ler o arquivo em background além dos picos ja carregados.
+    //
+    // NAO se chama audioThumb.reset(): no JUCE 9, loadFrom() le do proprio
+    // stream o numero de canais, o sampleRate, o totalSamples e os picos.
+    fileLoaded = false;
+    audioThumb.setSource (nullptr);
+
+    if (blob.getSize() <= 0)
+    {
+        repaint();
+        return;
+    }
+
+    juce::MemoryInputStream mis (blob, false);
+
+    if (! audioThumb.loadFrom (mis))
+    {
+        repaint();
+        return;
+    }
+
+    fileLoaded = true;
+    repaint();
+}
+
+//==============================================================================
 void MiniWaveformComponent::setPositionRelative (double pos)
 {
     position = juce::jlimit (0.0, 1.0, pos);

@@ -1,37 +1,42 @@
 #include "PlaylistComponent.h"
 #include "LibraryStore.h"
 #include "LayoutConfig.hpp"
+#include "PlaylistColumns.h"
 #include "TagLibReader.h"
-
-#include "BpmDetector.h"
 
 #include <functional>
 
-// IDs das colunas da tabela
+// IDs das colunas da tabela.
+//
+// Task 8, Step 6: a tabela visivel tem exatamente
+// `# | Título | Artista | Álbum | BPM | Tempo | Tonalidade`.
+// Os ids sao os mesmos que os de PlaylistColumns.cpp.
 enum PlaylistColumns
 {
-    infoColumn = 1,      // Titulo + artista
-    albumColumn = 2,
-    genreColumn = 3,
-    ratingColumn = 4,
-    lengthColumn = 5     // Duracao
+    indexColumn = 0,      // # (numero da linha, comeca em 1)
+    titleColumn = 1,      // Título
+    artistColumn = 2,     // Artista
+    albumColumn = 3,      // Álbum
+    bpmColumn = 4,        // BPM (+ status da verificacao)
+    tempoColumn = 5,      // Tempo (duracao m:ss)
+    tonalityColumn = 6    // Tonalidade (Camelot ou --)
 };
 
 //==============================================================================
-PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToUse)
-    : formatManager (formatManagerToUse)
+PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToUse,
+                                      LibraryDatabase& guiDatabase,
+                                      AnalysisService& analysisServiceToUse)
+    : formatManager (formatManagerToUse),
+      libraryDb (guiDatabase),
+      analysisService (analysisServiceToUse)
 {
     addAndMakeVisible(playlistTable);
     playlistTable.setModel(this);
 
-    // Colunas da biblioteca (docs/DOCUMENTACAO_LAYOUT_UI.md §8.3).
-    // fromUTF8() e obrigatorio: em C++17, u8"..." ainda tem o tipo const char*
-    // e o construtor String(const char*) da JUCE 9 assume ASCII.
-    playlistTable.getHeader().addColumn(juce::String::fromUTF8(u8"Título / Artista"), infoColumn, 300);
-    playlistTable.getHeader().addColumn(juce::String::fromUTF8(u8"Álbum"), albumColumn, 180);
-    playlistTable.getHeader().addColumn(juce::String::fromUTF8(u8"Gênero"), genreColumn, 150);
-    playlistTable.getHeader().addColumn(juce::String::fromUTF8(u8"Rating"), ratingColumn, 90);
-    playlistTable.getHeader().addColumn(juce::String::fromUTF8(u8"Duração"), lengthColumn, 80);
+    // Colunas exatas da Task 8, Step 6. As larguras vem de
+    // PlaylistColumns.cpp para haver uma unica fonte de verdade.
+    for (const auto& column : getPlaylistColumnDefinitions())
+        playlistTable.getHeader().addColumn (column.header, column.id, column.width);
 
     addAndMakeVisible(addButton);
     addButton.addListener(this);
@@ -43,19 +48,47 @@ PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToU
     // componentes filhos internos da ListBox.
     playlistTable.addMouseListener (this, true);
 
-    // Carrega a biblioteca persistida do disco.
-    // Abre o banco SQLite (fonte da verdade) e carrega o cache de metadados.
-    // Nunca le os arquivos de audio nem dispara analise automaticamente aqui.
-    if (libraryDb.open (LibraryStore::getDatabaseFile()))
+    // O resultado da analise volta na message thread (o AnalysisService usa
+    // MessageManager::callAsync). Recarrega a faixa afetada para mostrar o
+    // BPM e a tonalidade detetados.
+    analysisService.setCompletionCallback ([this] (const AnalysisResult& result)
     {
-        try
+        for (auto& song : songs)
         {
-            loadLibrary();
+            if (song.trackId == result.trackId)
+            {
+                if (result.error.isEmpty() && ! result.cancelled)
+                {
+                    song.bpm = result.bpm;
+                    song.key = result.keyClassical;
+                    song.keyCamelot = result.keyCamelot;
+                    song.analysisStatus = "done";
+                    song.analysisError.clear();
+                }
+                else
+                {
+                    song.analysisStatus = result.cancelled ? "cancelled" : "failed";
+                    song.analysisError = result.error;
+                }
+
+                break;
+            }
         }
-        catch (...)
-        {
-            // Se a leitura falhar, iniciamos com biblioteca vazia.
-        }
+
+        playlistTable.updateContent();
+    });
+
+    // Carrega a biblioteca persistida do disco.
+    // O banco (fonte da verdade) ja foi aberto pelo MainComponent; aqui so
+    // se carrega o cache de metadados. Nunca se le os arquivos de audio nem
+    // se dispara analise automaticamente na reabertura (Task 8, Step 5).
+    try
+    {
+        loadLibrary();
+    }
+    catch (...)
+    {
+        // Se a leitura falhar, iniciamos com biblioteca vazia.
     }
 }
 
@@ -161,18 +194,28 @@ void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId
     if (rowNumber < 0 || rowNumber >= songs.size())
         return;
 
-    const auto& song = songs.getReference(rowNumber);
+    const auto& song = songs.getReference (rowNumber);
 
     g.setFont (juce::Font (juce::FontOptions (13.0f)));
     g.setColour (djdeck::layout::colours::Primary);
 
     switch (columnId)
-{
-    case infoColumn:
+    {
+    case indexColumn:
+        // "#": inteiro comecando em 1 (Task 8, Step 6).
+        g.setColour (djdeck::layout::colours::Tertiary);
+        g.drawText (juce::String (rowNumber + 1), 2, 0, width - 4, height,
+                    juce::Justification::centredLeft, true);
+        break;
+
+    case titleColumn:
         g.setColour (djdeck::layout::colours::Primary);
         g.drawText (song.title, 2, 0, width - 4, height, juce::Justification::centredLeft, true);
+        break;
+
+    case artistColumn:
         g.setColour (djdeck::layout::colours::Secondary);
-        g.drawText (song.artist, 2, 15, width - 4, height, juce::Justification::centredLeft, true);
+        g.drawText (song.artist, 2, 0, width - 4, height, juce::Justification::centredLeft, true);
         break;
 
     case albumColumn:
@@ -180,19 +223,28 @@ void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId
         g.drawText (song.album, 2, 0, width - 4, height, juce::Justification::centredLeft, true);
         break;
 
-    case genreColumn:
-        g.setColour (djdeck::layout::colours::Tertiary);
-        g.drawText (song.genre, 2, 0, width - 4, height, juce::Justification::centredLeft, true);
+    case bpmColumn:
+        // BPM com duas casas; desconhecido = "--.--" (Task 8, Step 6).
+        g.setColour (song.bpm > 0.0 ? djdeck::layout::colours::Primary
+                                    : djdeck::layout::colours::Tertiary);
+        g.drawText (formatBpm (song.bpm), 2, 0, width - 4, height,
+                    juce::Justification::centredLeft, true);
         break;
 
-    case ratingColumn:
-        drawRating (g, song.rating, juce::Rectangle<int> (2, 0, width - 4, height));
-        break;
-
-    case lengthColumn:
+    case tempoColumn:
+        // Duracao em m:ss; desconhecida = "--:--" (Task 8, Step 6).
         g.setColour (djdeck::layout::colours::Secondary);
-        g.drawText (song.getFormattedLength(), 2, 0, width - 4, height, juce::Justification::centredLeft, true);
+        g.drawText (formatDuration (song.lengthInSeconds), 2, 0, width - 4, height,
+                    juce::Justification::centredLeft, true);
         break;
+
+    case tonalityColumn:
+        // Camelot detectado; sem deteccao = "--" (Task 8, Step 6).
+        g.setColour (djdeck::layout::colours::Secondary);
+        g.drawText (formatKey (song), 2, 0, width - 4, height,
+                    juce::Justification::centredLeft, true);
+        break;
+
     default: break;
     }
 }
@@ -357,6 +409,25 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
 }
 
 //==============================================================================
+// Task 9: lê do banco a grade ATIVA da faixa (a que o deck deve desenhar).
+//
+// A coluna active_grid é a fonte da verdade: é o que o utilizador vê e o
+// que pode ter editado. Se não houver active (faixa ainda não analisada),
+// devolve uma grade inválida — o deck simplesmente não desenha grade.
+BeatGrid PlaylistComponent::loadActiveGrid (juce::int64 trackId) const
+{
+    if (trackId < 0)
+        return {};
+
+    BeatGrid detected, active;
+
+    if (! libraryDb.loadBeatGrids (trackId, detected, active))
+        return {};
+
+    return active;
+}
+
+//==============================================================================
 void PlaylistComponent::loadSongAtRow(int row)
 {
     if (row < 0 || row >= songs.size())
@@ -366,8 +437,13 @@ void PlaylistComponent::loadSongAtRow(int row)
 
     // O duplo-clique carrega no Deck 1. Passamos também o BPM, título, artista
     // e tom lidos pelo TagLib, para o deck exibir metadados reais no cabeçalho.
+    //
+    // Task 9: passamos o trackId e a grade ATIVA do banco. A grade é lida
+    // aqui porque o PlaylistComponent tem o LibraryDatabase e o song.trackId —
+    // o MainComponent recebe tudo já resolvido.
     if (onSongSelected)
-        onSongSelected (juce::URL { song.file }, song.bpm, song.title, song.artist, song.key, 1);
+        onSongSelected (juce::URL { song.file }, song.bpm, song.title, song.artist, song.key,
+                        1, song.trackId, loadActiveGrid (song.trackId));
 }
 
 //==============================================================================
@@ -400,59 +476,86 @@ const Song* PlaylistComponent::getSelectedSong() const
 }
 
 //==============================================================================
-// Job de deteccao de BPM: roda no ThreadPool (uma faixa por vez) e avisa o
-// resultado na message thread para atualizar o modelo da tabela.
-namespace
+// Menu de contexto da faixa (Task 8, Step 5).
+//
+// Botao DIREITO numa linha abre este menu. A acao opera sobre a faixa
+// clicada: "Verificar" para uma faixa ainda nao verificada (not_analyzed,
+// failed, cancelled) e "Verificar novamente" para uma faixa ja verificada
+// (done).
+void PlaylistComponent::mouseDown (const juce::MouseEvent& event)
 {
-    class BpmDetectionJob : public juce::ThreadPoolJob
-    {
-    public:
-        BpmDetectionJob (juce::File fileToScan,
-                         juce::AudioFormatManager& formatManagerToUse,
-                         std::function<void (double)> resultCallback)
-            : juce::ThreadPoolJob ("BPM Detection"),
-              file (std::move (fileToScan)),
-              formatManager (formatManagerToUse),
-              callback (std::move (resultCallback))
-        {
-        }
+    // So o botao direito abre o menu; o esquerdo e o duplo-clique ja tratam
+    // da selecao e do carregamento no deck.
+    if (! event.mods.isPopupMenu())
+        return;
 
-        JobStatus runJob() override
-        {
-            std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
-            double bpm = 0.0;
+    const auto localPos = playlistTable.getLocalPoint (nullptr, event.getScreenPosition());
+    const int row = playlistTable.getRowContainingPosition (localPos.x, localPos.y);
 
-            if (reader != nullptr)
-                bpm = BpmDetector::estimate (*reader, nullptr);
+    if (row < 0 || row >= songs.size())
+        return;
 
-            // Avisa na thread de GUI: so la e seguro tocar no modelo da tabela.
-            juce::MessageManager::callAsync ([cb = std::move (callback), bpm] () mutable
-            {
-                if (cb)
-                    cb (bpm);
-            });
+    playlistTable.selectRow (row, true, true);
+    selectedRow = row;
 
-            return jobHasFinished;
-        }
-
-    private:
-        juce::File file;
-        juce::AudioFormatManager& formatManager;
-        std::function<void (double)> callback;
-    };
+    showVerificationMenu (row, event.getScreenPosition());
 }
 
-void PlaylistComponent::detectBpmFor (int row)
+//==============================================================================
+void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& screenPosition)
 {
-    const auto file = songs.getReference (row).file;
+    if (row < 0 || row >= songs.size())
+        return;
 
-    bpmPool.addJob (new BpmDetectionJob (file, formatManager,
-        [this, row] (double bpm)
-        {
-            if (row >= 0 && row < songs.size() && bpm > 0.0)
-            {
-                songs.getReference (row).bpm = bpm;
-                playlistTable.updateContent();
-            }
-        }), true);
+    const auto& song = songs.getReference (row);
+
+    // O rotulo depende do estado: uma faixa ja verificada oferece
+    // "Verificar novamente".
+    const bool alreadyAnalysed = song.analysisStatus == "done";
+
+    juce::PopupMenu menu;
+    menu.addItem (1, alreadyAnalysed ? "Verificar novamente" : "Verificar");
+
+    // O menu aparece junto da linha clicada (com o botao direito). A area de
+    // ecrã e a do rato neste momento.
+    menu.showMenuAsync (juce::PopupMenu::Options()
+                            .withTargetComponent (&playlistTable)
+                            .withTargetScreenArea (juce::Rectangle<int> (screenPosition.x,
+                                                                          screenPosition.y,
+                                                                          1, 1)),
+                        [this, row] (int result)
+                        {
+                            if (result == 1)
+                                submitVerificationFor (row);
+                        });
+}
+
+//==============================================================================
+// Submete a faixa `row` para analise.
+//
+// Task 8, Step 5: SOMENTE este comando explicito atualiza o status para
+// 'queued' e submete o job ao AnalysisService. A importacao e a reabertura
+// nunca disparam analise.
+void PlaylistComponent::submitVerificationFor (int row)
+{
+    if (row < 0 || row >= songs.size())
+        return;
+
+    auto& song = songs.getReference (row);
+
+    if (song.trackId < 0)
+        return;
+
+    // Status 'queued' na conexao GUI: a worker tem a sua propria conexao
+    // para o mesmo ficheiro e so vera este valor depois do COMMIT.
+    (void) libraryDb.updateAnalysisStatus (song.trackId, "queued", "");
+
+    song.analysisStatus = "queued";
+    song.analysisError.clear();
+
+    playlistTable.updateContent();
+
+    // Entrega o job ao servico: corre na worker e devolve o resultado na
+    // message thread (callback instalado no construtor).
+    analysisService.submit (song.trackId, song.file, song.file.getFullPathName());
 }

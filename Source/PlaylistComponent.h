@@ -9,6 +9,7 @@
 #include "PlaylistDragPayload.h"
 #include "TagLibReader.h"
 #include "LibraryDatabase.h"
+#include "AnalysisService.h"
 
 // Componente de biblioteca/playlist.
 // Exibe uma TableListBox de faixas importadas e permite arrastar uma faixa
@@ -24,7 +25,13 @@ class PlaylistComponent : public juce::Component,
 public:
     // O formatManager e usado para decodificar o audio na deteccao de BPM por
     // analise, que roda na thread de fundo (nunca na thread de GUI).
-    PlaylistComponent (juce::AudioFormatManager& formatManagerToUse);
+    //
+    // A conexao GUI do LibraryDatabase e recebida por REFERENCIA: e o
+    // MainComponent que a possui (Task 8, Step 5). O AnalysisService abre uma
+    // conexao SEPARADA para o mesmo ficheiro e corre na worker.
+    PlaylistComponent (juce::AudioFormatManager& formatManagerToUse,
+                       LibraryDatabase& guiDatabase,
+                       AnalysisService& analysisServiceToUse);
     ~PlaylistComponent() override;
 
     void paint(juce::Graphics&) override;
@@ -61,9 +68,17 @@ public:
     const Song* getSelectedSong() const;
 
     // Callback chamado quando o usuário seleciona uma faixa para carregar em um deck.
-    // Parâmetros: URL, BPM, título, artista, tom musical e ID do deck alvo (1 = deck 1, padrão).
+    //
+    // Parâmetros: URL, BPM, título, artista, tom musical, ID do deck alvo
+    // (1 = deck 1, padrão), trackId da faixa na biblioteca (-1 se ainda não
+    // persistida) e a grade de batidas ATIVA lida do banco (vazia se a faixa
+    // ainda não foi analisada).
+    //
+    // Task 9: a grade e os picos persistidos são lidos pelo PlaylistComponent
+    // (que tem o LibraryDatabase e o song.trackId) e entregues JÁ RESOLVIDOS
+    // — assim o MainComponent não precisa de saber do banco.
     std::function<void(juce::URL, double, const juce::String&, const juce::String&,
-                       const juce::String&, int)> onSongSelected;
+                       const juce::String&, int, juce::int64, const BeatGrid&)> onSongSelected;
 
     // Carrega a faixa de um índice (usado no duplo-clique)
     void loadSongAtRow(int row);
@@ -71,12 +86,18 @@ public:
     // MouseListener - duplo-clique numa linha carrega a faixa no deck 1
     void mouseDoubleClick (const juce::MouseEvent& event) override;
 
+    // MouseListener - botao direito numa linha abre o menu de verificacao
+    // (Task 8, Step 5).
+    void mouseDown (const juce::MouseEvent& event) override;
+
 private:
     juce::AudioFormatManager& formatManager;
 
-    // Detecta BPM de uma unica faixa por vez (nao empilha threads por faixa
-    // importada).
-    juce::ThreadPool bpmPool { 1 };
+    // Conexao GUI do banco (propriedade do MainComponent).
+    LibraryDatabase& libraryDb;
+
+    // Servico de analise offline (Task 8).
+    AnalysisService& analysisService;
 
     // Rating: 5 estrelas preenchidas, em ambar.
     void drawRating (juce::Graphics& g, int rating, const juce::Rectangle<int>& area);
@@ -84,9 +105,16 @@ private:
     // Le os metadados do arquivo com o TagLib e aplica na faixa.
     void readMetadataFor (Song& song);
 
-    // Deteccao de BPM por analise de audio da faixa na linha `row`; atualiza a
-    // linha da tabela quando termina.
-    void detectBpmFor (int row);
+    // Task 9: lê do banco a grade ATIVA da faixa (vazia se não houver).
+    BeatGrid loadActiveGrid (juce::int64 trackId) const;
+
+    // Abre o menu de contexto da faixa na linha `row` e executa a acao
+    // escolhida (Task 8, Step 5).
+    void showVerificationMenu (int row, const juce::Point<int>& screenPosition);
+
+    // Submete a faixa `row` para analise: atualiza o status para 'queued' e
+    // entrega o job ao AnalysisService.
+    void submitVerificationFor (int row);
 
     // Carrega a biblioteca persistida do disco.
     void loadLibrary();
@@ -102,9 +130,6 @@ private:
 
     // Leitor de metadados (TagLib). Compartilhado entre as faixas.
     TagLibReader metadataReader;
-
-    // Fonte da verdade da biblioteca (SQLite). Aberta no construtor.
-    LibraryDatabase libraryDb;
 
     juce::FileChooser fileChooser{ "Selecione arquivos de áudio",
                                    juce::File(),

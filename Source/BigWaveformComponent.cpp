@@ -192,6 +192,44 @@ void BigWaveformComponent::loadURL (const juce::URL& url)
 }
 
 //==============================================================================
+void BigWaveformComponent::loadPeaks (const juce::MemoryBlock& blob)
+{
+    // O `source` (LevelDataSource) tem de ser solto ANTES do loadFrom():
+    // caso contrario o AudioThumbnail continua a processar o arquivo em
+    // background ALÉM dos dados carregados, que e exatamente o custo que a
+    // Task 9 quer eliminar.
+    //
+    // NAO se chama audioThumb.reset(): no JUCE 9, loadFrom() le do proprio
+    // stream o numero de canais, o sampleRate, o totalSamples e os picos,
+    // e chama clearChannelData() + createChannels() internamente. Um reset()
+    // previo seria redundante (e a API exige parametros).
+    fileLoaded = false;
+    audioThumb.setSource (nullptr);
+
+    if (blob.getSize() <= 0)
+    {
+        repaint();
+        return;
+    }
+
+    // MemoryInputStream com `false` NAO copia o bloco: le diretamente do
+    // buffer recebido.
+    juce::MemoryInputStream mis (blob, false);
+
+    if (! audioThumb.loadFrom (mis))
+    {
+        // Formato invalido ou versao diferente. Nao e fatal: o waveform
+        // fica vazio e o chamador pode cair no caminho de decodificacao
+        // (loadURL).
+        repaint();
+        return;
+    }
+
+    fileLoaded = true;
+    repaint();
+}
+
+//==============================================================================
 void BigWaveformComponent::setPositionSeconds (double seconds)
 {
     positionSeconds = juce::jmax (0.0, seconds);

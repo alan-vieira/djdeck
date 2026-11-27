@@ -6,7 +6,6 @@
 MainComponent::MainComponent()
     : deviceScanner (deviceManager)   // usa o AudioDeviceManager herdado de AudioAppComponent
 {
-    juce::Logger::writeToLog ("[DIAG] MainComponent constructor start");
     formatManager.registerBasicFormats();
 
     // Cria os componentes filhos ANTES de setAudioChannels(), porque o callback de
@@ -25,27 +24,45 @@ MainComponent::MainComponent()
                                              deckPlayer1.get(),
                                              formatManager,
                                              miniThumbnailCache);
-    juce::Logger::writeToLog ("[DIAG] deck1 created");
 
     deck2 = std::make_unique<DeckComponent>(2, true, true,
                                              deckPlayer2.get(),
                                              formatManager,
                                              miniThumbnailCache);
-    juce::Logger::writeToLog ("[DIAG] deck2 created");
 
     // Seções do layout raiz.
     bigWaveforms = std::make_unique<BigWaveformsComponent>(formatManager, bigThumbnailCache,
                                                            deckPlayer1.get(), deckPlayer2.get());
     mixer = std::make_unique<MixerComponent>(deckPlayer1.get(), deckPlayer2.get());
-    library = std::make_unique<LibraryComponent> (formatManager);
+
+    // Biblioteca de faixas (Task 8).
+    //
+    // A conexao GUI do banco e aberta aqui e repassada por referencia ao
+    // PlaylistComponent. O AnalysisService abre uma conexao SEPARADA para o
+    // mesmo ficheiro: e ela que corre na worker.
+    const auto databaseFile = LibraryStore::getDatabaseFile();
+
+    if (! libraryDb.open (databaseFile))
+        juce::Logger::writeToLog ("[djdeck] nao foi possivel abrir o banco da biblioteca: "
+                                  + libraryDb.getLastError());
+
+    analysisService = std::make_unique<AnalysisService> (databaseFile);
+
+    library = std::make_unique<LibraryComponent> (formatManager, libraryDb, *analysisService);
 
     // Sincroniza a big waveform do topo com o deck que carregou a faixa.
     // Passa por um callback e nao por cast para o pai: o DeckComponent nao
     // conhece o MainComponent (evita include circular).
-    auto syncBigWaveform = [this] (int deckId, const juce::URL& url)
+    //
+    // Task 9: a assinatura tem de coincidir exactamente com o
+    // DeckComponent::onTrackLoaded — `const BeatGrid&` (a grade CANONICA em
+    // ms), nao `juce::Array<BeatMarker>` (os marcadores ja convertidos).
+    // Uma divergencia aqui impede o std::function de aceitar o lambda.
+    auto syncBigWaveform = [this] (int deckId, const juce::URL& url,
+                                    const BeatGrid& grid, const juce::MemoryBlock& peaks)
     {
         if (bigWaveforms != nullptr)
-            bigWaveforms->loadURL (deckId, url);
+            bigWaveforms->loadTrack (deckId, url, grid, peaks);
     };
 
     deck1->onTrackLoaded = syncBigWaveform;
@@ -60,17 +77,90 @@ MainComponent::MainComponent()
                                                      const juce::String& title,
                                                      const juce::String& artist,
                                                      const juce::String& key,
-                                                     int targetDeckId)
+                                                     int targetDeckId,
+                                                     juce::int64 trackId,
+                                                     const BeatGrid& grid)
     {
+        // Task 9: a grade chega do PlaylistComponent (que le o banco). Os
+        // PICOS sao lidos aqui, porque a big waveform precisa do nivel 2048
+        // e o deck da mini waveform precisa do nivel 1024.
+        juce::MemoryBlock peaks;
+        (void) loadPersistedPeaks (trackId, peaks);
+
+        const auto deckIndex = (targetDeckId == 2) ? 1 : 0;
+        deckTrackIds[deckIndex] = trackId;
+
+        // Task 9, Step 4: o deck recebe a grade CANONICA e o blob de picos,
+        // para que a mini waveform NAO decodifique o arquivo de novo.
         if (targetDeckId == 1 && deck1 != nullptr)
         {
-            deck1->loadFile (url, bpm, title, artist, key);
+            deck1->loadFile (url, bpm, title, artist, key, grid, peaks);
         }
         else if (targetDeckId == 2 && deck2 != nullptr)
         {
-            deck2->loadFile (url, bpm, title, artist, key);
+            deck2->loadFile (url, bpm, title, artist, key, grid, peaks);
         }
     };
+
+    // Task 9, Step 5: resultado TARDIO da analise.
+    //
+    // Se a analise terminar enquanto a faixa ja esta carregada num deck,
+    // o deck tem de refletir o resultado SEM recarregar o audio: novo BPM,
+    // novo grid e a waveform trocada pela versao persistida.
+    //
+    // Este listener e ACRESCENTADO (nao substitui o da playlist), por isso
+    // a playlist continua a receber o seu callback normalmente.
+    analysisService->addCompletionListener ([this] (const AnalysisResult& result)
+    {
+        if (result.error.isNotEmpty() || result.cancelled)
+            return;
+
+        // Descobre em que deck (se algum) esta a faixa analisada.
+        int targetDeck = 0;
+
+        for (int i = 0; i < 2; ++i)
+            if (deckTrackIds[i] == result.trackId)
+                targetDeck = i + 1;
+
+        if (targetDeck == 0)
+            return;
+
+        // Le a grade ATIVA do banco (fonte da verdade) e os picos
+        // persistidos — ambos ja foram gravados pela transacao do worker.
+        BeatGrid detected, active;
+        BeatGrid grid;
+
+        if (libraryDb.loadBeatGrids (result.trackId, detected, active))
+            grid = active;
+        else
+            grid = detected;
+
+        juce::MemoryBlock peaks;
+        (void) loadPersistedPeaks (result.trackId, peaks);
+
+        // Aplica ao deck: BPM novo no cabecalho/jog e grade na mini waveform.
+        auto* deck = (targetDeck == 1) ? deck1.get() : deck2.get();
+
+        if (deck != nullptr)
+        {
+            if (result.bpm > 0.0)
+            {
+                deck->getPlayer()->setBpm (result.bpm);
+                deck->applyLateBpm (result.bpm);
+            }
+
+            deck->applyLateGrid (grid);
+        }
+
+        // A big waveform troca para a versao persistida (sem decodificar).
+        if (bigWaveforms != nullptr)
+        {
+            bigWaveforms->applyBeatGrid (targetDeck, grid);
+
+            if (peaks.getSize() > 0)
+                bigWaveforms->applyPersistedPeaks (targetDeck, peaks);
+        }
+    });
 
     addAndMakeVisible(*bigWaveforms);
     addAndMakeVisible(*mixer);
@@ -87,11 +177,9 @@ MainComponent::MainComponent()
     // Como a janela depois define bounds idênticos (1452x813), resized() não
     // dispara novamente, e os filhos nunca receberiam bounds.
     setSize (djdeck::layout::screenWidth, djdeck::layout::screenHeight);
-    juce::Logger::writeToLog ("[DIAG] setSize done");
 
     // Só inicializa o áudio depois que tudo acima existe.
     setAudioChannels(0, 2);
-    juce::Logger::writeToLog ("[DIAG] setAudioChannels done");
 
     deviceManager.addChangeListener(&deviceScanner);
 }
@@ -101,6 +189,25 @@ MainComponent::~MainComponent()
     shutdownAudio();
     deviceManager.removeChangeListener(&deviceScanner);
     setLookAndFeel(nullptr);
+}
+
+//==============================================================================
+// Task 9: le do banco o blob de picos persistidos da faixa.
+//
+// O nivel 2048 e o nativo da big waveform; o 1024 e o nativo da mini
+// waveform e o unico que a analise persiste hoje. Preferimos o 2048 e
+// caimos para o 1024 — a big waveform aceita-o como fallback.
+bool MainComponent::loadPersistedPeaks (juce::int64 trackId, juce::MemoryBlock& blobOut) const
+{
+    blobOut.reset();
+
+    if (trackId < 0)
+        return false;
+
+    if (libraryDb.loadWaveformLevels (trackId, 2048, blobOut))
+        return true;
+
+    return libraryDb.loadWaveformLevels (trackId, 1024, blobOut);
 }
 
 //==============================================================================

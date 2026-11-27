@@ -2,9 +2,12 @@
 #include "LayoutConfig.hpp"
 
 //==============================================================================
-LibraryComponent::LibraryComponent (juce::AudioFormatManager& formatManagerToUse)
+LibraryComponent::LibraryComponent (juce::AudioFormatManager& formatManagerToUse,
+                                    LibraryDatabase& guiDatabase,
+                                    AnalysisService& analysisServiceToUse)
     : formatManager (formatManagerToUse),
-      trackList (std::make_unique<PlaylistComponent> (formatManager))
+      trackList (std::make_unique<PlaylistComponent> (formatManager, guiDatabase,
+                                                     analysisServiceToUse))
 {
     addAndMakeVisible (treeView);
     addAndMakeVisible (*trackList);

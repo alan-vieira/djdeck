@@ -42,6 +42,19 @@ public:
     // (10 min a 44.1 kHz stereo = ~212 MB por faixa).
     void loadURL (const juce::URL& url);
 
+    // Carrega os picos JA CALCULADOS (Task 9, Step 4).
+    //
+    // `blob` e o conteudo de juce::AudioThumbnail::saveTo() (formato "jatm")
+    // lido do banco. E o mesmo formato que o thumbnail produz — so muda a
+    // origem: em vez de decodificar o arquivo, os picos vem prontos.
+    //
+    // Se o blob for invalido ou de outra versao, a waveform fica vazia e o
+    // chamador pode cair no caminho de decodificacao (loadURL).
+    void loadPeaks (const juce::MemoryBlock& blob);
+
+    // Verdadeiro se ha picos carregados (do banco ou decodificados).
+    bool hasPeaks() const noexcept { return fileLoaded; }
+
     // Define a posicao de reproducao, em segundos. A agulha fica fixa no
     // centro; a onda se desloca sob ela.
     void setPositionSeconds (double seconds);

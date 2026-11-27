@@ -314,6 +314,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_beat_this_feature.cpp
         tests/test_analysis_pipeline.cpp
         tests/test_key_analyzer.cpp   # deteccao de tom (Task 7b)
+        tests/test_analysis_service.cpp   # fila de analise e persistencia (Task 8)
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -327,6 +328,12 @@ if (DJDECK_ENABLE_TESTS)
         Source/BeatThisFeatureExtractor.cpp
         Source/BeatThisDetector.cpp   # detetor ONNX Beat This! (Task 5)
         Source/ort_bridge.c           # ponte C para o ONNX Runtime (compilado como C)
+
+        # Task 8: servico de analise offline e colunas da playlist.
+        # O PlaylistComponent/MainComponent NAO entram aqui: dependem do
+        # TagLib e de toda a arvore de componentes GUI.
+        Source/AnalysisService.cpp
+        Source/PlaylistColumns.cpp
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
@@ -364,6 +371,17 @@ if (DJDECK_ENABLE_TESTS)
 
     target_compile_definitions(djdeck_tests PRIVATE
         DJDECK_TESTS=1
+
+        # No JUCE 9 o default de JUCE_MODAL_LOOPS_PERMITTED passou de 1 para 0
+        # (ver BREAKING_CHANGES.md). Sem ele, MessageManager nao tem
+        # runDispatchLoopUntil() e os testes nao conseguem processar a fila de
+        # mensagens -- o callback do AnalysisService chega por
+        # MessageManager::callAsync e so e entregue se o message loop correr.
+        #
+        # As fontes do juce_events sao compiladas DENTRO deste target (nao ha
+        # uma biblioteca estatica partilhada), por isso o define e coerente
+        # com o header em todas as TUs deste binario.
+        JUCE_MODAL_LOOPS_PERMITTED=1
 
         # Caminho absoluto (independente do diretorio de trabalho do processo)
         # para o fixture golden do frontend Beat This (Task 4).

@@ -12,9 +12,26 @@
 #include <juce_core/juce_core.h>
 #include "Song.h"
 #include "BeatGrid.h"
+#include "AnalysisResult.h"
 
 struct sqlite3;
 struct sqlite3_stmt;
+
+//==============================================================================
+// Chave de cache de uma analise (Task 8, Step 4).
+//
+// Reutiliza-se o resultado anterior quando o FICHEIRO e o VERSAO DO
+// ANALISADOR/MODELO nao mudaram. O snapshot do ficheiro (size + mtime) e
+// persistido junto do resultado — sem ele, uma reabertura do app nao
+// conseguiria saber se a analise anterior ainda vale.
+struct AnalysisCacheKey
+{
+    juce::int64 fileSize = 0;
+    juce::int64 fileMtimeMs = 0;
+    int analyzerVersion = 1;
+    juce::String modelId;
+    juce::String modelVersion;
+};
 
 // Consulta parametrizada preparada. O sqlite3_stmt e finalizado no
 // destrutor; copias nao sao permitidas. Movimentacao e valida apos
@@ -148,13 +165,69 @@ public:
     // falha no meio do caminho, faz rollback e retorna 0.
     int migrateFromXml (const juce::Array<Song>& songs);
 
+    //==============================================================================
+    // Persistencia transacional da analise (Task 8).
+
+    // Grava analysis_results, beat_grids e waveform_levels e substitui os
+    // valores EFETIVOS da faixa (BPM/key) numa UNICA transacao. Qualquer
+    // falha faz rollback completo: nada e gravado. Deteccoes ausentes ou
+    // invalidas nao substituem o valor efetivo anterior — o campo mantem o
+    // que ja estava.
+    //
+    // A grade ativa manual (userEdited) e preservada byte a byte; a nao-manual
+    // e derivada de forma Linear da nova grade detectada. Uma reanalise sem
+    // grade detectada (fallback DSP) limpa apenas a grade detectada.
+    [[nodiscard]] bool persistAnalysisResult (juce::int64 trackId,
+                                              const AnalysisResult& result,
+                                              const AnalysisCacheKey& cacheKey);
+
+    // Verdadeiro se existe uma analise persistida cuja chave de cache
+    // coincide com `cacheKey` (mesmo ficheiro, mesmo analisador e modelo).
+    [[nodiscard]] bool hasReusableAnalysis (juce::int64 trackId,
+                                            const AnalysisCacheKey& cacheKey) const;
+
+    // Carrega a analise persistida de uma faixa (auditoria / reuso).
+    [[nodiscard]] bool loadAnalysisResult (juce::int64 trackId,
+                                           AnalysisResult& resultOut) const;
+
+    //==============================================================================
+    // API de waveform (Task 9, Step 4).
+    //
+    // Carrega o blob de picos ("jatm", formato do juce::AudioThumbnail) da
+    // tabela waveform_levels para a faixa e para o nivel pedido.
+    //
+    // `samplesPerPoint` e o nivel de resolucao (1024 para a mini waveform,
+    // 2048 para a big waveform). Retorna false se esse nivel nao existir:
+    // o blob pode existir so num nivel (a analise grava 1024), e nesse caso
+    // o chamador decide se agrega ou usa o caminho de decodificacao.
+    //
+    // O blob devolvido e uma COPIA: o chamador pode_move-lo para o
+    // AudioThumbnail sem afectar a base de dados.
+    [[nodiscard]] bool loadWaveformLevels (juce::int64 trackId,
+                                          int samplesPerPoint,
+                                          juce::MemoryBlock& blobOut) const;
+
+    //==============================================================================
+    // Versao do esquema suportada por esta build.
+    //
+    // v2: analysis_results ganhou file_size/file_mtime_ms (o snapshot do
+    // ficheiro no momento da analise), que forma a chave de cache.
+    static constexpr int schemaVersion = 2;
+
 private:
-    // Inicializador de esquema v1 idempotente: cria tabelas/indices com
-    // IF NOT EXISTS (no-op em um banco v1 existente), habilita
-    // PRAGMA foreign_keys = ON e deixa PRAGMA user_version = 1. Falha em
-    // seguranca (sem mutar dados) se o banco ja estiver em uma versao
-    // futura nao suportada (> 1).
-    [[nodiscard]] bool initSchemaV1 ();
+    // Inicializador de esquema idempotente: cria tabelas/indices com
+    // IF NOT EXISTS (no-op em um banco existente), aplica a migracao
+    // v1 -> v2 quando preciso, habilita PRAGMA foreign_keys = ON e deixa
+    // PRAGMA user_version = schemaVersion. Falha em seguranca (sem mutar
+    // dados) se o banco ja estiver em uma versao futura nao suportada.
+    [[nodiscard]] bool initSchema ();
+
+    // Verdadeiro se a tabela `table` tem a coluna `column`. Usado pela
+    // migracao v1 -> v2, que precisa ser idempotente mesmo que uma migracao
+    // anterior tenha falhado a meio.
+    [[nodiscard]] bool tableHasColumn (const juce::String& table,
+                                       const juce::String& column) const;
+
     [[nodiscard]] void recordError (int resultCode) const;
 
     sqlite3* dbHandle = nullptr;

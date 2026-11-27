@@ -113,7 +113,6 @@ DeckComponent::DeckComponent (int deckId,
 
     player->setBpmDetectedHandler ([safeThis] (double bpm)
     {
-        juce::Logger::writeToLog ("[DIAG] DeckComponent bpmDetectedHandler called with " + juce::String (bpm, 2));
         if (safeThis == nullptr)
             return;
 
@@ -378,8 +377,6 @@ void DeckComponent::updateHeaderTimes()
 //==============================================================================
 void DeckComponent::loadFile (juce::URL audioURL, double bpm)
 {
-    juce::Logger::writeToLog ("[DIAG] DeckComponent::loadFile called with bpm=" + juce::String (bpm, 2));
-
     // Define o BPM no player ANTES de carregar, para que loadFileURL veja
     // getBpm() > 0 e nao dispare detectBpm desnecessariamente, e para que o
     // header ja receba o valor correto na primeira pintura.
@@ -388,27 +385,53 @@ void DeckComponent::loadFile (juce::URL audioURL, double bpm)
     jogWheel.setBpm (bpm);
     header.setBpm (bpm);
 
-    loadFileURL (audioURL, bpm, juce::String(), juce::String(), juce::String());
+    loadFileURL (audioURL, bpm, juce::String(), juce::String(), juce::String(), BeatGrid());
 }
 
 void DeckComponent::loadFile (juce::URL audioURL, double bpm,
                               const juce::String& title, const juce::String& artist,
                               const juce::String& key)
 {
-    juce::Logger::writeToLog ("[DIAG] DeckComponent::loadFile(url,bpm,title,artist,key) called with bpm="
-                              + juce::String (bpm, 2) + " title=" + title);
-
     if (player != nullptr)
         player->setBpm (bpm);
     jogWheel.setBpm (bpm);
     header.setBpm (bpm);
 
-    loadFileURL (audioURL, bpm, title, artist, key);
+    loadFileURL (audioURL, bpm, title, artist, key, BeatGrid());
+}
+
+//==============================================================================
+void DeckComponent::loadFile (juce::URL audioURL, double bpm,
+                              const juce::String& title, const juce::String& artist,
+                              const juce::String& key, const BeatGrid& grid)
+{
+    if (player != nullptr)
+        player->setBpm (bpm);
+    jogWheel.setBpm (bpm);
+    header.setBpm (bpm);
+
+    loadFileURL (audioURL, bpm, title, artist, key, grid);
+}
+
+//==============================================================================
+// Task 9, Step 4: sobrecarga com os picos persistidos.
+void DeckComponent::loadFile (juce::URL audioURL, double bpm,
+                              const juce::String& title, const juce::String& artist,
+                              const juce::String& key, const BeatGrid& grid,
+                              const juce::MemoryBlock& peaks)
+{
+    if (player != nullptr)
+        player->setBpm (bpm);
+    jogWheel.setBpm (bpm);
+    header.setBpm (bpm);
+
+    loadFileURL (audioURL, bpm, title, artist, key, grid, peaks);
 }
 
 void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
                               const juce::String& title, const juce::String& artist,
-                              const juce::String& key)
+                              const juce::String& key, const BeatGrid& grid,
+                              const juce::MemoryBlock& peaks)
 {
     if (player == nullptr)
         return;
@@ -418,21 +441,44 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     pitchSlider.setValue (0.0);
     player->setSpeed (1.0);
 
-    juce::Logger::writeToLog ("[DIAG] DeckComponent::loadFileURL called, player->getBpm()=" + juce::String (player->getBpm(), 2));
-
     // Se o caller forneceu um BPM (duplo-clique na biblioteca, ou drag-and-drop
     // com payload preenchido), garante que o player ja saiba o valor antes
     // de carregar o audio.
     if (bpm > 0.0)
         player->setBpm (bpm);
 
+    // Task 9: o BPM efetivo vem do banco. Guardamos para o Beat Jump.
+    activeBpm = player->getBpm();
+
     player->loadURL (audioURL);
-    waveformDisplay.loadURL (audioURL);
+
+    // Task 9, Step 4: quando o blob de picos PERSISTIDOS existe, a mini
+    // waveform e carregada a partir dele (loadFrom) em vez de decodificar o
+    // arquivo inteiro em background thread. Sem blob, cai no loadURL.
+    //
+    // NOTA: o audio continua a ser decodificado pelo DeckPlayer — e
+    // inevitavel, o audio precisa de ser lido para tocar. O que se evita e a
+    // SEGUNDA decodificacao, so para extrair os picos da waveform.
+    if (peaks.getSize() > 0)
+        waveformDisplay.loadPeaks (peaks);
+    else
+        waveformDisplay.loadURL (audioURL);
+
+    // Task 9, Step 3: a grade ativa vem do banco e e desenhada pela mini
+    // waveform. Uma grade invalida (vazia) simplesmente nao desenha nada.
+    applyBeatGrid (grid);
+
     // Notifica quem coordena o layout (o MainComponent) para que a big
     // waveform do topo carregue a mesma faixa. Dispara em TODOS os caminhos
     // de carga, porque loadFileURL e o ponto de convergencia.
+    //
+    // Task 9: passa tambem a grade e o blob de picos persistidos, para que a
+    // big waveform possa usar loadPeaks() em vez de decodificar o arquivo.
+    //
+    // O blob e o de nivel 1024 (o unico persistido pela analise). A big
+    // waveform usa-o como fallback quando nao existe nivel 2048.
     if (onTrackLoaded != nullptr)
-        onTrackLoaded (id, audioURL);
+        onTrackLoaded (id, audioURL, grid, peaks);
 
     // Se nenhum BPM foi fornecido (drag-and-drop de arquivo do sistema,
     // ou payload sem metadados), tenta ler do TagLib antes de recorrer
@@ -457,11 +503,12 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
         }
     }
 
-    // Se ainda nao ha BPM conhecido (sem tag na faixa nem valor da biblioteca),
-    // dispara a deteccao por analise de audio. Quando termina, o handler
-    // definido no construtor atualiza o cabecalho e o jog wheel.
-    if (player->getBpm() <= 0.0)
-        player->detectBpm (audioURL.getLocalFile());
+    // Task 9, Step 2: o deck NAO deteta BPM ao carregar.
+    //
+    // O BPM vem do banco (persistido pela analise offline) ou da tag do
+    // ficheiro. A analise heavy so corre quando o utilizador escolhe
+    // "Verificar / Verificar novamente" no menu de contexto da playlist.
+    // Uma faixa sem BPM conhecido fica a "--.--" ate essa analise.
 
     // Usa os metadados reais do TagLib quando disponiveis; caso contrario, o nome do arquivo.
     header.setTrackTitle (localTitle.isNotEmpty() ? localTitle : juce::File (audioURL.getLocalFile()).getFileNameWithoutExtension());
@@ -470,7 +517,73 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     header.setRawKey (localKey);
     header.setBpm (player->getBpm());
 
-    juce::Logger::writeToLog ("[DIAG] DeckComponent::loadFileURL finished, player->getBpm()=" + juce::String (player->getBpm(), 2));
-
     updateHeaderTimes();
+}
+
+//==============================================================================
+// Task 9, Step 3: aplica a grade ativa a mini waveform e ao Beat Jump.
+//
+// Uma grade invalida (vazia) simplesmente NAO desenha grade: os marcadores
+// ficam vazios e a mini waveform volta ao desenho sem grade. O BPM ativo
+// tambem e atualizado, para o Beat Jump calcular 60/bpm a partir do valor
+// persistido e nao do placeholder 120.
+void DeckComponent::applyBeatGrid (const BeatGrid& grid)
+{
+    activeGrid = grid;
+
+    if (grid.isValid() && grid.bpm > 0.0)
+    {
+        activeBpm = grid.bpm;
+
+        // O Beat Jump usa 60/bpm do BPM efetivo: com a grade persistida,
+        // um pad de 1/4 avanca exatamente um quarto de batida.
+        if (player != nullptr)
+            player->setBpm (grid.bpm);
+
+        jogWheel.setBpm (grid.bpm);
+        header.setBpm (grid.bpm);
+    }
+
+    // A mini waveform desenha a grade a partir dos timestamps (dynamic) ou
+    // do BPM/ancora (linear) — o proprio componente decide.
+    waveformDisplay.setBeatGrid (grid.toMarkers());
+
+    repaint();
+}
+
+//==============================================================================
+// Task 9, Step 5: aplica o BPM recem-detetado ao cabecalho e ao jog wheel.
+//
+// NAO toca no transporte: a faixa continua a tocar de onde estava.
+void DeckComponent::applyLateBpm (double bpm)
+{
+    if (player != nullptr)
+        player->setBpm (bpm);
+
+    header.setBpm (bpm);
+    jogWheel.setBpm (bpm);
+}
+
+//==============================================================================
+// Task 9, Step 5: aplica a grade recem-analisada a mini waveform e ao Beat
+// Jump. O audio NAO e recarregado.
+void DeckComponent::applyLateGrid (const BeatGrid& grid)
+{
+    applyBeatGrid (grid);
+}
+
+//==============================================================================
+// Task 9, Step 4: carrega os picos JA PERSISTIDOS no banco.
+//
+// `blob` e o conteudo de AudioThumbnail::saveTo() ("jatm") lido de
+// waveform_levels. Se estiver vazio ou invalido, o deck mantem a waveform
+// decodificada pelo loadURL (caminho de fallback) — nao e um erro fatal.
+void DeckComponent::loadPersistedPeaks (const juce::MemoryBlock& blob)
+{
+    if (blob.getSize() <= 0)
+    {
+        return;
+    }
+
+    waveformDisplay.loadPeaks (blob);
 }

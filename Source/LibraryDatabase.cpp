@@ -169,9 +169,9 @@ bool LibraryDatabase::open (const juce::File& file)
         return false;
     }
 
-    // Inicializador de esquema v1 (idempotente: IF NOT EXISTS; reabrir um
-    // banco v1 existente preserva as linhas e nunca falha).
-    if (! initSchemaV1 ())
+    // Inicializador de esquema (idempotente: IF NOT EXISTS; reabrir um
+    // banco existente preserva as linhas e nunca falha).
+    if (! initSchema ())
     {
         close();
         return false;
@@ -247,7 +247,7 @@ int LibraryDatabase::getUserVersion() const
     return version;
 }
 
-bool LibraryDatabase::initSchemaV1 ()
+bool LibraryDatabase::initSchema ()
 {
     if (dbHandle == nullptr)
         return false;
@@ -257,10 +257,11 @@ bool LibraryDatabase::initSchemaV1 ()
         return false;
 
     // Versao futura nao suportada: falha em seguranca antes de tocar em qualquer dado.
-    if (currentVersion > 1)
+    if (currentVersion > schemaVersion)
     {
         lastError = "Unsupported SQLite schema version " + juce::String (currentVersion)
-                    + " — djdeck supports schema v1 only. Refusing to open to avoid mutating the database.";
+                    + " — djdeck supports schema v" + juce::String (schemaVersion)
+                    + " only. Refusing to open to avoid mutating the database.";
         return false;
     }
 
@@ -300,6 +301,10 @@ bool LibraryDatabase::initSchemaV1 ()
         "  key_confidence REAL,"
         "  model_id TEXT,"
         "  model_version TEXT,"
+        // Snapshot do ficheiro no momento da analise: forma a chave de cache
+        // (Task 8, Step 4). Um banco v1 recebe estas colunas pela migracao.
+        "  file_size INTEGER NOT NULL DEFAULT 0,"
+        "  file_mtime_ms INTEGER NOT NULL DEFAULT 0,"
         "  completed_at INTEGER NOT NULL"
         ");",
         "CREATE TABLE IF NOT EXISTS beat_grids ("
@@ -321,13 +326,46 @@ bool LibraryDatabase::initSchemaV1 ()
         "CREATE INDEX IF NOT EXISTS tracks_bpm_idx ON analysis_results(bpm);",
         "CREATE INDEX IF NOT EXISTS tracks_key_idx ON analysis_results(key_camelot);",
         "CREATE INDEX IF NOT EXISTS tracks_content_hash_idx ON tracks(content_hash);",
-        "PRAGMA user_version = 1;",
         nullptr
     };
 
     for (const char** stmt = schemaStatements; *stmt != nullptr; ++stmt)
     {
         if (! execute (*stmt))
+            return false;
+    }
+
+    // Migracao v1 -> v2: analysis_results ganha o snapshot do ficheiro
+    // (file_size/file_mtime_ms) que forma a chave de cache da analise.
+    // Idempotente: cada coluna e so adicionada se ainda nao existir, para
+    // que uma migracao interrompida a meio se heal na proxima abertura.
+    if (currentVersion == 1)
+    {
+        if (! execute ("BEGIN IMMEDIATE"))
+            return false;
+
+        bool ok = true;
+
+        if (! tableHasColumn ("analysis_results", "file_size"))
+            ok = execute ("ALTER TABLE analysis_results ADD COLUMN file_size INTEGER NOT NULL DEFAULT 0;");
+
+        if (ok && ! tableHasColumn ("analysis_results", "file_mtime_ms"))
+            ok = execute ("ALTER TABLE analysis_results ADD COLUMN file_mtime_ms INTEGER NOT NULL DEFAULT 0;");
+
+        if (ok)
+            ok = execute ("PRAGMA user_version = 2;");
+
+        if (ok)
+            ok = execute ("COMMIT");
+        else
+            (void) execute ("ROLLBACK");
+
+        if (! ok)
+            return false;
+    }
+    else if (currentVersion == 0)
+    {
+        if (! execute ("PRAGMA user_version = 2;"))
             return false;
     }
 
@@ -829,4 +867,333 @@ int LibraryDatabase::migrateFromXml (const juce::Array<Song>& songs)
     }
 
     return static_cast<int> (songs.size());
+}
+
+//==============================================================================
+bool LibraryDatabase::tableHasColumn (const juce::String& table,
+                                       const juce::String& column) const
+{
+    if (dbHandle == nullptr)
+        return false;
+
+    // O nome da tabela vem do codigo (nunca de input do utilizador), por
+    // isso a interpolacao direta no PRAGMA e segura.
+    const juce::String sql ("PRAGMA table_info(" + table + ");");
+
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2 (dbHandle, sql.toUTF8().getAddress(), -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        recordError (SQLITE_ERROR);
+        return false;
+    }
+
+    bool found = false;
+
+    while (sqlite3_step (stmt) == SQLITE_ROW)
+    {
+        const auto* name = reinterpret_cast<const char*> (sqlite3_column_text (stmt, 1));
+        if (name != nullptr && juce::String::fromUTF8 (name) == column)
+        {
+            found = true;
+            break;
+        }
+    }
+
+    sqlite3_finalize (stmt);
+    return found;
+}
+
+//==============================================================================
+bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
+                                             const AnalysisResult& result,
+                                             const AnalysisCacheKey& cacheKey)
+{
+    if (dbHandle == nullptr || trackId < 0)
+        return false;
+
+    // A waveform e um artefacto obrigatorio: e ela que alimenta a big/mini
+    // waveform dos decks (Task 9). Sem ela a transacao nao e confirmada.
+    if (result.waveformPeaks.getSize() <= 0)
+    {
+        lastError = "resultado de analise sem waveform: nada a persistir";
+        return false;
+    }
+
+    if (! execute ("BEGIN IMMEDIATE"))
+        return false;
+
+    // 1) analysis_results — o registo de auditoria do resultado detectado.
+    {
+        Statement s;
+        if (! prepare ("INSERT INTO analysis_results (track_id, analyzer_version, bpm, "
+                       "bpm_confidence, bpm_source, key_classical, key_camelot, key_confidence, "
+                       "model_id, model_version, file_size, file_mtime_ms, completed_at) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                       "ON CONFLICT(track_id) DO UPDATE SET "
+                       "analyzer_version = excluded.analyzer_version, "
+                       "bpm = excluded.bpm, "
+                       "bpm_confidence = excluded.bpm_confidence, "
+                       "bpm_source = excluded.bpm_source, "
+                       "key_classical = excluded.key_classical, "
+                       "key_camelot = excluded.key_camelot, "
+                       "key_confidence = excluded.key_confidence, "
+                       "model_id = excluded.model_id, "
+                       "model_version = excluded.model_version, "
+                       "file_size = excluded.file_size, "
+                       "file_mtime_ms = excluded.file_mtime_ms, "
+                       "completed_at = excluded.completed_at", s))
+        { (void) execute ("ROLLBACK"); return false; }
+
+        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+        if (! s.bindInt64 (1, trackId)
+            || ! s.bindInt64 (2, cacheKey.analyzerVersion)
+            || ! s.bindDouble (3, result.bpm)
+            || ! s.bindDouble (4, result.bpmConfidence)
+            || ! s.bindText (5, result.bpmSource)
+            || ! s.bindText (6, result.keyClassical)
+            || ! s.bindText (7, result.keyCamelot)
+            || ! s.bindDouble (8, result.keyConfidence)
+            || ! s.bindText (9, cacheKey.modelId)
+            || ! s.bindText (10, cacheKey.modelVersion)
+            || ! s.bindInt64 (11, cacheKey.fileSize)
+            || ! s.bindInt64 (12, cacheKey.fileMtimeMs)
+            || ! s.bindInt64 (13, now))
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        if (s.stepRaw() != SQLITE_DONE)
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        s.reset();
+    }
+
+    // 2) beat_grids — detectada + ativa.
+    //
+    // A grade ativa manual (userEdited) e preservada byte a byte. A nao-manual
+    // e derivada de forma Linear da nova grade detectada. Uma reanalise sem
+    // grade detectada (fallback DSP) limpa a detectada e preserva a ativa.
+    {
+        const bool haveDetected = result.beatGrid.isValid();
+        const juce::MemoryBlock detectedBlob = haveDetected ? encodeBeatGrid (result.beatGrid)
+                                                             : juce::MemoryBlock();
+
+        BeatGrid existingActive{};
+        bool hasExistingActive = false;
+
+        {
+            Statement s;
+            if (! prepare ("SELECT active_grid FROM beat_grids WHERE track_id = ?", s))
+            { (void) execute ("ROLLBACK"); return false; }
+            if (! s.bindInt64 (1, trackId))
+            { s.reset(); (void) execute ("ROLLBACK"); return false; }
+            if (s.step())
+            {
+                BeatGrid decoded{};
+                if (decodeBeatGrid (s.columnBlob (0), decoded))
+                {
+                    existingActive = decoded;
+                    hasExistingActive = true;
+                }
+            }
+            s.reset();
+        }
+
+        juce::MemoryBlock activeBlob;
+
+        if (hasExistingActive && existingActive.source == BeatGridSource::userEdited)
+            activeBlob = encodeBeatGrid (existingActive);
+        else if (haveDetected)
+        {
+            BeatGrid derived = makeLinearGrid (result.beatGrid, result.beatGrid.bpm);
+            derived.source = BeatGridSource::detected;
+            activeBlob = encodeBeatGrid (derived);
+        }
+        else if (hasExistingActive)
+            activeBlob = encodeBeatGrid (existingActive);
+
+        Statement s;
+        if (! prepare ("INSERT INTO beat_grids (track_id, detected_grid, active_grid, updated_at) "
+                       "VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(track_id) DO UPDATE SET "
+                       "detected_grid = excluded.detected_grid, "
+                       "active_grid = excluded.active_grid, "
+                       "updated_at = excluded.updated_at", s))
+        { (void) execute ("ROLLBACK"); return false; }
+
+        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+        if (! s.bindInt64 (1, trackId) || ! s.bindBlob (2, detectedBlob)
+            || ! s.bindBlob (3, activeBlob) || ! s.bindInt64 (4, now))
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        if (s.stepRaw() != SQLITE_DONE)
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        s.reset();
+    }
+
+    // 3) waveform_levels — o blob "jatm" pronto para o AudioThumbnail.
+    {
+        const juce::int64 samplesPerPoint = result.waveformSamplesPerPoint > 0
+                                                ? result.waveformSamplesPerPoint : 1024;
+        // Numero de pontos (miniaturas) do nivel: 1 + floor(total / samplesPerPoint),
+        // a mesma formula do cabecalho "jatm".
+        const juce::int64 pointCount = result.waveformTotalSamples > 0
+                                           ? 1 + result.waveformTotalSamples / samplesPerPoint
+                                           : 0;
+
+        Statement s;
+        if (! prepare ("INSERT INTO waveform_levels (track_id, samples_per_point, num_channels, "
+                       "sample_rate, total_samples, point_count, data) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                       "ON CONFLICT(track_id, samples_per_point) DO UPDATE SET "
+                       "num_channels = excluded.num_channels, "
+                       "sample_rate = excluded.sample_rate, "
+                       "total_samples = excluded.total_samples, "
+                       "point_count = excluded.point_count, "
+                       "data = excluded.data", s))
+        { (void) execute ("ROLLBACK"); return false; }
+
+        if (! s.bindInt64 (1, trackId)
+            || ! s.bindInt64 (2, samplesPerPoint)
+            || ! s.bindInt64 (3, result.waveformNumChannels)
+            || ! s.bindInt64 (4, result.waveformSampleRate)
+            || ! s.bindInt64 (5, result.waveformTotalSamples)
+            || ! s.bindInt64 (6, pointCount)
+            || ! s.bindBlob (7, result.waveformPeaks))
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        if (s.stepRaw() != SQLITE_DONE)
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        s.reset();
+    }
+
+    // 4) Faixa — valores EFETIVOS + estado da verificacao.
+    //
+    // Uma deteccao ausente/invalida NAO substitui o valor efetivo anterior:
+    // o CASE mantem o valor antigo quando o novo nao e utilizavel.
+    {
+        const bool bpmValid = result.bpm > 0.0;
+        const bool keyValid = ! result.keyClassical.isEmpty() && result.keyConfidence > 0.0;
+        const bool hashValid = ! result.contentHash.isEmpty();
+
+        Statement s;
+        if (! prepare ("UPDATE tracks SET "
+                       "tagged_bpm = CASE WHEN ? THEN ? ELSE tagged_bpm END, "
+                       "tagged_key = CASE WHEN ? THEN ? ELSE tagged_key END, "
+                       "content_hash = CASE WHEN ? THEN ? ELSE content_hash END, "
+                       "analysis_status = 'done', analysis_error = '', updated_at = ? "
+                       "WHERE id = ?", s))
+        { (void) execute ("ROLLBACK"); return false; }
+
+        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+        if (! s.bindInt64 (1, bpmValid ? 1 : 0)
+            || ! s.bindDouble (2, result.bpm)
+            || ! s.bindInt64 (3, keyValid ? 1 : 0)
+            || ! s.bindText (4, result.keyClassical)
+            || ! s.bindInt64 (5, hashValid ? 1 : 0)
+            || ! s.bindText (6, result.contentHash)
+            || ! s.bindInt64 (7, now)
+            || ! s.bindInt64 (8, trackId))
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        if (s.stepRaw() != SQLITE_DONE)
+        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+
+        s.reset();
+    }
+
+    if (! execute ("COMMIT"))
+    {
+        (void) execute ("ROLLBACK");
+        return false;
+    }
+
+    lastError.clear();
+    return true;
+}
+
+//==============================================================================
+bool LibraryDatabase::hasReusableAnalysis (juce::int64 trackId,
+                                            const AnalysisCacheKey& cacheKey) const
+{
+    if (dbHandle == nullptr || trackId < 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("SELECT analyzer_version, model_version, file_size, file_mtime_ms "
+                   "FROM analysis_results WHERE track_id = ?", s))
+        return false;
+
+    if (! s.bindInt64 (1, trackId))
+    { s.reset(); return false; }
+
+    bool reusable = false;
+
+    if (s.step())
+    {
+        reusable = s.columnInt64 (0) == cacheKey.analyzerVersion
+                && s.columnText (1) == cacheKey.modelVersion
+                && s.columnInt64 (2) == cacheKey.fileSize
+                && s.columnInt64 (3) == cacheKey.fileMtimeMs;
+    }
+
+    s.reset();
+    return reusable;
+}
+
+//==============================================================================
+bool LibraryDatabase::loadWaveformLevels (juce::int64 trackId,
+                                          int samplesPerPoint,
+                                          juce::MemoryBlock& blobOut) const
+{
+    if (dbHandle == nullptr || trackId < 0 || samplesPerPoint <= 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("SELECT data FROM waveform_levels "
+                   "WHERE track_id = ? AND samples_per_point = ?", s))
+        return false;
+
+    if (! s.bindInt64 (1, trackId) || ! s.bindInt64 (2, samplesPerPoint))
+        return false;
+
+    if (! s.step())
+        return false;
+
+    // O SELECT devolve UMA coluna ("data"), logo o indice 0 — como em
+    // todos os outros leitores deste arquivo.
+    blobOut = s.columnBlob (0);
+    return blobOut.getSize() > 0;
+}
+
+bool LibraryDatabase::loadAnalysisResult (juce::int64 trackId,
+                                           AnalysisResult& resultOut) const
+{
+    if (dbHandle == nullptr || trackId < 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("SELECT bpm, bpm_confidence, bpm_source, key_classical, key_camelot, "
+                   "key_confidence FROM analysis_results WHERE track_id = ?", s))
+        return false;
+
+    if (! s.bindInt64 (1, trackId))
+    { s.reset(); return false; }
+
+    bool found = false;
+
+    if (s.step())
+    {
+        resultOut.trackId = trackId;
+        resultOut.bpm = s.columnDouble (0);
+        resultOut.bpmConfidence = s.columnDouble (1);
+        resultOut.bpmSource = s.columnText (2);
+        resultOut.keyClassical = s.columnText (3);
+        resultOut.keyCamelot = s.columnText (4);
+        resultOut.keyConfidence = s.columnDouble (5);
+        found = true;
+    }
+
+    s.reset();
+    return found;
 }

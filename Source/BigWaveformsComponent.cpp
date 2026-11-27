@@ -90,3 +90,71 @@ void BigWaveformsComponent::loadURL(int deckId, const juce::URL& url)
     else if (deckId == 2)
         waveformB.loadURL(url);
 }
+
+//==============================================================================
+// Task 9, Step 4: carrega a faixa no deck indicado.
+//
+// Ordem de preferencia:
+//   1. blob do nivel 2048 (resolucao nativa da big waveform);
+//   2. blob do nivel 1024 (fallback: evita decodificar o arquivo);
+//   3. loadURL() — caminho antigo, decodifica sob demanda.
+//
+// A grade e aplicada em TODOS os casos: mesmo sem blob persistido, a
+// big waveform mostra a grade de batidas.
+void BigWaveformsComponent::loadTrack(int deckId, const juce::URL& url,
+                                      const BeatGrid& grid,
+                                      const juce::MemoryBlock& peaks,
+                                      const juce::MemoryBlock& peaksMini)
+{
+    BigWaveformComponent* waveform = (deckId == 1) ? &waveformA
+                                        : (deckId == 2) ? &waveformB
+                                                        : nullptr;
+
+    if (waveform == nullptr)
+        return;
+
+    if (peaks.getSize() > 0)
+    {
+        waveform->loadPeaks (peaks);
+    }
+    else if (peaksMini.getSize() > 0)
+    {
+        waveform->loadPeaks (peaksMini);
+    }
+    else
+    {
+        // Sem picos persistidos: decodifica sob demanda (caminho antigo).
+        waveform->loadURL (url);
+    }
+
+    waveform->setBeatGrid (grid.toMarkers());
+}
+
+//==============================================================================
+void BigWaveformsComponent::applyPersistedPeaks(int deckId, const juce::MemoryBlock& peaks)
+{
+    if (peaks.getSize() <= 0)
+        return;
+
+    BigWaveformComponent* waveform = (deckId == 1) ? &waveformA
+                                        : (deckId == 2) ? &waveformB
+                                                        : nullptr;
+
+    if (waveform == nullptr)
+        return;
+
+    waveform->loadPeaks (peaks);
+}
+
+//==============================================================================
+void BigWaveformsComponent::applyBeatGrid(int deckId, const BeatGrid& grid)
+{
+    BigWaveformComponent* waveform = (deckId == 1) ? &waveformA
+                                        : (deckId == 2) ? &waveformB
+                                                        : nullptr;
+
+    if (waveform == nullptr)
+        return;
+
+    waveform->setBeatGrid (grid.toMarkers());
+}

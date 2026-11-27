@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "BeatGrid.h"
 #include "BeatJumpComponent.h"
 #include "DeckHeaderComponent.h"
 #include "DeckPlayer.h"
@@ -83,9 +84,51 @@ public:
     void loadFile(juce::URL audioURL, double bpm,
                   const juce::String& title, const juce::String& artist, const juce::String& key);
 
-    // Notificado sempre que uma faixa e carregada neste deck, por QUALQUER
-    // caminho (duplo-clique, arrastar-soltar, arquivos do sistema).
-    std::function<void (int deckId, const juce::URL&)> onTrackLoaded;
+    // Task 9: sobrecarga que recebe a grade de batidas PERSISTIDA.
+    //
+    // A grade vem do banco (beat_grids.active_grid) e e aplicada a mini
+    // waveform e ao Beat Jump. `grid` pode ser invalida/vazia: nesse caso
+    // o deck simplesmente nao desenha grade.
+    void loadFile(juce::URL audioURL, double bpm,
+                  const juce::String& title, const juce::String& artist, const juce::String& key,
+                  const BeatGrid& grid);
+
+    // Task 9, Step 4: sobrecarga que recebe tambem o blob de picos
+    // PERSISTIDOS no banco (waveform_levels, nivel 1024).
+    //
+    // Quando o blob existe, a mini waveform e carregada a partir dele
+    // (loadPeaks) em vez de decodificar o arquivo inteiro em background.
+    // Quando nao existe, cai no caminho antigo (loadURL).
+    void loadFile(juce::URL audioURL, double bpm,
+                  const juce::String& title, const juce::String& artist, const juce::String& key,
+                  const BeatGrid& grid, const juce::MemoryBlock& peaks);
+
+    // Task 9, Step 5: aplica o resultado de uma analise que terminou
+    // enquanto a faixa ja estava a tocar neste deck.
+    //
+    // Atualiza o BPM no cabecalho e no jog wheel. NAO reinicia o audio: o
+    // transporte continua a tocar na mesma posicao.
+    void applyLateBpm (double bpm);
+
+    // Task 9, Step 5: aplica a grade de batidas recem-analisada a mini
+    // waveform e ao Beat Jump, sem recarregar o audio.
+    void applyLateGrid (const BeatGrid& grid);
+
+    // Task 9, Step 4: carrega os picos JA PERSISTIDOS no banco.
+    //
+    // `blob` e o conteudo de AudioThumbnail::saveTo() ("jatm") lido de
+    // waveform_levels. Se estiver vazio ou invalido, o deck mantem a
+    // waveform decodificada pelo loadURL (caminho de fallback).
+    void loadPersistedPeaks (const juce::MemoryBlock& blob);
+
+    // Task 9: notificado quando uma faixa e carregada neste deck, por
+    // QUALQUER caminho (duplo-clique, arrastar-soltar, arquivos do sistema).
+    //
+    // `grid` e a grade ativa da faixa (pode estar invalida). `peaks` e o blob
+    // de picos persistidos (pode estar vazio). O MainComponent usa ambos
+    // para pintar a big waveform do topo sem decodificar o arquivo.
+    std::function<void (int deckId, const juce::URL&, const BeatGrid&,
+                        const juce::MemoryBlock&)> onTrackLoaded;
 
     // Notificado quando o BPM desta faixa e detectado por analise de audio.
     std::function<void (int deckId, double bpm)> onBpmDetected;
@@ -96,8 +139,13 @@ public:
 private:
     void loadFileURL (juce::URL audioURL, double bpm = 0.0,
                       const juce::String& title = {},
-                      const juce::String& artist = {}, const juce::String& key = {});
+                      const juce::String& artist = {}, const juce::String& key = {},
+                      const BeatGrid& grid = {},
+                      const juce::MemoryBlock& peaks = {});
     void updateHeaderTimes();
+
+    // Task 9: aplica a grade ativa a mini waveform e ao Beat Jump.
+    void applyBeatGrid (const BeatGrid& grid);
 
     int id;
     bool mirrored;
@@ -119,6 +167,13 @@ private:
 
     // Estado visual do drag-and-drop (para dar feedback ao usuario)
     bool dragOverActive = false;
+
+    // Task 9: BPM efetivo da faixa carregada (persistido ou detetado).
+    // O Beat Jump usa 60/bpm deste valor — nao do placeholder 120.
+    double activeBpm = 0.0;
+
+    // Task 9: grade ativa corrente (pode ser invalida = sem grade).
+    BeatGrid activeGrid;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckComponent)
 };
