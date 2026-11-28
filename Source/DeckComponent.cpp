@@ -118,13 +118,60 @@ DeckComponent::DeckComponent (int deckId,
     // acrescentava ate 33 ms de desvio entre a big waveform e a mini
     // waveform — o mesmo limite que a Task 9b existe para eliminar.
 
-    // Quando o BPM for detectado (por tag ou por analise de audio), publica no
-    // cabecalho e no jog wheel.
-    // SafePointer: o handler roda na message thread e pode chegar DEPOIS do
-    // DeckComponent ter sido destruido (fechamento do app). O SafePointer vira
-    // null nesse caso, evitando o use-after-free.
+    // SafePointer: usado pelos callbacks abaixo. Declarado ANTES deles porque
+    // um handler pode chegar depois da destruicao do deck no shutdown.
     juce::Component::SafePointer<DeckComponent> safeThis (this);
 
+    // ---- Task 10: editor de grade (DJUCED-style) ----
+    // O editor e um overlay que so aparece no deck alvo, quando o usuario
+    // aperta GRID. Nao tem timer proprio: reage a cliques nos botoes.
+    gridEditor = std::make_unique<BeatGridEditor>();
+    gridEditor->setVisible (false);
+    addAndMakeVisible (*gridEditor);
+
+    // Qualquer acao no editor dispara a publicacao para o MainComponent, que
+    // persiste e replica a revisao na big waveform. O deck so encaminha —
+    // nao duplica aritmetica de grade (R1 do plano).
+    const auto publishGrid = [safeThis] (const BeatGrid& grid)
+    {
+        if (safeThis == nullptr || ! grid.isValid())
+            return;
+
+        safeThis->activeGrid = grid;
+        safeThis->applyBeatGrid (grid);
+
+        if (safeThis->onGridEdited != nullptr)
+            safeThis->onGridEdited (safeThis->id, safeThis->currentTrackId, grid);
+    };
+    gridEditor->onGridChanged = publishGrid;
+
+    // O BPM e o modo tambem sao espelhados no cabecalho/jog ao editar.
+    gridEditor->onBpmChanged = [safeThis] (double bpm)
+    {
+        if (safeThis == nullptr)
+            return;
+        safeThis->player->setBpm (bpm);
+        safeThis->header.setBpm (bpm);
+        safeThis->jogWheel.setBpm (bpm);
+    };
+
+    gridEditButton.setClickingTogglesState (true);
+    gridEditButton.setTooltip (u8"Abrir/fechar editor de grade (DJUCED)");
+    gridEditButton.setName (u8"gridEdit");
+    gridEditButton.addListener (this);
+    addAndMakeVisible (gridEditButton);
+
+    // Clique na mini waveform define o downbeat no beat mais proximo
+    // (Step 3 do brief). O componente so报告a o tempo; a decisao e do editor.
+    waveformDisplay.onDownbeatClicked = [safeThis] (double seconds)
+    {
+        if (safeThis == nullptr || safeThis->gridEditor == nullptr)
+            return;
+        safeThis->gridEditor->setDownbeatAt (seconds);
+    };
+
+    // Quando o BPM for detectado (por tag ou por analise de audio), publica no
+    // cabecalho e no jog wheel. Usa o mesmo SafePointer declarado acima.
     player->setBpmDetectedHandler ([safeThis] (double bpm)
     {
         if (safeThis == nullptr)
@@ -257,6 +304,41 @@ void DeckComponent::resized()
 
     playButton.setBounds (playRelX, playRelY, buttonSize, buttonSize);
     cueButton.setBounds  (cueRelX,  cueRelY,  buttonSize, buttonSize);
+
+    // ---- Task 10: botao GRID e editor (geometria do layout.json) ----
+    // Ambos vem do codegen: a fonte de verdade e o JSON, nao um literal C++.
+    const auto buttonNodeX = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::xPx
+                                         : djdeck::layout::figmaNodegridEditButton2::xPx;
+    const auto buttonNodeY = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::yPx
+                                         : djdeck::layout::figmaNodegridEditButton2::yPx;
+    const auto buttonNodeW = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::widthPx
+                                         : djdeck::layout::figmaNodegridEditButton2::widthPx;
+    const auto buttonNodeH = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::heightPx
+                                         : djdeck::layout::figmaNodegridEditButton2::heightPx;
+
+    gridEditButton.setBounds (static_cast<int> (buttonNodeX - deckAbsX),
+                              static_cast<int> (buttonNodeY - deckAbsY),
+                              static_cast<int> (buttonNodeW),
+                              static_cast<int> (buttonNodeH));
+
+    // O editor cobre a faixa definida no JSON, imediatamente acima da mini
+    // waveform — nunca a propria onda (Step 4 do brief).
+    if (gridEditor != nullptr && gridEditor->isVisible())
+    {
+        const auto edX = ! mirrored ? djdeck::layout::figmaNodegridEditor1::xPx
+                                    : djdeck::layout::figmaNodegridEditor2::xPx;
+        const auto edY = ! mirrored ? djdeck::layout::figmaNodegridEditor1::yPx
+                                    : djdeck::layout::figmaNodegridEditor2::yPx;
+        const auto edW = ! mirrored ? djdeck::layout::figmaNodegridEditor1::widthPx
+                                    : djdeck::layout::figmaNodegridEditor2::widthPx;
+        const auto edH = ! mirrored ? djdeck::layout::figmaNodegridEditor1::heightPx
+                                    : djdeck::layout::figmaNodegridEditor2::heightPx;
+
+        gridEditor->setBounds (static_cast<int> (edX - deckAbsX),
+                               static_cast<int> (edY - deckAbsY),
+                               static_cast<int> (edW),
+                               static_cast<int> (edH));
+    }
 }
 
 
@@ -278,6 +360,17 @@ void DeckComponent::buttonClicked (juce::Button* button)
     {
         if (player != nullptr)
             player->setCue(cueButton.getToggleState());
+    }
+    // Task 10: o editor abre somente no deck alvo (o botao e filho deste deck).
+    else if (button == &gridEditButton)
+    {
+        if (gridEditor != nullptr)
+        {
+            gridEditor->setVisible (gridEditButton.getToggleState());
+            if (gridEditor->isVisible() && activeGrid.isValid())
+                gridEditor->setGrid (activeGrid);
+            gridEditor->setVisible (gridEditor->isVisible()); // dispara resized/paint
+        }
     }
 }
 
@@ -447,6 +540,17 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     // tocar a proxima faixa na velocidade original (1.0x / 0%).
     pitchSlider.setValue (0.0);
     player->setSpeed (1.0);
+
+    // Task 10: troca de faixa invalida o editor (a grade antiga nao se aplica
+    // a nova faixa). O id real e preenchido pelo MainComponent via callback
+    // de track-loaded; aqui so limpamos o estado antigo.
+    currentTrackId = -1;
+    if (gridEditor != nullptr)
+    {
+        gridEditor->setVisible (false);
+        gridEditor->setGrid (BeatGrid{});
+    }
+    gridEditButton.setToggleState (false, juce::dontSendNotification);
 
     // Se o caller forneceu um BPM (duplo-clique na biblioteca, ou drag-and-drop
     // com payload preenchido), garante que o player ja saiba o valor antes

@@ -137,6 +137,46 @@
         "parent": "framePrincipal"
       },
       {
+        "id": "gridEditButton1",
+        "name": "gridEditButton1",
+        "type": "frame",
+        "x": 613,
+        "y": 143,
+        "width": 52,
+        "height": 22,
+        "parent": "framePrincipal"
+      },
+      {
+        "id": "gridEditor1",
+        "name": "gridEditor1",
+        "type": "frame",
+        "x": 0,
+        "y": 137,
+        "width": 670,
+        "height": 44,
+        "parent": "framePrincipal"
+      },
+      {
+        "id": "gridEditButton2",
+        "name": "gridEditButton2",
+        "type": "frame",
+        "x": 1394,
+        "y": 143,
+        "width": 52,
+        "height": 22,
+        "parent": "framePrincipal"
+      },
+      {
+        "id": "gridEditor2",
+        "name": "gridEditor2",
+        "type": "frame",
+        "x": 781,
+        "y": 137,
+        "width": 670,
+        "height": 44,
+        "parent": "framePrincipal"
+      },
+      {
         "id": "deck2Number",
         "name": "deck2Number",
         "type": "text",

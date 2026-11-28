@@ -4,6 +4,7 @@
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "BeatGrid.h"
+#include "BeatGridEditor.h"
 #include "BeatJumpComponent.h"
 #include "DeckHeaderComponent.h"
 #include "DeckPlayer.h"
@@ -107,7 +108,10 @@ public:
                   const juce::String& title, const juce::String& artist, const juce::String& key,
                   const BeatGrid& grid, const juce::MemoryBlock& peaks);
 
-    // Task 9, Step 5: aplica o resultado de uma analise que terminou
+    // Task 10: informa o id da faixa carregada, para persistir edicoes de grade.
+    void setCurrentTrackId (juce::int64 id) { currentTrackId = id; }
+
+    // Task 9: aplica o resultado de uma analise que terminou
     // enquanto a faixa ja estava a tocar neste deck.
     //
     // Atualiza o BPM no cabecalho e no jog wheel. NAO reinicia o audio: o
@@ -136,6 +140,11 @@ public:
 
     // Notificado quando o BPM desta faixa e detectado por analise de audio.
     std::function<void (int deckId, double bpm)> onBpmDetected;
+
+    // Task 10: notificado quando o usuario edita a grade neste deck.
+    // O MainComponent persiste (saveActiveBeatGrid) e publica a revisao para
+    // big + mini waveform. `trackId` e o da faixa carregada no deck.
+    std::function<void (int deckId, juce::int64 trackId, const BeatGrid&)> onGridEdited;
 
     DeckPlayer* getPlayer() const { return player; }
     int getDeckId() const { return id; }
@@ -177,6 +186,13 @@ private:
 
     // Task 9: grade ativa corrente (pode ser invalida = sem grade).
     BeatGrid activeGrid;
+
+    // Task 10: id da faixa carregada (-1 = nenhuma), para persistir a edicao.
+    juce::int64 currentTrackId = -1;
+
+    // Task 10: editor de grade (DJUCED-style). Visivel apenas no deck alvo.
+    std::unique_ptr<BeatGridEditor> gridEditor;
+    juce::TextButton gridEditButton { u8"GRID" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckComponent)
 };

@@ -70,6 +70,13 @@ public:
     // Marcadores de hot cue: 8 posicoes em segundos. -1 = nao definido.
     void setHotCueTimes (const juce::Array<double>& timesInSeconds);
 
+    // Task 10: clique na waveform define o downbeat no beat mais proximo.
+    // O componente so reporta o TEMPO do clique; a decisao (qual beat) e do
+    // BeatGridEditor, que ja tem a logica canonica em setDownbeat().
+    std::function<void (double seconds)> onDownbeatClicked;
+
+    void mouseDown (const juce::MouseEvent& event) override;
+
     // Altura da faixa de overview (miniatura) acima da waveform, em pixels.
     // 0 = sem overview.
     void setOverviewHeight (int pixels);

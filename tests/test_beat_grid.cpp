@@ -2,9 +2,12 @@
 #include <catch2/catch_approx.hpp>
 
 #include "BeatGrid.h"
+#include "BeatGridEditor.h"
+#include "LayoutConfig.hpp"
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -727,4 +730,268 @@ TEST_CASE ("round-trip DJBG apos cada operacao DJUCED", "[BeatGrid]")
         REQUIRE (decodeBeatGrid (blob, decoded));
         requireSameGrid (linear, decoded);
     }
+}
+
+//==============================================================================
+// Task 10 — editor de grade no estilo DJUCED.
+//
+// O editor NAO reimplementa a aritmetica: ele delega nas funcoes de
+// BeatGrid.cpp, que ja tem 30 casos de teste. Estes casos verificam o
+// ENCADEAMENTO (acao -> grid -> callbacks), nao a aritmetica em si.
+//
+// Cada caso falha com o editor sem implementacao (fase RED).
+//==============================================================================
+TEST_CASE ("BeatGridEditor: nudge de 1 ms desloca a grade e notifica",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    editor.setGrid (makeReferenceGrid());
+
+    int gridChanges = 0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+
+    editor.nudge (1);
+
+    const auto& grid = editor.getGrid();
+    REQUIRE (grid.beatTimesMs[0] == 1);
+    REQUIRE (grid.beatTimesMs[1] == 470);
+    REQUIRE (grid.firstDownbeatMs == 1);
+    REQUIRE (grid.gridOffsetMs == 38);
+    REQUIRE (grid.source == BeatGridSource::userEdited);
+    REQUIRE (gridChanges == 1);
+}
+
+TEST_CASE ("BeatGridEditor: nudge de 10 ms desloca a grade e notifica",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    editor.setGrid (makeReferenceGrid());
+
+    int gridChanges = 0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+
+    editor.nudge (10);
+
+    const auto& grid = editor.getGrid();
+    REQUIRE (grid.beatTimesMs[0] == 10);
+    REQUIRE (grid.beatTimesMs[3] == 1416);
+    REQUIRE (grid.firstDownbeatMs == 10);
+    REQUIRE (grid.gridOffsetMs == 47);
+    REQUIRE (gridChanges == 1);
+}
+
+TEST_CASE ("BeatGridEditor: nudge que tornaria tempo negativo e rejeitado",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    auto grid = makeReferenceGrid();
+    grid.beatTimesMs.set (0, 5);   // primeiro beat a 5 ms
+    grid.firstDownbeatMs = 5;
+    editor.setGrid (grid);
+
+    int gridChanges = 0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+
+    editor.nudge (-10);   // tornaria o primeiro beat negativo
+
+    requireSameGrid (grid, editor.getGrid());
+    REQUIRE (gridChanges == 0);   // nenhuma notificacao em operacao rejeitada
+}
+
+TEST_CASE ("BeatGridEditor: doubleBpm atualiza o BPM e notifica ambos",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    editor.setGrid (makeLinearReferenceGrid());
+
+    int gridChanges = 0, bpmChanges = 0;
+    double notifiedBpm = -1.0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+    editor.onBpmChanged = [&bpmChanges, &notifiedBpm] (double bpm)
+    { ++bpmChanges; notifiedBpm = bpm; };
+
+    const double original = editor.getGrid().bpm;
+    editor.doubleBpm();
+
+    REQUIRE (editor.getGrid().bpm == Catch::Approx (original * 2.0));
+    REQUIRE (editor.getGrid().isValid());
+    REQUIRE (gridChanges == 1);
+    REQUIRE (bpmChanges == 1);
+    REQUIRE (notifiedBpm == Catch::Approx (original * 2.0));
+}
+
+TEST_CASE ("BeatGridEditor: halfBpm atualiza o BPM e notifica ambos",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    editor.setGrid (makeLinearReferenceGrid());
+
+    int gridChanges = 0, bpmChanges = 0;
+    double notifiedBpm = -1.0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+    editor.onBpmChanged = [&bpmChanges, &notifiedBpm] (double bpm)
+    { ++bpmChanges; notifiedBpm = bpm; };
+
+    const double original = editor.getGrid().bpm;
+    editor.halfBpm();
+
+    REQUIRE (editor.getGrid().bpm == Catch::Approx (original / 2.0));
+    REQUIRE (editor.getGrid().isValid());
+    REQUIRE (gridChanges == 1);
+    REQUIRE (bpmChanges == 1);
+    REQUIRE (notifiedBpm == Catch::Approx (original / 2.0));
+}
+
+TEST_CASE ("BeatGridEditor: alternar modo notifica e preserva os dados",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    // Usa uma grade LINEAR CONSISTENTE (120 BPM, beats exatos a 500 ms).
+    // Com a grade de referencia (128,5 BPM mas beats a 469 ms) a ida-e-volta
+    // nao seria lossless: em Linear os beats SÃO regenerados pelo BPM, entao
+    // 469 ms viraria 467 ms. Isso e comportamento correto do dominio, nao
+    // um defeito do editor — o teste isola a alternancia sobre uma grade
+    // que esta no modelo.
+    const auto original = makeLinearReferenceGrid();
+    editor.setGrid (original);
+
+    int gridChanges = 0, modeChanges = 0;
+    BeatGridMode notifiedMode = BeatGridMode::linear;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+    editor.onModeChanged = [&modeChanges, &notifiedMode] (BeatGridMode m)
+    { ++modeChanges; notifiedMode = m; };
+
+    editor.toggleMode();
+    REQUIRE (editor.getGrid().mode == BeatGridMode::dynamic);
+    REQUIRE (notifiedMode == BeatGridMode::dynamic);
+
+    editor.toggleMode();
+    REQUIRE (editor.getGrid().mode == BeatGridMode::linear);
+    REQUIRE (notifiedMode == BeatGridMode::linear);
+
+    REQUIRE (gridChanges == 2);
+    REQUIRE (modeChanges == 2);
+
+    // Alternar modo E uma edicao do usuario: a origem passa a userEdited
+    // (nos dois sentidos). O conteudo musical, porem, e preservado na
+    // ida-e-volta — a grade e reconstruida a partir dos mesmos BPM e ancora.
+    REQUIRE (editor.getGrid().source == BeatGridSource::userEdited);
+    REQUIRE (editor.getGrid().mode == BeatGridMode::linear);
+    REQUIRE (editor.getGrid().isValid());
+    REQUIRE (editor.getGrid().bpm == Catch::Approx (original.bpm));
+    REQUIRE (editor.getGrid().firstDownbeatMs == original.firstDownbeatMs);
+    REQUIRE (editor.getGrid().beatTimesMs == original.beatTimesMs);
+
+    // Em Linear as flags SEGUEM o modelo (downbeat a cada 4 beats), nao sao
+    // copias da grade detectada. Com 5 beats a partir de k=0, os indices 0
+    // e 4 sao downbeats — inclusiveo ultimo, que na grade de referencia
+    // estava marcado como false. Isso e regeneracao correta, nao perda.
+    REQUIRE (editor.getGrid().downbeatFlags[0]);
+    REQUIRE (editor.getGrid().downbeatFlags[4]);
+}
+
+//==============================================================================
+// Task 10, Step 4: o editor nao pode sobrepor a waveform nem sair do deck.
+//
+// Gate geometrico sobre o LAYOUT GERADO (LayoutConfig.hpp), nao sobre pixels:
+// uma regressao no JSON que reposicione o editor para cima da mini waveform
+// e detectada aqui sem precisar de captura de tela.
+//==============================================================================
+TEST_CASE ("BeatGridEditor: layout nao sobrepoe as waveforms e fica no deck",
+           "[BeatGrid][Task10]")
+{
+    const auto makeRect = [] (int x, int y, int w, int h)
+    { return juce::Rectangle<int> (x, y, w, h); };
+
+    struct DeckLayout { int deckX; juce::Rectangle<int> editor; juce::Rectangle<int> mini; juce::Rectangle<int> button; };
+
+    const std::array<DeckLayout, 2> decks
+    { {
+        { djdeck::layout::figmaNodedeck1::xPx,
+          makeRect (djdeck::layout::figmaNodegridEditor1::xPx, djdeck::layout::figmaNodegridEditor1::yPx,
+                    djdeck::layout::figmaNodegridEditor1::widthPx, djdeck::layout::figmaNodegridEditor1::heightPx),
+          makeRect (djdeck::layout::figmaNodeminiwaveform1::xPx, djdeck::layout::figmaNodeminiwaveform1::yPx,
+                    djdeck::layout::figmaNodeminiwaveform1::widthPx, djdeck::layout::figmaNodeminiwaveform1::heightPx),
+          makeRect (djdeck::layout::figmaNodegridEditButton1::xPx, djdeck::layout::figmaNodegridEditButton1::yPx,
+                    djdeck::layout::figmaNodegridEditButton1::widthPx, djdeck::layout::figmaNodegridEditButton1::heightPx) },
+        { djdeck::layout::figmaNodedeck2::xPx,
+          makeRect (djdeck::layout::figmaNodegridEditor2::xPx, djdeck::layout::figmaNodegridEditor2::yPx,
+                    djdeck::layout::figmaNodegridEditor2::widthPx, djdeck::layout::figmaNodegridEditor2::heightPx),
+          makeRect (djdeck::layout::figmaNodeminiwaveform2::xPx, djdeck::layout::figmaNodeminiwaveform2::yPx,
+                    djdeck::layout::figmaNodeminiwaveform2::widthPx, djdeck::layout::figmaNodeminiwaveform2::heightPx),
+          makeRect (djdeck::layout::figmaNodegridEditButton2::xPx, djdeck::layout::figmaNodegridEditButton2::yPx,
+                    djdeck::layout::figmaNodegridEditButton2::widthPx, djdeck::layout::figmaNodegridEditButton2::heightPx) },
+    } };
+
+    const auto deckW = djdeck::layout::figmaNodedeck1::widthPx;
+    const auto deckY = djdeck::layout::figmaNodedeck1::yPx;
+    const auto deckH = djdeck::layout::figmaNodedeck1::heightPx;
+
+    for (const auto& d : decks)
+    {
+        // Os nos do JSON estao em coordenadas ABSOLUTAS do canvas. O retangulo
+        // do deck de cada iteracao agora tem a origem certa (deckX).
+        const auto deckRect = makeRect (d.deckX, deckY, deckW, deckH);
+
+        // O editor NAO pode intersectar a mini waveform.
+        REQUIRE_FALSE (d.editor.intersects (d.mini));
+
+        // O editor tem de caber inteiro dentro do seu deck.
+        REQUIRE (deckRect.contains (d.editor));
+
+        // O botao GRID tambem tem de estar dentro do deck e fora da mini.
+        REQUIRE (deckRect.contains (d.button));
+        REQUIRE_FALSE (d.button.intersects (d.mini));
+    }
+
+    // Os dois editores estao em decks DIFERENTES: nunca sobrepostos entre si.
+    REQUIRE_FALSE (decks[0].editor.intersects (decks[1].editor));
+}
+
+TEST_CASE ("BeatGridEditor: clique define downbeat no beat mais proximo",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    editor.setGrid (makeReferenceGrid());
+
+    int gridChanges = 0, downbeatSets = 0;
+    double notifiedSeconds = -1.0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+    editor.onDownbeatSet = [&downbeatSets, &notifiedSeconds] (double t)
+    { ++downbeatSets; notifiedSeconds = t; };
+
+    // O terceiro beat esta a 938 ms = 0,938 s. Clique em 0,940 s.
+    editor.setDownbeatAt (0.940);
+
+    REQUIRE (editor.getGrid().beatTimesMs[2] / 1000.0 == Catch::Approx (0.938));
+    REQUIRE (editor.getGrid().downbeatFlags[2]);
+    REQUIRE (editor.getGrid().source == BeatGridSource::userEdited);
+    REQUIRE (gridChanges == 1);
+    REQUIRE (downbeatSets == 1);
+    REQUIRE (notifiedSeconds == Catch::Approx (0.938));
+}
+
+TEST_CASE ("BeatGridEditor: acoes em grade invalida sao no-op sem notificar",
+           "[BeatGrid][Task10]")
+{
+    BeatGridEditor editor;
+    editor.setGrid (BeatGrid{});   // invalida/vazia
+
+    int gridChanges = 0, bpmChanges = 0, modeChanges = 0, downbeatSets = 0;
+    editor.onGridChanged = [&gridChanges] (const BeatGrid&) { ++gridChanges; };
+    editor.onBpmChanged = [&bpmChanges] (double) { ++bpmChanges; };
+    editor.onModeChanged = [&modeChanges] (BeatGridMode) { ++modeChanges; };
+    editor.onDownbeatSet = [&downbeatSets] (double) { ++downbeatSets; };
+
+    editor.nudge (10);
+    editor.doubleBpm();
+    editor.halfBpm();
+    editor.toggleMode();
+    editor.setDownbeatAt (0.5);
+
+    REQUIRE (gridChanges == 0);
+    REQUIRE (bpmChanges == 0);
+    REQUIRE (modeChanges == 0);
+    REQUIRE (downbeatSets == 0);
+    REQUIRE_FALSE (editor.getGrid().isValid());
 }

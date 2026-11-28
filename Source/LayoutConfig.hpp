@@ -372,6 +372,34 @@ namespace figmaNodedeck1Timer {
     constexpr int heightPx = 17;
 }
 
+namespace figmaNodegridEditButton1 {
+    constexpr int  xPx  = 613;
+    constexpr int  yPx  = 143;
+    constexpr int  widthPx  = 52;
+    constexpr int heightPx = 22;
+}
+
+namespace figmaNodegridEditor1 {
+    constexpr int  xPx  = 0;
+    constexpr int  yPx  = 137;
+    constexpr int  widthPx  = 670;
+    constexpr int heightPx = 44;
+}
+
+namespace figmaNodegridEditButton2 {
+    constexpr int  xPx  = 1394;
+    constexpr int  yPx  = 143;
+    constexpr int  widthPx  = 52;
+    constexpr int heightPx = 22;
+}
+
+namespace figmaNodegridEditor2 {
+    constexpr int  xPx  = 781;
+    constexpr int  yPx  = 137;
+    constexpr int  widthPx  = 670;
+    constexpr int heightPx = 44;
+}
+
 namespace figmaNodedeck2Number {
     constexpr int  xPx  = 785;
     constexpr int  yPx  = 138;

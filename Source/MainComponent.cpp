@@ -67,6 +67,24 @@ MainComponent::MainComponent()
     deck1->onTrackLoaded = syncBigWaveform;
     deck2->onTrackLoaded = syncBigWaveform;
 
+    // Task 10: edicao de grade. O deck so reporta; o MainComponent e o dono
+    // da conexao SQLite, por isso e aqui que a revisao e persistida e
+    // publicada na big waveform. A ordem e: persistir -> publicar (R3).
+    auto persistAndPublishGrid = [this] (int deckId, juce::int64 trackId,
+                                         const BeatGrid& grid)
+    {
+        if (trackId < 0 || ! grid.isValid())
+            return;
+
+        if (! libraryDb.saveActiveBeatGrid (trackId, grid))
+            return;   // falha de persistencia: nao publica (UI fica no estado anterior)
+
+        if (bigWaveforms != nullptr)
+            bigWaveforms->applyBeatGrid (deckId, grid);
+    };
+    deck1->onGridEdited = persistAndPublishGrid;
+    deck2->onGridEdited = persistAndPublishGrid;
+
     // Duplo-clique numa faixa da lista carrega no Deck 1.
     //
     // NOTA: a big waveform e notificada pelo callback onTrackLoaded do deck,
@@ -88,6 +106,10 @@ MainComponent::MainComponent()
 
         const auto deckIndex = (targetDeckId == 2) ? 1 : 0;
         deckTrackIds[deckIndex] = trackId;
+
+        // Task 10: o deck precisa do id da faixa para persistir edicoes.
+        if (auto* deck = (targetDeckId == 2) ? deck2.get() : deck1.get())
+            deck->setCurrentTrackId (trackId);
 
         // Task 9, Step 4: o deck recebe a grade CANONICA e o blob de picos,
         // para que a mini waveform NAO decodifique o arquivo de novo.

@@ -263,6 +263,23 @@ void MiniWaveformComponent::setPositionRelative (double pos)
 }
 
 //==============================================================================
+// Task 10: clique na mini waveform define o downbeat.
+// Converte a coordenada X do clique em tempo de arquivo usando a largura da
+// waveform e a duracao total do thumbnail (a faixa inteira cabe na largura).
+void MiniWaveformComponent::mouseDown (const juce::MouseEvent& event)
+{
+    const auto total = audioThumb.getTotalLength();
+    const auto w = static_cast<double> (getWidth());
+    if (total <= 0.0 || w <= 0.0)
+        return;
+
+    const auto x = juce::jlimit (0.0, w - 1.0, static_cast<double> (event.x));
+    const auto seconds = (x / w) * total;
+    if (onDownbeatClicked)
+        onDownbeatClicked (seconds);
+}
+
+//==============================================================================
 void MiniWaveformComponent::setBeatGrid (const juce::Array<BeatMarker>& beats)
 {
     beatGrid = beats;

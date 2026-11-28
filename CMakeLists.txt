@@ -331,6 +331,9 @@ if (DJDECK_ENABLE_TESTS)
         Source/LibraryDatabase.cpp
         Source/LibraryStore.cpp
         Source/BeatGrid.cpp
+        # Task 10: editor de grade. Nao arrasta a arvore GUI — o editor so
+        # depende de BeatGrid.h e de juce_core (R6 do plano).
+        Source/BeatGridEditor.cpp
         Source/BeatThisFeatureExtractor.cpp
         Source/BeatThisDetector.cpp   # detetor ONNX Beat This! (Task 5)
         Source/ort_bridge.c           # ponte C para o ONNX Runtime (compilado como C)
