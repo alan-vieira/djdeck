@@ -3,25 +3,25 @@
 
 //==============================================================================
 BigWaveformsComponent::BigWaveformsComponent (juce::AudioFormatManager& formatManagerToUse,
-                                              juce::AudioThumbnailCache& cacheToUse,
-                                              DeckPlayer* playerAToUse,
-                                              DeckPlayer* playerBToUse)
+                                              juce::AudioThumbnailCache& cacheToUse)
     : waveformA (formatManagerToUse, cacheToUse),
-      waveformB (formatManagerToUse, cacheToUse),
-      playerA (playerAToUse),
-      playerB (playerBToUse)
+      waveformB (formatManagerToUse, cacheToUse)
 {
     addAndMakeVisible (waveformA);
     addAndMakeVisible (waveformB);
 
-    // ~30 fps, igual ao timer dos decks.
-    startTimer (33);
+    // Task 9b: este componente NAO tem timer proprio. O unico timer de 30
+    // fps vive no MainComponent, que le a posicao audivel de cada deck UMA
+    // VEZ e a distribui para a big waveform, a mini waveform, o jog e o
+    // header.
+    //
+    // Motivo (brief da Task 9b, Regra 1): dois timers de GUI com fase
+    // independente consultam a posicao em instantes diferentes, o que
+    // acrescentava ate 33 ms de desvio entre a big waveform e a mini
+    // waveform — o mesmo limite que a Task 9b existe para eliminar.
 }
 
-BigWaveformsComponent::~BigWaveformsComponent()
-{
-    stopTimer();
-}
+BigWaveformsComponent::~BigWaveformsComponent() = default;
 
 //==============================================================================
 void BigWaveformsComponent::paint (juce::Graphics& g)
@@ -72,14 +72,18 @@ void BigWaveformsComponent::setTrackTitle (int deckId, const juce::String& title
 }
 
 //==============================================================================
-void BigWaveformsComponent::timerCallback()
+// Task 9b: aplica a posicao AUDIVEL a big waveform do deck indicado.
+//
+// Chamado pelo timer unico do MainComponent, que ja leu a posicao audivel
+// do player. Receber o valor JA LIDO (em vez de a onda consultar o player
+// por conta propria) e o que garante que a big waveform e a mini waveform
+// representem EXATAMENTE o mesmo instante.
+void BigWaveformsComponent::setDeckPosition (int deckId, double audibleSeconds)
 {
-    // As ondas seguem a reproducao dos respectivos decks.
-    if (playerA != nullptr)
-        waveformA.setPositionSeconds (playerA->getPositionInSeconds());
-
-    if (playerB != nullptr)
-        waveformB.setPositionSeconds (playerB->getPositionInSeconds());
+    if (deckId == 1)
+        waveformA.setPositionSeconds (audibleSeconds);
+    else if (deckId == 2)
+        waveformB.setPositionSeconds (audibleSeconds);
 }
 
 //==============================================================================

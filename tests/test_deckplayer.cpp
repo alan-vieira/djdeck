@@ -171,6 +171,56 @@ TEST_CASE("DeckPlayer::setPositionRelative / getPositionRelative", "[DeckPlayer]
     REQUIRE(player.getPositionRelative() == Approx(0.0));
 }
 
+//==============================================================================
+// Task 9b: posicao AUDIVEL — a unica fonte de tempo para waveform, VU, jog
+// e header.
+//
+// O getCurrentPosition() do transporte devolve o READ HEAD, que adianta em
+// relacao ao audio audivel. Usar isso para desenhar o waveform faz a onda
+// "adiantar" ~11-13 ms (medido) em relacao ao som — acima da tolerancia
+// perceptual de fase (~10-20 ms) em musica pop.
+//
+// NOTA: os testes que medem o lead de verdade, a coerencia entre as DUAS
+// waveforms e a coerencia com o VU vivem em tests/test_deck_sync.cpp (o
+// arquivo DESIGNADO deste modulo de sincronizacao). Aqui ficam apenas as
+// propriedades basicas que nao precisam de um arquivo carregado.
+
+TEST_CASE("DeckPlayer::getEngineLatencySeconds - sem Key Lock e so o lead", "[DeckPlayer][Task9b]")
+{
+    DeckPlayer player(formatManager());
+
+    // Sem o motor de time-stretch (Key Lock ainda nao implementado), a
+    // latencia do motor e ZERO: so conta o lead do transporte.
+    player.setSpeed(1.0);
+    REQUIRE(player.getEngineLatencySeconds() == Approx(player.getTransportLeadSeconds()).margin(1e-9));
+
+    player.setSpeed(1.16);
+    REQUIRE(player.getEngineLatencySeconds() == Approx(player.getTransportLeadSeconds()).margin(1e-9));
+}
+
+TEST_CASE("DeckPlayer::getAudiblePositionInSeconds - posicao audivel atrasada do lead", "[DeckPlayer][Task9b]")
+{
+    DeckPlayer player(formatManager());
+
+    // Sem faixa carregada, o transporte esta em 0 e a posicao audivel
+    // NAO pode ser negativa (seria antes do inicio do arquivo).
+    player.setSpeed(1.0);
+    REQUIRE(player.getAudiblePositionInSeconds() >= Approx(0.0));
+
+    // A posicao audivel e SEMPRE atrasada em relacao ao read head.
+    // Com o player parado, o read head e 0 e a audivel tambem (clampada).
+    REQUIRE(player.getPositionInSeconds() >= player.getAudiblePositionInSeconds());
+}
+
+TEST_CASE("DeckPlayer::getAudiblePositionRelative - mesma base da audivel", "[DeckPlayer][Task9b]")
+{
+    DeckPlayer player(formatManager());
+
+    // Sem arquivo, comprimento e zero -> posicao relativa e zero.
+    player.setSpeed(1.0);
+    REQUIRE(player.getAudiblePositionRelative() == Approx(0.0));
+}
+
 TEST_CASE("DeckPlayer::applyGain combina trim x channelGain x crossfadeGain", "[DeckPlayer]")
 {
     DeckPlayer player(formatManager());

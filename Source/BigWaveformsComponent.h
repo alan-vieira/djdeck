@@ -4,7 +4,8 @@
 #include <juce_core/juce_core.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "BigWaveformComponent.h"
-#include "DeckPlayer.h"
+// Task 9b: o include de "DeckPlayer.h" foi removido — este componente nao
+// consulta mais o player (a posicao audivel e entregue pelo MainComponent).
 
 //==============================================================================
 // As duas ondas rolantes do topo: deck 1 acima, deck 2 abaixo.
@@ -12,21 +13,24 @@
 // Cada BigWaveform tem a agulha FIXA no centro e a onda rola por baixo dela.
 //
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §4.1.
-class BigWaveformsComponent : public juce::Component,
-                              public juce::Timer
+class BigWaveformsComponent : public juce::Component
 {
 public:
     BigWaveformsComponent (juce::AudioFormatManager& formatManagerToUse,
-                           juce::AudioThumbnailCache& cacheToUse,
-                           DeckPlayer* playerAToUse,
-                           DeckPlayer* playerBToUse);
+                           juce::AudioThumbnailCache& cacheToUse);
     ~BigWaveformsComponent() override;
 
     void paint (juce::Graphics& g) override;
     void resized() override;
 
-    // Timer: mantem as duas ondas sincronizadas com a reproducao.
-    void timerCallback() override;
+    // Task 9b: aplica a posicao AUDIVEL (segundos de arquivo) a big
+    // waveform do deck indicado (1 ou 2).
+    //
+    // Chamado pelo timer unico do MainComponent. Este componente NAO tem
+    // timer proprio: dois timers de GUI com fase independente consultariam
+    // a posicao em instantes diferentes, acrescentando ate 33 ms de desvio
+    // entre a big waveform e a mini waveform.
+    void setDeckPosition (int deckId, double audibleSeconds);
 
     // Carrega a URL apenas na onda do deck especificado (1 ou 2).
     void loadURL(int deckId, const juce::URL& url);
@@ -68,8 +72,11 @@ private:
     BigWaveformComponent waveformA;
     BigWaveformComponent waveformB;
 
-    DeckPlayer* playerA;
-    DeckPlayer* playerB;
+    // Task 9b: os pointers para os DeckPlayer foram removidos. A posicao
+    // audivel e entregue pelo timer unico do MainComponent (metodo
+    // setDeckPosition), em vez de este componente consultar o player por
+    // conta propria — era essa consulta independente que gerava o desvio de
+    // fase entre as duas waveforms.
 
     juce::String trackTitleA;
     juce::String trackTitleB;

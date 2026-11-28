@@ -81,12 +81,80 @@ public:
     void setSpeed(double ratio);
     double getSpeed() const;
 
-    // Posição
+    // Posicao
     void setPosition(double posInSeconds);
     void setPositionRelative(double pos); // 0.0 a 1.0
     double getPositionRelative() const;
     double getPositionInSeconds() const;
     double getLengthInSeconds() const;
+
+    // Task 9b: posicao AUDIVEL (o que se ouve AGORA), em segundos de arquivo.
+    //
+    // getPositionInSeconds() devolve o READ HEAD do transporte, que adianta
+    // em relacao ao audio audivel. Usar isso para desenhar o waveform faz a
+    // onda "adiantar" em relacao ao som.
+    //
+    // Esta e a UNICA fonte de tempo para waveform, VU, jog e header: todos
+    // derivam daqui, para que representem o MESMO instante.
+    double getAudiblePositionInSeconds() const;
+
+    // A mesma posicao audivel, em proporcao (0.0 a 1.0) do comprimento.
+    // E o que a mini waveform usa.
+    double getAudiblePositionRelative() const;
+
+    // SEEK para uma posicao AUDIVEL (segundos de arquivo).
+    //
+    // Usar ESTA API — e nao setPosition() — para saltar para um ponto que o
+    // usuario escolheu pela tela (hot cue, grade de batidas). setPosition()
+    // posiciona o READ HEAD, e o read head adianta em relacao ao audio que
+    // se ouve: saltar com setPosition() deixaria o deck tocando ~11-13 ms
+    // ANTES do ponto pedido. Aqui a latencia e compensada.
+    void setAudiblePosition (double secondsInFile);
+
+    // Latencia TOTAL do deck em SEGUNDOS DE ARQUIVO: o lead do transporte
+    // (read-ahead) mais a latencia do motor de tempo, quando houver.
+    //
+    // Sem o Key Lock o motor de tempo nao existe e a latencia dele e ZERO:
+    // esta chamada passa a somar a latencia do motor quando o motor entrar.
+    virtual double getEngineLatencySeconds() const;
+
+    // Lead do transporte (read-ahead) em SEGUNDOS DE ARQUIVO.
+    //
+    // O lead vem do LOOKAHEAD dos dois estagios de resampling da cadeia
+    // (reader -> AudioTransportSource -> ResamplingAudioSource(pitch)):
+    // cada `juce::ResamplingAudioSource` segura `+3` amostras a frente do
+    // audio ja emitido (`sampsNeeded = roundToInt (numSamples * ratio) + 3`).
+    // Logo:
+    //
+    //   lead = 3 / taxaDoDispositivo + 3 / taxaDoArquivo
+    //
+    // MEDIDO no harness deterministico (sem dispositivo de audio), em 5
+    // combinacoes de velocidade x block size x taxa do arquivo:
+    //
+    //   1.00x | bloco  512 | arquivo 44100 -> 0,1361 ms  (6,000 samples)
+    //   1.16x | bloco  512 | arquivo 44100 -> 0,1370 ms  (6,040 samples)
+    //   0.86x | bloco  512 | arquivo 44100 -> 0,1061 ms  (4,680 samples)
+    //   1.00x | bloco 1024 | arquivo 44100 -> 0,1361 ms  (6,000 samples)
+    //   1.00x | bloco  512 | arquivo 48000 -> 0,1134 ms  (5,442 samples)
+    //
+    // O lead NAO depende do block size (o block size dimensiona a CAPACIDADE
+    // do buffer, nao o LOOKAHEAD) e e praticamente independente da
+    // velocidade. Ver tests/test_deck_sync.cpp para a tabela medida e o
+    // gate que a verifica.
+    //
+    // NOTA: este e o lead do MOTOR (ate a saida do `getNextAudioBlock`). A
+    // latencia do DISPOSITIVO de audio (o buffer da placa de som) e um termo
+    // SEPARADO e NAO esta incluido.
+    virtual double getTransportLeadSeconds() const;
+
+    // Taxa de amostragem do ARQUIVO carregado (nao a do dispositivo).
+    // A posicao do deck e medida em segundos de ARQUIVO, entao a conversao
+    // da latencia do motor tem de usar a taxa do arquivo.
+    double getSourceSampleRate() const;
+
+    // Block size do dispositivo (amostras por bloco de audio), informado
+    // em prepareToPlay(). O lead do transporte depende dele.
+    int getBlockSize() const noexcept { return blockSize; }
 
     // Nivel por canal, em dB. Publicado pela thread de audio e lido pela thread
     // de GUI (thread-safe via juce::Atomic).
@@ -152,6 +220,16 @@ private:
 
     double currentSampleRate = 44100.0;
     double bpm = 0.0;
+
+    // Block size do dispositivo (amostras por bloco de audio), informado
+    // em prepareToPlay(). NAO entra no lead do transporte (medido: o lead e
+    // independente do block size), mas e a configuracao real da cadeia e
+    // pode ser consultada.
+    int blockSize = 512;
+
+    // Taxa de amostragem do ARQUIVO carregado. Distinta da taxa do
+    // dispositivo: a posicao do deck e medida em segundos de ARQUIVO.
+    double sourceSampleRate = 0.0;
 
     // Handler de conclusao da deteccao de BPM (disparado na message thread).
     std::function<void (double)> onBpmDetected;

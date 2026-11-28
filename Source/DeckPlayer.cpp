@@ -20,6 +20,10 @@ void DeckPlayer::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
 {
     currentSampleRate = sampleRate;
 
+    // Task 9b: o block size e a ancora do lead do transporte (o buffer do
+    // resampler interno do AudioTransportSource e dimensionado por ele).
+    blockSize = samplesPerBlockExpected > 0 ? samplesPerBlockExpected : 512;
+
     transportSource.prepareToPlay(samplesPerBlockExpected, sampleRate);
     resampleSource.prepareToPlay(samplesPerBlockExpected, sampleRate);
 
@@ -63,13 +67,9 @@ void DeckPlayer::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToF
             filterHighPass.processSamples(samples, numSamples);
     }
 
-    // Log diagnostico: mostra se o buffer tem sinal (ajuda a depurar sem som)
-    {
-        auto mag0 = buffer.getMagnitude (0, startSample, numSamples);
-        auto mag1 = buffer.getNumChannels() > 1 ? buffer.getMagnitude (1, startSample, numSamples) : 0.0f;
-        juce::Logger::writeToLog ("DeckPlayer::getNextAudioBlock mag0=" + juce::String (mag0, 6)
-                                  + " mag1=" + juce::String (mag1, 6));
-    }
+    // Task 9b: removido o log de diagnostico POR BLOCO que vivia aqui.
+    // Ele rodava na thread de audio (~86 linhas/s a 44100 Hz com bloco de
+    // 512) e era instrumentacao de bissecao, nao log de producao.
 
     // Nivel RMS do bloco, por canal, publicado ja em dB. A conversao RMS->dB
     // e cara demais para repetir a 30 Hz na thread de GUI.
@@ -148,11 +148,9 @@ void DeckPlayer::applyGain()
                       * juce::jlimit(0.0f, 1.0f, static_cast<float>(channelGain))
                       * juce::jlimit(0.0f, 1.0f, static_cast<float>(crossfadeGain));
 
-    juce::Logger::writeToLog ("DeckPlayer::applyGain linear=" + juce::String (linear)
-                              + " trimDb=" + juce::String (trimDb)
-                              + " channelGain=" + juce::String (channelGain)
-                              + " crossfadeGain=" + juce::String (crossfadeGain));
-
+    // Task 9b: removido o log de diagnostico por chamada. `applyGain()` e
+    // chamado a cada movimento de fader/trim — em uso interativo isso e
+    // centenas de linhas por segundo no log, e nao ajuda nada.
     transportSource.setGain(linear);
 }
 
@@ -183,20 +181,29 @@ void DeckPlayer::loadURL(juce::URL audioURL)
         return;
     }
 
-    // Guarda a taxa ANTES de soltar o reader: o transporte precisa corrigir a
-    // taxa do arquivo para a taxa do dispositivo de saída.
-    const double sourceSampleRate = reader->sampleRate;
+    // Task 9b: a taxa do ARQUIVO e necessaria para converter a latencia do
+    // motor (quando o Key Lock entrar) em segundos de ARQUIVO. A taxa do
+    // dispositivo nao serve: erraria ~6,7% num arquivo de 48 kHz com
+    // dispositivo de 44,1 kHz.
+    //
+    // A local chama-se `fileSampleRate` (e nao `sourceSampleRate`) para nao
+    // SOMBREAR o member `sourceSampleRate` — o aviso C4458 sinalizava
+    // exatamente esse risco: uma escrita futura `sourceSampleRate = x` sem
+    // `this->` gravaria a local e deixaria o member em 0.0, que e o valor
+    // que quebraria a conversao de latencia do Key Lock.
+    const double fileSampleRate = reader->sampleRate;
+    this->sourceSampleRate = fileSampleRate;
 
     auto newSource = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
 
-    transportSource.setSource(newSource.get(), 0, nullptr, sourceSampleRate);
+    transportSource.setSource(newSource.get(), 0, nullptr, fileSampleRate);
     readerSource = std::move(newSource);
 
     // Retomar a reproducao se estava tocando antes da troca.
     if (wasPlaying)
         transportSource.start();
 
-    juce::Logger::writeToLog ("DeckPlayer::loadURL carregado com sucesso, sampleRate=" + juce::String (sourceSampleRate));
+    juce::Logger::writeToLog ("DeckPlayer::loadURL carregado com sucesso, sampleRate=" + juce::String (fileSampleRate));
 }
 
 void DeckPlayer::start()      { transportSource.start(); }
@@ -292,6 +299,142 @@ double DeckPlayer::getPositionRelative() const
 double DeckPlayer::getPositionInSeconds() const
 {
     return transportSource.getCurrentPosition();
+}
+
+//==============================================================================
+// Task 9b: posicao AUDIVEL.
+//
+// O read head do transporte adianta em relacao ao audio audivel. Todo
+// indicador que representa "o que se ouve AGORA" (waveform, VU, jog,
+// header) tem de usar ESTA posicao, e nao a do transporte.
+//
+// MECANICA do lead (verificada no vendor tree do JUCE 9.0.5):
+//
+//   AudioTransportSource::getCurrentPosition() devolve o READ HEAD do
+//   `positionableSource` (o AudioFormatReaderSource), em segundos de
+//   ARQUIVO. Esse read head ja consumiu do arquivo tudo o que esta nos
+//   buffers dos resamplers a frente do audio que ainda nao saiu.
+//
+//   O transporte cria um ResamplingAudioSource INTERNO (quando
+//   sourceSampleRateToCorrectFor > 0) cujo buffer e dimensionado em
+//   prepareToPlay() como:
+//
+//       scaledBlockSize + 32,  scaledBlockSize = roundToInt(samplesPerBlockExpected * ratio)
+//
+//   Acima do transporte, o djdeck tem OUTRO ResamplingAudioSource (o de
+//   PITCH, `resampleSource`), que consome `ratio` amostras de entrada por
+//   amostra de saida.
+//
+// A MECANICA do lead (verificada no vendor tree do JUCE 9.0.5 e confirmada
+// por medicao — ver tests/test_deck_sync.cpp):
+//
+//   `juce::ResamplingAudioSource::getNextAudioBlock()` calcula
+//
+//       sampsNeeded = roundToInt (info.numSamples * localRatio) + 3
+//
+//   e so repoe o buffer ate esse ponto. A folga de "+3" e um numero
+//   ABSOLUTO de amostras, nao proporcional ao block size: e a distancia
+//   entre o audio ja emitido e o audio que o resampler ainda segura a
+//   frente.
+//
+// A cadeia do djdeck tem DOIS estagios de resampling, cada um com a sua
+// propria folga de 3 amostras:
+//
+//   1) o resampler INTERNO do `AudioTransportSource` (criado porque
+//      `setSource()` recebeu `sourceSampleRateToCorrectFor = fileRate`),
+//      que converte a taxa do ARQUIVO para a taxa do DISPOSITIVO. A folga
+//      dele e de 3 amostras de ARQUIVO.
+//
+//   2) o resampler de PITCH (`resampleSource`, ratio = velocidade), acima
+//      do transporte. A folga dele e de 3 amostras de DISPOSITIVO.
+//
+// Logo o lead total, em segundos de ARQUIVO, e:
+//
+//   lead = 3 / taxaDoDispositivo + 3 / taxaDoArquivo
+//
+// CONSEQUENCIA IMPORTANTE: o lead NAO depende da velocidade nem do block
+// size. A velocidade muda o RATIO do resampler de pitch (quantas amostras
+// ele consome por amostra de saida), mas nao a folga de "+3"; e o block
+// size dimensiona a CAPACIDADE do buffer, nao o LOOKAHEAD.
+//
+// O MODELO ANTERIOR (`blockSize * (1 + taxa) / taxaDoDispositivo`, e antes
+// disso a constante interpolada de 11,178 ms) estava errado por ORDENS DE
+// GRANDEZA: a medicao da cadeia real dá ~0,136 ms, nao ~23 ms. A razao e
+// que ele confundia a CAPACIDADE do buffer do resampler com o LOOKAHEAD
+// efetivo.
+//
+// NOTA: o lead medido aqui e do MOTOR (ate a saida do `getNextAudioBlock`).
+// A latencia do DISPOSITIVO de audio (o buffer da placa de som, que o JUCE
+// nao expoe nesta versao) e um termo SEPARADO e NAO esta incluido.
+double DeckPlayer::getTransportLeadSeconds() const
+{
+    if (currentSampleRate <= 0.0 || sourceSampleRate <= 0.0)
+        return 0.0;
+
+    // Folga do resampler de PITCH: 3 amostras de DISPOSITIVO.
+    const auto deviceSeconds = 3.0 / currentSampleRate;
+
+    // Folga do resampler interno do transporte: 3 amostras de ARQUIVO.
+    const auto fileSeconds = 3.0 / sourceSampleRate;
+
+    return deviceSeconds + fileSeconds;
+}
+
+//==============================================================================
+// Task 9b: latencia total do deck, em SEGUNDOS DE ARQUIVO.
+//
+// Sem o Key Lock nao ha motor de tempo: a latencia dele e ZERO e so conta
+// o lead do transporte. Quando o motor de tempo entrar, esta chamada passa
+// a somar a latencia dele (convertida para segundos de ARQUIVO, usando a
+// taxa do arquivo e nao a do dispositivo).
+double DeckPlayer::getEngineLatencySeconds() const
+{
+    return getTransportLeadSeconds();
+}
+
+//==============================================================================
+// Task 9b: a posicao que se ouve AGORA.
+//
+// Clampada em zero: antes do inicio do arquivo nao ha audio audivel, e um
+// valor negativo faria a agulha recuar para fora da faixa.
+double DeckPlayer::getAudiblePositionInSeconds() const
+{
+    const auto transportPos = transportSource.getCurrentPosition();
+    const auto latency = getEngineLatencySeconds();   // em segundos de arquivo
+
+    return juce::jmax (0.0, transportPos - latency);
+}
+
+//==============================================================================
+// Task 9b: seek para uma posicao AUDIVEL.
+//
+// setPosition() posiciona o READ HEAD. Como o audio audivel fica ATRAS do
+// read head, saltar com setPosition(alvo) faria o deck tocar um pouco
+// ANTES do ponto pedido. Aqui a latencia e compensada: o read head e
+// colocado `alvo + lead` para que o audio que sai seja o do alvo.
+void DeckPlayer::setAudiblePosition (double secondsInFile)
+{
+    const auto latency = getEngineLatencySeconds();
+    transportSource.setPosition (secondsInFile + latency);
+}
+
+//==============================================================================
+// Task 9b: a mesma posicao audivel em proporcao do comprimento.
+double DeckPlayer::getAudiblePositionRelative() const
+{
+    const auto length = getLengthInSeconds();
+
+    if (length <= 0.0)
+        return 0.0;
+
+    return juce::jlimit (0.0, 1.0, getAudiblePositionInSeconds() / length);
+}
+
+//==============================================================================
+// Task 9b: taxa de amostragem do ARQUIVO (nao a do dispositivo).
+double DeckPlayer::getSourceSampleRate() const
+{
+    return sourceSampleRate;
 }
 
 double DeckPlayer::getLengthInSeconds() const

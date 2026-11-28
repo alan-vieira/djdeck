@@ -51,6 +51,14 @@ public:
     // Define a posicao relativa do playhead (0.0 a 1.0)
     void setPositionRelative (double pos);
 
+    // Task 9b: a posicao relativa ATUAL do playhead.
+    //
+    // Getter publico para o teste de coerencia entre as DUAS waveforms: a
+    // big waveform expoe `getPositionSeconds()` e a mini waveform expoe
+    // `getPositionRelative()`. Sem este getter o teste nao pode comparar as
+    // duas, que e exatamente o requisito do brief (teste 2b).
+    double getPositionRelative() const noexcept { return position; }
+
     // Diagnostico: o que o thumbnail ja sabe. total=0 significa que nenhuma
     // amostra foi processada ainda -> nada pode ser desenhado.
     double getThumbnailTotalLength() const noexcept { return audioThumb.getTotalLength(); }

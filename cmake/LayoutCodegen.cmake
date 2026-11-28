@@ -47,6 +47,15 @@ function(djdeck_layout_codegen)
         add_dependencies(djdeck djdeck_layout_codegen)
     endif()
 
+    # Task 9b: o target de testes tambem compila componentes que incluem o
+    # header gerado (BigWaveformComponent / MiniWaveformComponent, para o
+    # teste de coerencia entre as DUAS waveforms — brief da Task 9b, teste
+    # 2b). Sem esta dependencia, o build de `djdeck_tests` pode correr antes
+    # do codegen e compilar contra um LayoutConfig.hpp ausente ou obsoleto.
+    if (TARGET djdeck_tests)
+        add_dependencies(djdeck_tests djdeck_layout_codegen)
+    endif()
+
     # Garante que Source/ esteja no include path (o header gerado vive la).
     if (TARGET djdeck)
         target_include_directories(djdeck PRIVATE

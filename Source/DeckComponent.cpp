@@ -76,14 +76,22 @@ DeckComponent::DeckComponent (int deckId,
 
         if (isSetting)
         {
-            // Arma um cue novo na posicao atual.
-            const auto position = player->getPositionInSeconds();
+            // Arma um cue novo na posicao AUDIVEL (o que se ouve AGORA).
+            //
+            // Task 9b: armar com o READ HEAD gravava o marcador a DIREITA do
+            // ponto onde o usuario clicou — porque a agulha e desenhada na
+            // posicao audivel, que fica ATRAS do read head.
+            const auto position = player->getAudiblePositionInSeconds();
             hotCuePads.setCueTime (padIndex, position);
         }
         else if (seconds >= 0.0)
         {
             // Salta para o cue existente.
-            player->setPosition (seconds);
+            //
+            // Task 9b: setAudiblePosition() (e nao setPosition()) compensa a
+            // latencia do deck, para que o audio que sai seja EXATAMENTE o
+            // do marcador desenhado na waveform.
+            player->setAudiblePosition (seconds);
         }
     };
 
@@ -101,8 +109,14 @@ DeckComponent::DeckComponent (int deckId,
     setInterceptsMouseClicks (true, true);
     setWantsKeyboardFocus (false);
 
-    // Timer para atualizar playhead (~30 fps)
-    startTimer (33);
+    // Task 9b: este deck NAO tem timer proprio. O unico timer de 30 fps
+    // vive no MainComponent, que le a posicao audivel de cada deck UMA VEZ
+    // e a distribui para a big waveform, a mini waveform, o jog e o header.
+    //
+    // Motivo (brief da Task 9b, Regra 1): dois timers de GUI com fase
+    // independente consultam a posicao em instantes diferentes, o que
+    // acrescentava ate 33 ms de desvio entre a big waveform e a mini
+    // waveform — o mesmo limite que a Task 9b existe para eliminar.
 
     // Quando o BPM for detectado (por tag ou por analise de audio), publica no
     // cabecalho e no jog wheel.
@@ -122,14 +136,10 @@ DeckComponent::DeckComponent (int deckId,
         // Propaga o BPM detectado para a biblioteca, se houver um listener registrado
         if (safeThis->onBpmDetected != nullptr)
             safeThis->onBpmDetected (safeThis->id, bpm);
-        safeThis->jogWheel.setBpm (bpm);
     });
 }
 
-DeckComponent::~DeckComponent()
-{
-    stopTimer();
-}
+DeckComponent::~DeckComponent() = default;
 
 //==============================================================================
 void DeckComponent::paint (juce::Graphics& g)
@@ -345,33 +355,30 @@ void DeckComponent::itemDropped (const juce::DragAndDropTarget::SourceDetails& d
 }
 
 //==============================================================================
-void DeckComponent::timerCallback()
+// Task 9b: aplica a posicao AUDIVEL a TODOS os indicadores deste deck.
+//
+// Chamado pelo timer unico do MainComponent, que ja leu a posicao audivel
+// do player. Receber o valor JA LIDO (em vez de o deck consultar o player
+// por conta propria) e o que garante que mini waveform, jog e header
+// representem EXATAMENTE o mesmo instante que a big waveform — e o que
+// elimina o desvio de fase entre dois timers de GUI.
+//
+// `audibleRelative` e a posicao RELATIVA (0.0 a 1.0) correspondente.
+void DeckComponent::applyPlayheadPosition (double audibleSeconds, double audibleRelative)
 {
     if (player == nullptr)
         return;
 
-    waveformDisplay.setPositionRelative (player->getPositionRelative());
-    jogWheel.setPositionRelative (player->getPositionRelative());
+    waveformDisplay.setPositionRelative (audibleRelative);
+    jogWheel.setPositionRelative (audibleRelative);
 
-    updateHeaderTimes();
-
-    // O BPM ainda nao e detectado — o placeholder fica "--.--" ate o
-    // detector de BPM entrar (ver docs/ROADMAP.md).
-    header.setBpm (player->getBpm());
-    jogWheel.setBpm (player->getBpm());
-}
-
-//==============================================================================
-void DeckComponent::updateHeaderTimes()
-{
-    if (player == nullptr)
-        return;
-
-    const auto elapsed = player->getPositionInSeconds();
+    // O header mostra o tempo DECORRIDO (em segundos de arquivo), nao o
+    // read head do transporte: o numero no cabecalho tem de concordar com
+    // a onda desenhada.
     const auto length = player->getLengthInSeconds();
 
     // Decorrido, contagem regressiva e duracao total.
-    header.setTimes (elapsed, length > 0.0 ? length - elapsed : 0.0, length);
+    header.setTimes (audibleSeconds, length > 0.0 ? length - audibleSeconds : 0.0, length);
 }
 
 //==============================================================================
@@ -517,7 +524,11 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     header.setRawKey (localKey);
     header.setBpm (player->getBpm());
 
-    updateHeaderTimes();
+    // Task 9b: o header e atualizado imediatamente com a posicao AUDIVEL
+    // (a faixa acabou de carregar, entao a posicao e ~0). O timer unico do
+    // MainComponent atualizara daqui em diante.
+    applyPlayheadPosition (player->getAudiblePositionInSeconds(),
+                           player->getAudiblePositionRelative());
 }
 
 //==============================================================================

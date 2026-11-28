@@ -45,8 +45,7 @@ class DeckComponent : public juce::Component,
                       public juce::Button::Listener,
                       public juce::Slider::Listener,
                       public juce::FileDragAndDropTarget,
-                      public juce::DragAndDropTarget,
-                      public juce::Timer
+                      public juce::DragAndDropTarget
 {
 public:
     // `useHotCuePads` = true mostra a grade de Hot Cue (deck 2);
@@ -76,8 +75,13 @@ public:
     void itemDragExit (const juce::DragAndDropTarget::SourceDetails& details) override;
     void itemDropped (const juce::DragAndDropTarget::SourceDetails& details) override;
 
-    // Timer para atualizar playhead e slider de posicao
-    void timerCallback() override;
+    // Task 9b: aplica a posicao AUDIVEL a todos os indicadores deste deck
+    // (mini waveform, jog e header).
+    //
+    // Chamado pelo timer unico do MainComponent, que ja leu a posicao
+    // audivel do player. Receber o valor JA LIDO e o que garante que todos
+    // os indicadores representem o MESMO instante que a big waveform.
+    void applyPlayheadPosition (double audibleSeconds, double audibleRelative);
 
     // Chamado pela playlist para carregar uma faixa neste deck.
     void loadFile(juce::URL audioURL, double bpm);
@@ -142,7 +146,6 @@ private:
                       const juce::String& artist = {}, const juce::String& key = {},
                       const BeatGrid& grid = {},
                       const juce::MemoryBlock& peaks = {});
-    void updateHeaderTimes();
 
     // Task 9: aplica a grade ativa a mini waveform e ao Beat Jump.
     void applyBeatGrid (const BeatGrid& grid);

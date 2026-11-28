@@ -26,7 +26,8 @@
 // que permite arrastar uma faixa da playlist até um deck.
 class MainComponent : public juce::AudioAppComponent,
                       public juce::DragAndDropContainer,
-                      public juce::Button::Listener
+                      public juce::Button::Listener,
+                      public juce::Timer
 {
 public:
     MainComponent();
@@ -42,6 +43,17 @@ public:
 
     // Button::Listener
     void buttonClicked(juce::Button* button) override;
+
+    // Task 9b: o tick do playhead (~30 fps).
+    //
+    // Le a posicao AUDIVEL de cada deck UMA VEZ e distribui o MESMO valor
+    // para a big waveform, a mini waveform, o jog e o header.
+    //
+    // Este e o UNICO timer de playhead da aplicacao: timers de GUI com fase
+    // independente consultariam a posicao em instantes diferentes,
+    // acrescentando ate 33 ms de desvio entre a big waveform e a mini
+    // waveform.
+    void timerCallback() override;
 
 private:
     // Áudio.

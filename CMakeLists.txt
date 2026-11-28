@@ -305,6 +305,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/main.cpp
         tests/test_song.cpp
         tests/test_deckplayer.cpp
+        tests/test_deck_sync.cpp   # sincronizacao audio/VU/waveform (Task 9b)
         tests/test_crossfader.cpp
         tests/test_waveform.cpp
         tests/test_bpm_detector.cpp
@@ -322,6 +323,11 @@ if (DJDECK_ENABLE_TESTS)
         Source/CrossfaderComponent.cpp
         Source/CamelotKeyComponent.cpp
         Source/DeckHeaderComponent.cpp
+
+        # Task 9b: as DUAS waveforms, para o teste de coerencia entre elas
+        # (brief da Task 9b, teste 2b). Sao adicionadas — nunca substituem.
+        Source/BigWaveformComponent.cpp
+        Source/MiniWaveformComponent.cpp
         Source/LibraryDatabase.cpp
         Source/LibraryStore.cpp
         Source/BeatGrid.cpp

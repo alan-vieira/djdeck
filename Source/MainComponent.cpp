@@ -31,8 +31,7 @@ MainComponent::MainComponent()
                                              miniThumbnailCache);
 
     // Seções do layout raiz.
-    bigWaveforms = std::make_unique<BigWaveformsComponent>(formatManager, bigThumbnailCache,
-                                                           deckPlayer1.get(), deckPlayer2.get());
+    bigWaveforms = std::make_unique<BigWaveformsComponent>(formatManager, bigThumbnailCache);
     mixer = std::make_unique<MixerComponent>(deckPlayer1.get(), deckPlayer2.get());
 
     // Biblioteca de faixas (Task 8).
@@ -178,6 +177,19 @@ MainComponent::MainComponent()
     // dispara novamente, e os filhos nunca receberiam bounds.
     setSize (djdeck::layout::screenWidth, djdeck::layout::screenHeight);
 
+    // Task 9b: o UNICO timer de playhead da aplicacao (~30 fps).
+    //
+    // Antes, cada componente tinha o seu proprio timer (DeckComponent,
+    // BigWaveformsComponent). Como timers de GUI tem fase independente,
+    // a big waveform e a mini waveform consultavam a posicao em instantes
+    // diferentes — acrescentando ate 33 ms de desvio entre elas, o mesmo
+    // limite que a Task 9b existe para eliminar.
+    //
+    // Agora este timer le a posicao AUDIVEL de cada deck UMA VEZ e a
+    // distribui para todos os indicadores (big waveform, mini waveform, jog
+    // e header), garantindo que todos representam o MESMO instante.
+    startTimer (33);
+
     // Só inicializa o áudio depois que tudo acima existe.
     setAudioChannels(0, 2);
 
@@ -186,9 +198,49 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    // Task 9b: para o timer ANTES de os filhos morrerem. Os members sao
+    // destruidos na ordem INVERTA da declaracao, e o timer escreve nos
+    // decks e nas big waveforms — se o timer ainda estivesse vivo quando
+    // eles desaparecessem, seria um use-after-free no encerramento.
+    stopTimer();
+
     shutdownAudio();
     deviceManager.removeChangeListener(&deviceScanner);
     setLookAndFeel(nullptr);
+}
+
+//==============================================================================
+// Task 9b: o tick do playhead.
+//
+// Le a posicao AUDIVEL de cada deck UMA VEZ e distribui o MESMO valor para
+// a big waveform, a mini waveform, o jog e o header. E o que garante que
+// todos os indicadores representem o mesmo instante.
+//
+// O VU NAO entra aqui: ele e calculado na thread de audio e publicado por
+// um juce::Atomic (brief da Task 9b, Regra 2). Sincronizar o VU com este
+// timer so acrescentaria atraso — o que se corrige e o waveform se
+// aproximar do instante que o VU representa, nao o contrario.
+//==============================================================================
+void MainComponent::timerCallback()
+{
+    const auto updateDeck = [this] (int deckId,
+                                     DeckComponent* deck,
+                                     DeckPlayer* player)
+    {
+        if (deck == nullptr || player == nullptr)
+            return;
+
+        const auto audibleSeconds = player->getAudiblePositionInSeconds();
+        const auto audibleRelative = player->getAudiblePositionRelative();
+
+        deck->applyPlayheadPosition (audibleSeconds, audibleRelative);
+
+        if (bigWaveforms != nullptr)
+            bigWaveforms->setDeckPosition (deckId, audibleSeconds);
+    };
+
+    updateDeck (1, deck1.get(), deckPlayer1.get());
+    updateDeck (2, deck2.get(), deckPlayer2.get());
 }
 
 //==============================================================================
