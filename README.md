@@ -221,6 +221,10 @@ Alguns pontos que exigem atenção ao mexer no código:
 - **Waveform carrega via `FileInputSource`, não via `AudioBuffer` inteiro.** Isso evita carregar arquivos longos na memória. O `AudioThumbnail` assume a posse do source e o destrói quando substituído.
 - **Caches separados:** `miniThumbnailCache` e `bigThumbnailCache` são instâncias distintas de `juce::AudioThumbnailCache` em `MainComponent`, evitando corrupção entre a mini e a big waveform do mesmo arquivo.
 - **Sincronização deck↔waveform:** `DeckComponent` expõe um callback `onTrackLoaded` para que o `MainComponent` possa atualizar a UI quando uma faixa é carregada, evitando includes circulares.
+- **Análise offline:** `AnalysisService` usa uma única worker e uma conexão SQLite separada da GUI. A importação nunca dispara análise — só o comando explícito "Verificar" (`PlaylistComponent::submitVerificationFor`) muda o status para `queued`. Reabrir o app não repete análise válida.
+- **`File::getFileExtension()` no JUCE 9 devolve a extensão COM ponto** (`.mp3`). Comparar com `"mp3"` nunca casa: foi o que fez os 6 testes de waveform saltarem como "ambientais" com o arquivo real presente em disco. Use `hasFileExtension (".mp3")`.
+- **Fim de arquivo MP3 não é erro.** `MP3Reader::readSamples()` devolve `false` quando não há mais frames, e `lengthInSamples` é uma estimativa que pode exceder o decodificável (medido: 27.136 samples ≈ 0,62 s a mais). `TrackAnalysisPipeline` trata `false` após progresso como EOF, descarta o último bloco e reporta o total realmente decodificado.
+- **Bloco parcial:** `AudioBuffer` é reutilizado; `WaveformPeakBuilder::addBlock` e `downmixToMono` recebem a contagem válida para não arrastar samples da iteração anterior.
 
 ---
 
@@ -229,6 +233,12 @@ Alguns pontos que exigem atenção ao mexer no código:
 Os itens planejados — extração de metadados com TagLib, BPM, detecção de BPM por áudio, fonte customizada, interpolação de pitch, espectro em tempo real, segunda saída de áudio (fone), DVS — estão detalhados em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 O **layout seguirá a temática do Rekordbox**: biblioteca de faixas à esquerda, decks lado a lado à direita, tema escuro e alto contraste entre a waveform e o fundo. O `LookAndFeel` próprio é o que vai concretizar isso.
+
+Também está implementada a análise offline com cache: Beat This! `small0`
+(beats/downbeats e BPM), detecção de tonalidade, fallback DSP quando o ONNX
+falta, banco SQLite local sem criptografia e grades Linear/Dynamic editáveis
+por deck. A tabela Camelot é canônica (Harmonia 1..12 com A/B) e compartilhada
+entre analyzer e badge.
 
 Duas decisões de arquitetura já tomadas:
 

@@ -25,10 +25,13 @@ constexpr double fallbackSeconds = 30.0;
 
 // Downmix de um bloco multicanal para mono (media dos canais).
 void downmixToMono (const juce::AudioBuffer<float>& block,
-                    juce::AudioBuffer<float>& mono)
+                    juce::AudioBuffer<float>& mono,
+                    int numSamplesToUse = -1)
 {
     const int numChannels = block.getNumChannels();
-    const int numSamples = block.getNumSamples();
+    const int numSamples = numSamplesToUse < 0
+                         ? block.getNumSamples()
+                         : juce::jmin (numSamplesToUse, block.getNumSamples());
     mono.setSize (1, numSamples);
     float* const m = mono.getWritePointer (0);
 
@@ -197,13 +200,34 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
 
         // Le um bloco sequencialmente (sem seek: currentOffset avança).
         if (! reader->read (&block, 0, chunk, currentOffset, true, true))
-            return fail ("erro na leitura do audio");
+        {
+            // FIM DE STREAM, NAO ERRO DE MIDIA.
+            //
+            // No JUCE 9, MP3Reader::readSamples() devolve false quando nao
+            // consegue descodificar o proximo frame — inclusive no fim natural
+            // do ficheiro. O `lengthInSamples` do MP3 e uma ESTIMATIVA (vbr /
+            // bitrate) e pode ultrapassar o audio realmente descodificavel
+            // (medido no arquivo de teste: 27.136 samples ≈ 0,62 s a mais).
+            //
+            // O leitor preenche o resto do bloco com zeros. Nao ha API para
+            // saber quantos samples foram validos (AudioFormatReader nao tem
+            // getCurrentPosition()), entao descartamos este ultimo bloco e
+            // encerramos com o que ja foi descodificado. Perder < 1 bloco no
+            // fim e inofensivo para BPM/tom/waveform; falhar a faixa inteira
+            // e o bug que impedia analysis_status=done.
+            if (currentOffset <= 0)
+                return fail ("erro na leitura do audio");
 
-        // Preserva os canais originais para a waveform.
-        peakBuilder.addBlock (block, currentOffset);
+            break;
+        }
 
-        // Downmix para mono.
-        downmixToMono (block, monoBlock);
+        // Preserva os canais originais para a waveform. Passar `chunk`
+        // impedem que o ultimo bloco PARCIAL arraste samples velhos da
+        // iteracao anterior (o AudioBuffer e reutilizado cheio de 8192).
+        peakBuilder.addBlock (block, currentOffset, chunk);
+
+        // Downmix para mono, tambem limitado aos samples validos.
+        downmixToMono (block, monoBlock, chunk);
         const float* const monoData = monoBlock.getReadPointer (0);
 
         // Alimenta o frontend Beat This (mono, 22.05 kHz alvo).
@@ -231,7 +255,9 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
     result.waveformSamplesPerPoint = 1024;
     result.waveformNumChannels = numChannels;
     result.waveformSampleRate = (int) sampleRate;
-    result.waveformTotalSamples = totalSamples;
+    // Usa o total REALMENTE descodificado: o lengthInSamples do MP3 pode
+    // exceder o audio disponivel e o ultimo bloco e descartado no EOF.
+    result.waveformTotalSamples = currentOffset;
 
     // Finaliza o frontend e obtem os frames Log-Mel.
     if (! extractor.finish())

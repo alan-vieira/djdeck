@@ -90,12 +90,15 @@ void WaveformPeakBuilder::flush()
 }
 
 void WaveformPeakBuilder::addBlock (const juce::AudioBuffer<float>& block,
-                                    juce::int64 startSample)
+                                    juce::int64 startSample,
+                                    int numSamplesToUse)
 {
     jassert (numChannels > 0);
     jassert (block.getNumChannels() == numChannels);
 
-    const int numSamples = block.getNumSamples();
+    const int numSamples = numSamplesToUse < 0
+                         ? block.getNumSamples()
+                         : juce::jmin (numSamplesToUse, block.getNumSamples());
     if (numSamples <= 0)
         return;
 

@@ -46,7 +46,11 @@ public:
 
     // Acumula min/máx por canal para as janelas cobertas por `block`, cujos
     // samples começam na posição absoluta `startSample` do arquivo.
-    void addBlock (const juce::AudioBuffer<float>& block, juce::int64 startSample);
+    // `numSamplesToUse` < 0 usa o bloco inteiro. O pipeline passa a contagem
+    // valida do ultimo bloco para nao arrastar samples velhos do buffer
+    // reutilizado (Task 12).
+    void addBlock (const juce::AudioBuffer<float>& block, juce::int64 startSample,
+                   int numSamplesToUse = -1);
 
     // Fecha a janela parcial em aberto (ultima janela do arquivo). Deve ser
     // chamado antes de buildJatmBlock() para nao perder a ultima janela parcial.

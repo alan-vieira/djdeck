@@ -1533,7 +1533,7 @@ git commit -m "fix(key): use canonical camelot wheel"
 - Modify: `docs/ROADMAP.md`, `docs/DOCUMENTACAO_LAYOUT_UI.md`, `README.md`
 - Test: all `tests/*.cpp`
 
-- [ ] **Step 1: Build Debug**
+- [x] **Step 1: Build Debug**
 
 ```bash
 cmake -S . -B Builds -G "Visual Studio 17 2022" -A x64
@@ -1542,7 +1542,7 @@ cmake --build Builds --config Debug --target djdeck_tests djdeck
 
 Expected: exit 0.
 
-- [ ] **Step 2: Executar todos os testes**
+- [x] **Step 2: Executar todos os testes**
 
 ```bash
 Builds/djdeck_artefacts/Debug/djdeck_tests.exe
@@ -1550,11 +1550,11 @@ Builds/djdeck_artefacts/Debug/djdeck_tests.exe
 
 Expected: exit 0; nenhum caso marcado SKIP por erro; reportar explicitamente qualquer SKIP ambiental.
 
-- [ ] **Step 3: Validar gate negativo**
+- [x] **Step 3: Validar gate negativo**
 
 Alterar temporariamente uma asserção para valor errado, executar e confirmar exit != 0; restaurar a asserção.
 
-- [ ] **Step 4: Build Release e smoke test**
+- [x] **Step 4: Build Release e smoke test**
 
 ```bash
 cmake --build Builds --config Release --target djdeck
@@ -1562,7 +1562,7 @@ cmake --build Builds --config Release --target djdeck
 
 Executar o exe, confirmar janela renderizada, adicionar uma faixa, aguardar `analysis_status=done`, reabrir o app e confirmar persistência sem nova inferência.
 
-- [ ] **Step 5: Inspecionar banco real**
+- [x] **Step 5: Inspecionar banco real**
 
 Usar a API C/sqlite CLI somente para leitura e confirmar:
 
@@ -1575,11 +1575,11 @@ SELECT COUNT(*) FROM waveform_mipmaps;
 
 O número de `beat_grids` deve igualar o número de faixas analisadas com sucesso.
 
-- [ ] **Step 6: Atualizar documentação**
+- [x] **Step 6: Atualizar documentação**
 
 Registrar decisões: SQLite local, schema próprio, Beat This! `small0`, fallback DSP, Linear/Dynamic, cache key e limitações de sync dinâmico.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add docs/ROADMAP.md docs/DOCUMENTACAO_LAYOUT_UI.md README.md

@@ -16,6 +16,9 @@
 #include "TrackAnalysisPipeline.h"
 #include "WaveformPeakBuilder.h"
 
+#include <cstdlib>
+#include <iostream>
+
 //==============================================================================
 // Leitor que conta chamadas a read() (via readSamples) e a readMaxLevels(),
 // delegando a um reader real. Usado para verificar o contrato de uma unica
@@ -155,7 +158,95 @@ bool isLowercaseHex64 (const juce::String& s)
 } // namespace
 
 //==============================================================================
-TEST_CASE ("TrackAnalysisPipeline fallback DSP: BPM sem grade inventada",
+// Task 12, Step 4/5 — o pipeline tem de ANALISAR um MP3 REAL.
+//
+// Este caso e o que fecha o ciclo de aceitação "analysis_status=done": sem
+// ele, o smoke test do app só pode falhar. Usa o arquivo real quando existe
+// (mesma fonte que os testes de waveform) e SKIP quando não há nenhum —
+// SKIP ambiental, não erro.
+//
+// RED observado: o pipeline falhava com "erro na leitura do audio" num MP3
+// válido de 4,2 MB, porque o leitor MP3 do JUCE 9 devolve `false` no fim do
+// stream (EOF normal) e o pipeline tratava isso como erro fatal.
+//==============================================================================
+TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Task12][Pipeline]")
+{
+    // Localiza o arquivo real: env var primeiro, depois a varredura da pasta
+    // de musica. A varredura e replicada aqui (e nao importada) porque este
+    // arquivo de teste nao deve depender do TU de waveform.
+    juce::File realFile;
+
+    if (const char* env = std::getenv ("DJDECK_TEST_AUDIO"))
+    {
+        const juce::File fromEnv (env);
+        if (fromEnv.existsAsFile())
+            realFile = fromEnv;
+    }
+
+    if (! realFile.existsAsFile())
+    {
+        // ATENCAO: no JUCE 9, File::getFileExtension() devolve a extensao COM o
+        // ponto (".mp3"). Comparar com "mp3" nunca casa e faz o ficheiro real
+        // passar despercebido — foi o que escondeu os 6 testes de waveform
+        // como "SKIP ambiental" durante meses.
+        const juce::File musicRoot ("D:/");
+
+        for (const auto& dir : musicRoot.findChildFiles (juce::File::findDirectories, false))
+        {
+            for (const auto& album : dir.findChildFiles (juce::File::findDirectories, false))
+            {
+                for (const auto& f : album.findChildFiles (juce::File::findFiles, false))
+                {
+                    if (f.hasFileExtension (".mp3")
+                        && f.getFileName().contains ("Freed From Desire"))
+                    {
+                        realFile = f;
+                        break;
+                    }
+                }
+
+                if (realFile.existsAsFile())
+                    break;
+            }
+
+            if (realFile.existsAsFile())
+                break;
+        }
+    }
+
+    if (! realFile.existsAsFile())
+    {
+        std::cout << "  [Task12] nenhum MP3 real encontrado — SKIP ambiental\n";
+        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
+    }
+
+    std::cout << "  [Task12] arquivo real: " << realFile.getFullPathName().toStdString() << "\n";
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    TrackAnalysisPipeline pipeline (formatManager);
+
+    const auto result = pipeline.analyse (realFile, 1, nullptr);
+
+    // Imprime o resultado ANTES dos asserts (regra 33): um REQUIRE que aborta
+    // cedo esconde o resto do diagnostico.
+    std::cout << "  [Task12] erro=\"" << result.error.toStdString() << "\""
+              << " bpm=" << result.bpm
+              << " bpmSource=\"" << result.bpmSource.toStdString() << "\""
+              << " beats=" << result.beatGrid.beatTimesMs.size()
+              << " downbeats=" << result.beatGrid.downbeatFlags.size()
+              << " hash=" << result.contentHash.substring (0, 12).toStdString()
+              << " peaks=" << result.waveformPeaks.getSize() << "\n";
+
+    REQUIRE (result.error.isEmpty());
+    REQUIRE (result.contentHash.isNotEmpty());
+    REQUIRE (result.bpm > 0.0);
+    REQUIRE (result.waveformPeaks.getSize() > 0);
+}
+
+//==============================================================================
+TEST_CASE("TrackAnalysisPipeline fallback DSP: BPM sem grade inventada",
            "[AnalysisPipeline]")
 {
     auto formatManager = createFormatManager();

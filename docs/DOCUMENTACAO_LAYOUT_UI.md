@@ -2329,8 +2329,51 @@ Verificado na release `v0.5.0`.
 
 ## 12. Referências
 
-### Documentação
+## 11. Integração offline e armadilhas encontradas (Tasks 10–12)
 
+### 11.1 Editor de grade por deck
+
+O botão **GRID** de cada deck abre `BeatGridEditor`, posicionado por
+`Source/layout.json` (`gridEditButton1/2`, `gridEditor1/2`) — nunca por literal
+C++. A geometria atual é `y=137`, `altura=44`: o editor **não pode sobrepor a
+mini waveform**, que começa em `y=291`. Um gate geométrico em
+`tests/test_beat_grid.cpp` detecta regressão no JSON sem captura de tela.
+
+O editor expõe −10 ms, −1 ms, +1 ms, +10 ms, BPM/2, BPM×2 e o modo
+Linear/Dynamic. Toda a aritmética é delegada em `BeatGrid.cpp`; o editor não
+duplica regras. A ordem de publicação é **mutar → persistir → publicar**: se
+`saveActiveBeatGrid` falhar, a revisão não chega à big waveform.
+
+Clique na mini waveform chama `onDownbeatClicked(seconds)`, calculado como
+`(x / largura) * audioThumb.getTotalLength()`. `setDownbeat` escolhe o beat
+mais próximo.
+
+### 11.2 Badge Camelot
+
+A tabela canônica Harmonia (12 números × A/B) vive em `Source/MusicalKey.cpp`
+e é usada tanto por `KeyAnalyzer` quanto por `CamelotKeyComponent`. Ordem das
+classes do treino: `0..11 = 1A..12A` (menores), `12..23 = 1B..12B` (maiores).
+Comparação por semitônico resolve `C#/Db`, `D#/Eb`, `F#/Gb` e `A#/Bb`.
+
+### 11.3 Duas armadilhas do JUCE 9 que custaram tempo
+
+1. **`File::getFileExtension()` devolve a extensão com ponto** (`.mp3`). O
+   helper de descoberta de áudio comparava com `"mp3"`, não encontrava o
+   arquivo real e marcava 6 testes como "SKIP ambiental". Use
+   `file.hasFileExtension (".mp3")`.
+2. **Leitura MP3: `false` no fim do stream não é erro.**
+   `MP3Reader::readSamples()` devolve `false` ao esgotar os frames, e
+   `lengthInSamples` é estimativa (pode exceder o decodificável em ~0,62 s no
+   arquivo de teste). `TrackAnalysisPipeline` trata `false` após progresso como
+   EOF, descarta o último bloco e grava o total realmente decodificado em
+   `waveformTotalSamples`.
+
+Além disso, o `AudioBuffer` de 8192 samples é reutilizado entre blocos: no
+último bloco parcial é preciso passar a contagem válida a
+`WaveformPeakBuilder::addBlock` e `downmixToMono`, senão samples velhos são
+injetados nos picos.
+
+### Documentação
 - [JUCE — Tutorial: Customise the look and feel of your app](https://juce.com/tutorials/tutorial_look_and_feel_customisation/)
   — a base para `RekordboxLookAndFeel`
 - [JUCE — Tutorial: Audio thumbnails](https://juce.com/tutorials/tutorial_audio_thumbnail/)

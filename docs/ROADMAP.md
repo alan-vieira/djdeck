@@ -17,6 +17,12 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 | **TagLib** para extração de metadados | Biblioteca C++ open source e multiplataforma, com suporte a tags ID3 (MP3), Vorbis Comments (OGG/FLAC), MP4 e APE. Substitui a leitura manual de metadados. |
 | **Não usar Xwax** | Xwax é escrito em C e focado no controle via *timecode* (vinyl control). Como o projeto **não vai trabalhar com timecode**, não há razão para trazer essa dependência. |
 | **Sem DVS por enquanto** | O Digital Vinyl System exige timecode. Fica para uma fase futura, caso o controle por vinyl seja realmente desejado. |
+| **SQLite local, sem criptografia do banco** | Decisão do usuário: arquivo único em `%APPDATA%/djdeck/library.sqlite`, sem SQLCipher, sem `PRAGMA key` e sem senha de abertura. Não registrar credenciais em nenhum artefato. |
+| **Schema próprio** | `tracks`, `analysis_results`, `beat_grids` e `waveform_levels` (não `waveform_mipmaps`). Grids detectado/ativo e níveis de waveform persistidos em transações atômicas. |
+| **Beat This! `small0` como extrator** | Beats + downbeats com o contrato de pré-processamento validado contra Python; o BPM global é derivado dos beats. `model_id=beat_this_small0`. |
+| **Fallback DSP `BpmDetector`** | Falha ou ausência do ONNX degrada para o detector DSP; a importação da faixa nunca é bloqueada. `bpm_source` no banco distingue `beat_this_ml` de `dsp_fallback`. |
+| **Grades Linear e Dynamic** | Aritmética canônica em `BeatGrid.cpp`; o editor `BeatGridEditor` apenas delega. `active_grid` guarda o modo escolhido sem corromper `detected_grid`. |
+| **Cache por conteúdo** | A invalidacao usa `content_hash` (SHA-256) + tamanho + mtime. Reabrir o app não repete análise válida; importar a mesma faixa modificada invalida o cache. |
 
 ### Alternativas avaliadas para DVS / vinyl control
 
@@ -122,6 +128,28 @@ e folders aninhados.
   envelope de onsets por fluxo espectral + autocorrelação (60–200 BPM), rodando
   em thread de fundo ao importar/carregar a faixa, com fallback tag → áudio →
   placeholder `--.--`. Sem dependências externas.
+
+---
+
+## Análise offline (implementada)
+
+O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
+publica o resultado na message thread. A faixa é decodificada **uma vez por
+job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
+evita re-inferência de análise válida após reabrir o app.
+
+**Limitações conhecidas / adiadas:**
+
+- **Sincronização dinâmica entre decks fica adiada.** Esta fase entrega
+  dados, persistência e visualização (mini + big waveform); o motor deve
+  consumir a grade em uma fase separada para evitar saltos audíveis.
+- **Beat This! não é classificador de BPM.** O BPM derivado dos beats pode
+  ter ambiguidade de oitava; o resultado guarda confiança e candidatos.
+- **Licença dos dados de treino.** Código/pesos MIT, mas avaliar os dados de
+  treino antes de distribuição comercial.
+- **Mamdóm e Spleeter foram descartados** (pesos CC BY-NC-SA / custo de stems).
+- Artefato maior por causa do ONNX Runtime CPU; empacotar modelo e DLL com
+  hashes e avaliar build estático para remover a DLL.
 
 ---
 

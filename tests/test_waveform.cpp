@@ -70,8 +70,13 @@ namespace
                     {
                         for (const auto& f : album.findChildFiles (juce::File::findFiles, false))
                         {
-                            if (f.getFileExtension().equalsIgnoreCase ("mp3")
-                                 && f.getFileName().contains ("Freed From Desire"))
+                            // ATENCAO: no JUCE 9, getFileExtension() devolve a
+                            // extensao COM o ponto (".mp3"). Comparar com "mp3"
+                            // nunca casa — e foi o que fez estes 6 testes
+                            // saltarem como "ambientais" com o ficheiro real
+                            // presente em disco.
+                            if (f.hasFileExtension (".mp3")
+                                && f.getFileName().contains ("Freed From Desire"))
                             {
                                 candidates.add (f);
                             }
