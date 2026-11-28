@@ -15,8 +15,8 @@
 //   └─────┘
 //
 // A CLASSE E TAMBEM o conversor para Camelot: o formato de Harmonia usado em
-// software de DJ. A conversao fica aqui porque e a base da identificacao
-// tonal e do key lock que virao a ser implementados.
+// software de DJ. Desde a Task 11 a conversao delega em MusicalKey.h/.cpp,
+// a tabela unica compartilhada com o KeyAnalyzer (roda de 12 numeros).
 //
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §7.1.
 class CamelotKeyComponent : public juce::Component
@@ -27,9 +27,13 @@ public:
 
     void paint (juce::Graphics& g) override;
 
-    // Define o tom pelo numero Camelot (1..6) e a letra ('A' ou 'B').
+    // Define o tom pelo numero Camelot (1..12) e a letra ('A' ou 'B').
     // Numero fora da faixa = tom desconhecido.
     void setCamelotNumber (int number, char letter);
+
+    // Caminho direto: define o tom pelo codigo ja detectado ("8B", "8b",
+    // " 12a "). Codigo invalido = tom desconhecido.
+    void setCamelotCode (const juce::String& code);
 
     // Define o tom pela notacao musical classica ("C", "C#m", "Eb", ...).
     // Converte para Camelot internamente. String vazia = desconhecido.
@@ -46,7 +50,7 @@ public:
     static bool musicalKeyToCamelot (const juce::String& key, int& numberOut, char& letterOut);
 
 private:
-    int camelotNumber = 0;    // 1..6; 0 = desconhecido
+    int camelotNumber = 0;    // 1..12; 0 = desconhecido
     char camelotLetter = ' '; // 'A' ou 'B'
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CamelotKeyComponent)

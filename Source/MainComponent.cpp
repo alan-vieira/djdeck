@@ -96,7 +96,8 @@ MainComponent::MainComponent()
                                                      const juce::String& key,
                                                      int targetDeckId,
                                                      juce::int64 trackId,
-                                                     const BeatGrid& grid)
+                                                     const BeatGrid& grid,
+                                                     const juce::String& keyCamelot)
     {
         // Task 9: a grade chega do PlaylistComponent (que le o banco). Os
         // PICOS sao lidos aqui, porque a big waveform precisa do nivel 2048
@@ -113,14 +114,18 @@ MainComponent::MainComponent()
 
         // Task 9, Step 4: o deck recebe a grade CANONICA e o blob de picos,
         // para que a mini waveform NAO decodifique o arquivo de novo.
+        // Task 11: aplicar DEPOIS do loadFile — este ultimo ja converteu a key
+        // classica; o codigo detectado e a fonte mais fiel e sobrepoe essa
+        // conversao. Vazio = manter a conversao classica como fallback.
+        auto* target = (targetDeckId == 2) ? deck2.get() : deck1.get();
+
         if (targetDeckId == 1 && deck1 != nullptr)
-        {
             deck1->loadFile (url, bpm, title, artist, key, grid, peaks);
-        }
         else if (targetDeckId == 2 && deck2 != nullptr)
-        {
             deck2->loadFile (url, bpm, title, artist, key, grid, peaks);
-        }
+
+        if (target != nullptr)
+            target->setDetectedCamelot (keyCamelot);
     };
 
     // Task 9, Step 5: resultado TARDIO da analise.

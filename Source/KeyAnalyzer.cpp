@@ -1,5 +1,6 @@
 #include "KeyAnalyzer.h"
 #include "KeyModelSession.h"
+#include "MusicalKey.h"
 
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
@@ -53,28 +54,17 @@ float interpolateMagnitude (const float* fftMagnitude, int fftSize,
 } // namespace
 
 //==============================================================================
+// Task 11: as duas tabelas locais foram REMOVIDAS. A ordem das 24 classes e
+// contrato do treino e agora vive so em MusicalKey.cpp — a mesma tabela que
+// o badge usa. Duplicar essa tabela foi a causa da divergencia de rodas.
 juce::String KeyAnalyzer::classIndexToClassical (int index)
 {
-    static const char* const table[24] = {
-        "G# minor", "D# minor", "A# minor", "F minor", "C minor", "G minor",
-        "D minor", "A minor", "E minor", "B minor", "F# minor", "C# minor",
-        "B major", "F# major", "C# major", "G# major", "D# major", "A# major",
-        "F major", "C major", "G major", "D major", "A major", "E major"
-    };
-    if (index < 0 || index >= 24)
-        return {};
-    return juce::String (table[index]);
+    return musicalKeyClassicalAt (index);
 }
 
 juce::String KeyAnalyzer::classIndexToCamelot (int index)
 {
-    static const char* const table[24] = {
-        "1A", "2A", "3A", "4A", "5A", "6A", "7A", "8A", "9A", "10A", "11A", "12A",
-        "1B", "2B", "3B", "4B", "5B", "6B", "7B", "8B", "9B", "10B", "11B", "12B"
-    };
-    if (index < 0 || index >= 24)
-        return {};
-    return juce::String (table[index]);
+    return musicalKeyCamelotAt (index);
 }
 
 //==============================================================================

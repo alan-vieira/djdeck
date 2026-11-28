@@ -3,10 +3,14 @@
 
 #include "KeyAnalyzer.h"
 #include "KeyModelSession.h"
+#include "CamelotKeyComponent.h"
+#include "MusicalKey.h"
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <cmath>
+#include <iostream>
 #include <limits>
 
 //==============================================================================
@@ -425,4 +429,161 @@ TEST_CASE ("KeyAnalyzer: agregacao respeita o peso (samples validos) de cada jan
     // 1.0001e-4, ligeiramente acima de 1e-4. Margem de 1e-3 cobre o erro de
     // representacao sem afrouxar a intencao (a janela maior domina).
     REQUIRE (result.confidence == Catch::Approx (1.0f).margin (1e-3f));
+}
+
+//==============================================================================
+// Task 11 — GATE DO BUG REAL (task-11-findings.md, Fato 3).
+//
+// O analyzer produz strings como "G# minor" e "C major" (com ESPACO). O badge
+// recebe exatamente essa string via Song::key, e hoje falha em 24 de 24:
+//   - o parser so remove "m"/"min"/"maj" colados no fim, nao " minor"/
+//     " major" com espaco;
+//   - a tabela local tem 6 numeros (roda Traktor), nao os 12 da Harmonia.
+//
+// Este caso e a prova de que a deteccao de tom chega na tela. Nao e um teste
+// de tabela isolada: compara as DUAS tabelas que o produto usa, ponta a ponta.
+//==============================================================================
+TEST_CASE ("Task 11: as 24 keys do analyzer chegam ao badge com o mesmo Camelot",
+           "[Task11][KeyAnalyzer]")
+{
+    int failures = 0;
+
+    for (int i = 0; i < 24; ++i)
+    {
+        const auto classical = KeyAnalyzer::classIndexToClassical (i);
+        const auto expected  = KeyAnalyzer::classIndexToCamelot (i);
+
+        int number = 0;
+        char letter = ' ';
+        const bool ok = CamelotKeyComponent::musicalKeyToCamelot (classical, number, letter);
+        const auto code = ok ? (juce::String (number) + juce::String::charToString (letter))
+                             : juce::String ("--");
+
+        if (! ok || code != expected)
+        {
+            ++failures;
+            std::cout << "  indice=" << i
+                      << " classica=" << classical.toStdString()
+                      << " esperado=" << expected.toStdString()
+                      << " obtido=" << code.toStdString() << "\n";
+        }
+    }
+
+    // Imprime a tabela inteira ANTES dos asserts (regra 33): um REQUIRE que
+    // aborta cedo esconde as outras 23 linhas e obriga a recompilar para ve-las.
+    REQUIRE (failures == 0);
+}
+
+//==============================================================================
+TEST_CASE ("Task 11: badge aceita 1..12 e letra B devolve a tonica MAIOR",
+           "[Task11][KeyAnalyzer]")
+{
+    CamelotKeyComponent badge;
+
+    badge.setCamelotNumber (12, 'A');
+    REQUIRE (badge.getCamelotCode() == "12A"); // hoje 12 e rejeitado (guard 1..6)
+
+    badge.setCamelotNumber (8, 'B');
+    REQUIRE (badge.getCamelotCode() == "8B");
+    REQUIRE (badge.getMusicalKey() == "C major"); // hoje devolve "A" (minorTonic)
+
+    badge.setCamelotNumber (1, 'B');
+    REQUIRE (badge.getCamelotCode() == "1B");
+    REQUIRE (badge.getMusicalKey() == "B major");
+
+    badge.setCamelotNumber (13, 'A');
+    REQUIRE (badge.getCamelotCode().isEmpty()); // fora do dominio
+}
+
+//==============================================================================
+TEST_CASE ("Task 11: aliases enharmonicos e entradas invalidas", "[Task11][KeyAnalyzer]")
+{
+    struct Case { const char* input; const char* expected; };
+    const std::array<Case, 10> cases
+    { {
+        { "C#",   "3B" },   // C# maior
+        { "Db",   "3B" },   // alias bemol do mesmo grau
+        { "C#m",  "12A" },  // C# menor
+        { "Dbm",  "12A" },  // alias bemol
+        { "G# minor", "1A" }, // formato exatamente produzido pelo analyzer
+        { "C major",  "8B" },
+        { "",     nullptr },
+        { "maj",  nullptr },
+        { "min",  nullptr },
+        { "garbage", nullptr },
+    } };
+
+    for (const auto& c : cases)
+    {
+        int number = 0;
+        char letter = ' ';
+        const bool ok = CamelotKeyComponent::musicalKeyToCamelot (c.input, number, letter);
+        const auto code = ok ? (juce::String (number) + juce::String::charToString (letter))
+                             : juce::String();
+
+        INFO ("input=" << c.input);
+        if (c.expected == nullptr)
+            REQUIRE_FALSE (ok);
+        else
+        {
+            REQUIRE (ok);
+            REQUIRE (code == c.expected);
+        }
+    }
+}
+
+//==============================================================================
+TEST_CASE ("Task 11: canonicalCamelotCode normaliza e rejeita codigos invalidos",
+           "[Task11][KeyAnalyzer]")
+{
+    REQUIRE (canonicalCamelotCode ("8B") == "8B");
+    REQUIRE (canonicalCamelotCode ("8b") == "8B");
+    REQUIRE (canonicalCamelotCode (" 12a ") == "12A");
+    REQUIRE (canonicalCamelotCode ("1A") == "1A");
+
+    REQUIRE (canonicalCamelotCode ("").isEmpty());
+    REQUIRE (canonicalCamelotCode ("13B").isEmpty());
+    REQUIRE (canonicalCamelotCode ("0A").isEmpty());
+    REQUIRE (canonicalCamelotCode ("8").isEmpty());   // letra obrigatoria
+    REQUIRE (canonicalCamelotCode ("8C").isEmpty());
+    REQUIRE (canonicalCamelotCode ("garbage").isEmpty());
+}
+
+//==============================================================================
+// Idempotencia badge -> analyzer (findings, item 2): o codigo exibido no badge
+// tem de voltar a exatamente a mesma classe quando reconvertido.
+TEST_CASE ("Task 11: idempotencia classica -> Camelot -> classica nas 24 classes",
+           "[Task11][KeyAnalyzer]")
+{
+    for (int i = 0; i < 24; ++i)
+    {
+        const auto classical = musicalKeyClassicalAt (i);
+        const auto code = musicalKeyCamelotAt (i);
+
+        int number = 0;
+        char letter = ' ';
+        REQUIRE (musicalKeyToCamelot (classical, number, letter));
+        REQUIRE (juce::String (number) + juce::String::charToString (letter) == code);
+        REQUIRE (camelotToMusicalKey (number, letter) == classical);
+    }
+}
+
+//==============================================================================
+// Caminho DIRETO: o badge tambem aceita o codigo ja detectado pelo modelo,
+// sem passar pela conversao classica -> Camelot.
+TEST_CASE ("Task 11: badge aceita o codigo Camelot detectado diretamente",
+           "[Task11][KeyAnalyzer]")
+{
+    CamelotKeyComponent badge;
+
+    badge.setCamelotCode ("8b");
+    REQUIRE (badge.getCamelotCode() == "8B");
+    REQUIRE (badge.getMusicalKey() == "C major");
+
+    badge.setCamelotCode (" 11A ");
+    REQUIRE (badge.getCamelotCode() == "11A");
+    REQUIRE (badge.getMusicalKey() == "F# minor");
+
+    badge.setCamelotCode ("garbage");
+    REQUIRE (badge.getCamelotCode().isEmpty());
 }

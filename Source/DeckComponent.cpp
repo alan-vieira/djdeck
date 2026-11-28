@@ -439,12 +439,23 @@ void DeckComponent::itemDropped (const juce::DragAndDropTarget::SourceDetails& d
     if (auto* payload = PlaylistDragPayload::getFrom (details.description))
     {
         if (payload->file.existsAsFile())
+        {
             loadFileURL (juce::URL { payload->file }, payload->bpm,
                          payload->title, payload->artist, payload->key);
+            // Task 11: codigo detectado tem prioridade sobre a conversao da key
+            // classica feita dentro de loadFileURL.
+            setDetectedCamelot (payload->keyCamelot);
+        }
         // Notificar a big waveform para que ela exiba o track.
         // O drag and drop ignora o caminho do double-click, mas a big
         // waveform e notificada via onTrackLoaded definido pelo MainComponent.
     }
+}
+
+//==============================================================================
+void DeckComponent::setDetectedCamelot (const juce::String& code)
+{
+    header.setCamelotCode (code);
 }
 
 //==============================================================================

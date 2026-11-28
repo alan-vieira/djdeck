@@ -405,7 +405,9 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
         return {};
 
     const auto& song = songs.getReference (row);
-    return juce::var (new PlaylistDragPayload (song.file, song.bpm, song.title, song.artist, song.key));
+    return juce::var (new PlaylistDragPayload (song.file, song.bpm, song.title, song.artist,
+                                              song.key, song.trackId, loadActiveGrid (song.trackId),
+                                              song.keyCamelot));
 }
 
 //==============================================================================
@@ -443,7 +445,7 @@ void PlaylistComponent::loadSongAtRow(int row)
     // o MainComponent recebe tudo já resolvido.
     if (onSongSelected)
         onSongSelected (juce::URL { song.file }, song.bpm, song.title, song.artist, song.key,
-                        1, song.trackId, loadActiveGrid (song.trackId));
+                        1, song.trackId, loadActiveGrid (song.trackId), song.keyCamelot);
 }
 
 //==============================================================================

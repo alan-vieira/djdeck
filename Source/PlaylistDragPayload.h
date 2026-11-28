@@ -30,14 +30,16 @@ public:
                          juce::String artistToUse = {},
                          juce::String keyToUse = {},
                          juce::int64 trackIdToUse = -1,
-                         const BeatGrid& gridToUse = {})
+                         const BeatGrid& gridToUse = {},
+                         juce::String keyCamelotToUse = {})
         : file (std::move (fileToUse)),
           bpm (bpmToUse),
           title (std::move (titleToUse)),
           artist (std::move (artistToUse)),
           key (std::move (keyToUse)),
           trackId (trackIdToUse),
-          grid (gridToUse)
+          grid (gridToUse),
+          keyCamelot (std::move (keyCamelotToUse))
     {
     }
 
@@ -55,6 +57,10 @@ public:
     // Task 9: grade de batidas ativa da faixa (detectada ou editada pelo
     // utilizador). Vazia = sem grade.
     BeatGrid grid;
+
+    // Task 11: codigo Camelot DETECTADO pela analise offline ("8B"). Vazio =
+    // a faixa ainda nao foi analisada; o badge entao usa a key classica.
+    juce::String keyCamelot;
 
     static bool isPayload (const juce::var& value)
     {

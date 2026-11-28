@@ -43,6 +43,10 @@ public:
     void setBpm (double bpm);
     void setKey (const juce::String& key); // Set para o badge Camelot
     void setRawKey (const juce::String& key); // NEW: Set para a coluna Tom (classical notation)
+    // Task 11: caminho direto quando a analise ja forneceu o codigo Camelot.
+    // Vazio = nao altera o badge (mantem a conversao da key classica).
+    void setCamelotCode (const juce::String& code);
+
     void setTimes (double elapsed, double remaining, double duration);
 
     // Estado dos botoes.

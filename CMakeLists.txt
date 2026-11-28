@@ -322,6 +322,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/DeckPlayer.cpp
         Source/CrossfaderComponent.cpp
         Source/CamelotKeyComponent.cpp
+        Source/MusicalKey.cpp   # Task 11: tabela Camelot canonica compartilhada
         Source/DeckHeaderComponent.cpp
 
         # Task 9b: as DUAS waveforms, para o teste de coerencia entre elas

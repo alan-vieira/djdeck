@@ -78,7 +78,8 @@ public:
     // (que tem o LibraryDatabase e o song.trackId) e entregues JÁ RESOLVIDOS
     // — assim o MainComponent não precisa de saber do banco.
     std::function<void(juce::URL, double, const juce::String&, const juce::String&,
-                       const juce::String&, int, juce::int64, const BeatGrid&)> onSongSelected;
+                       const juce::String&, int, juce::int64, const BeatGrid&,
+                       const juce::String&)> onSongSelected;
 
     // Carrega a faixa de um índice (usado no duplo-clique)
     void loadSongAtRow(int row);

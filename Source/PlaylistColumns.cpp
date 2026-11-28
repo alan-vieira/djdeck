@@ -47,7 +47,7 @@ juce::String formatKey(const Song& song)
     char letter = ' ';
 
     if (CamelotKeyComponent::musicalKeyToCamelot (song.key, number, letter)
-        && number >= 1 && number <= 6
+        && number >= 1 && number <= 12
         && (letter == 'A' || letter == 'B'))
     {
         return juce::String (number) + juce::String::charToString (letter);

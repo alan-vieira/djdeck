@@ -51,6 +51,15 @@ void DeckHeaderComponent::setKey (const juce::String& key)
     repaint();
 }
 
+void DeckHeaderComponent::setCamelotCode (const juce::String& code)
+{
+    if (code.isEmpty())
+        return;
+
+    camelotKey.setCamelotCode (code);
+    repaint();
+}
+
 void DeckHeaderComponent::setRawKey (const juce::String& key)
 {
     trackKey = key;

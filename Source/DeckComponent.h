@@ -111,6 +111,10 @@ public:
     // Task 10: informa o id da faixa carregada, para persistir edicoes de grade.
     void setCurrentTrackId (juce::int64 id) { currentTrackId = id; }
 
+    // Task 11: exibe o codigo Camelot DETECTADO (sem conversao). Chamar DEPOIS
+    // de loadFile(); vazio = manter a conversao da notacao classica.
+    void setDetectedCamelot (const juce::String& code);
+
     // Task 9: aplica o resultado de uma analise que terminou
     // enquanto a faixa ja estava a tocar neste deck.
     //
