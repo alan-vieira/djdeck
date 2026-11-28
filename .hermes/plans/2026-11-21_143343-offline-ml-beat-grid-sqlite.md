@@ -1,5 +1,12 @@
 # djdeck Offline ML Beat Grid + SQLite Implementation Plan
 
+> **Documento histórico — concluído e publicado.** Executado em `main` entre as
+> tags `v0.5.0` e `v0.6.0`. As 12 tarefas foram verificadas (suíte 159/159,
+> zero SKIPs; Release OK); o resultado está em `reports/task-*-report.md` e a
+> documentação vigente em `README.md`, `docs/ROADMAP.md` e
+> `docs/DOCUMENTACAO_LAYOUT_UI.md`.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Persistir no SQLite a biblioteca, seus metadados TagLib e os resultados de uma verificação heavy que só é executada quando o usuário solicita **Verificar / Verificar novamente**. Cada job pesado abre um único `AudioFormatReader`, produz um stream mono 22,05 kHz e distribui os mesmos samples a: (1) frontend Log-Mel/ONNX do Beat This!, (2) análise de key, e (3) construtor de picos da waveform. O modelo ML produz beats e downbeats dinâmicos; o editor converte essa grade em modo Linear ou Dynamic e guarda uma revisão editável separada do resultado detectado.

@@ -167,6 +167,11 @@ void AnalysisService::runJobFor (juce::int64 trackId,
     if (cancelFlag != nullptr)
         shouldCancel.store (cancelFlag->load());
 
+    // Estado observavel: a GUI ja gravou 'queued'; a worker marca
+    // 'analyzing' ANTES de comecar, para a coluna de BPM poder animar a
+    // verificacao em andamento e nao apenas o job enfileirado.
+    (void) workerDb.updateAnalysisStatus (trackId, "analyzing", "");
+
     // 1. Analise (ML + fallback DSP + key). O pipeline aborta sozinho se a
     //    flag de cancelamento for posta a true durante a travessia.
     AnalysisResult result = runPipeline (trackId, audioFile, absolutePath, shouldCancel);

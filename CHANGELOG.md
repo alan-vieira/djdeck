@@ -7,6 +7,38 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.6.0] — 2026-11-28
+
+Release focada na análise offline, na grade editável e na coerência temporal entre áudio e UI.
+
+### Adicionado
+
+- **Indicador de atividade na verificação** — pontos giratórios na coluna BPM enquanto a faixa está `queued` ou `analyzing`. A worker passa a gravar o status `analyzing` ao iniciar o job, para a UI distinguir "na fila" de "em análise".
+- **Análise offline em SQLite** — `AnalysisService` (uma worker, conexão própria) verifica uma faixa sob comando explícito **Verificar / Verificar novamente**. Um único `AudioFormatReader` alimenta BPM, grade de beats/downbeats, tonalidade e picos de waveform, em blocos de 8192 samples.
+- **Beat This! `small0` via ONNX Runtime** — beats e downbeats com contrato de pré-processamento validado contra Python; `bpm_source=beat_this_ml` e `model_id=beat_this_small0` no banco.
+- **Detecção de tonalidade offline** — `KeyAnalyzer` com modelo KeyNet e tabela Camelot canônica Harmonia (12 números × A/B) compartilhada entre analisador e badge.
+- **Editor de grade por deck** — botão GRID com nudge ±1/±10 ms, BPM ×2/÷2 e alternância Linear/Dynamic; clique na mini waveform reposiciona o downbeat. Arquitetura delegada em `BeatGrid.cpp`, com persistência antes da publicação.
+- **Persistência transacional** — `tracks`, `analysis_results`, `beat_grids` (detectado + ativo) e `waveform_levels` gravados em uma transação; importar ou reabrir nunca dispara análise.
+
+### Alterado
+
+- **Alinhamento waveform/VU/áudio** — posição audível única como referência; o lead do transporte passou a ser derivado do mecanismo do JUCE (≈0,136 ms), não de uma constante interpolada.
+- **Documentação** — README, ROADMAP, guia de layout e planos reconciliados com o estado implementado; relatórios por tarefa em `reports/`.
+
+### Corrigido
+
+- **BPM não aparecia no jog ao carregar faixa com BPM** — quando o valor vinha do TagLib dentro de `loadFileURL` (arraste de arquivo sem payload), o header era atualizado mas o jog ficava em `--.--`. Ambos agora leem `player->getBpm()` ao final do carregamento.
+- **Editor de grade aberto ao iniciar** — `addAndMakeVisible()` reaplicava `setVisible(true)` depois do construtor esconder o editor; trocado por `addChildComponent()`, o botão GRID passa a ser o único a abri-lo.
+- **Descoberta de áudio real nos testes** — `File::getFileExtension()` devolve `.mp3` com ponto no JUCE 9; os 6 testes que saltavam como "ambientais" agora rodam (suíte 158/158, zero SKIPs).
+- **Fim de arquivo MP3 tratado como erro** — `MP3Reader::readSamples()` devolve `false` no EOF e `lengthInSamples` é estimativa; o pipeline agora encerra no fim real e reporta o total decodificado. Blocos parciais não arrastam samples velhos para os picos.
+- **Badge Camelot** — duas rodas divergentes unificadas; 24/24 tonalidades passam a aparecer corretamente.
+
+### Versão
+
+- `CMakeLists.txt` e `Source/Main.cpp` atualizados de `0.5.0` para `0.6.0` (`ProjectInfo::versionNumber` de `500` para `600`).
+
+---
+
 ## [0.5.0] — 2026-11-20
 
 Release focada na centralização do layout e na reformulação visual do cabeçalho dos decks.
@@ -285,6 +317,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.6.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.0
 [0.5.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.5.0
 [0.4.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.4.0
 [0.3.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.3.1

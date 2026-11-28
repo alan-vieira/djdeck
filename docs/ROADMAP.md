@@ -66,9 +66,10 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 - [x] Atualizar a posição da faixa — o playhead já se move em tempo real
       (timer de ~30 fps no `DeckComponent`).
-- [ ] **Feedback visual de amplitude ou “power spectrum”** — hoje a waveform é
-  estática; o objetivo é exibir o espectro/amplitude em tempo real durante a
-  reprodução.
+- [x] **Sincronização visual das waveforms com o áudio audível** — VU e waveforms
+  derivam da mesma posição audível; `getAudiblePositionInSeconds()` no deck.
+- [ ] **Feedback visual de amplitude ou “power spectrum”** — exibir o
+  espectro/amplitude em tempo real durante a reprodução.
 
 ---
 
@@ -83,12 +84,12 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
       TagLib v2.3.2 integrado via `FetchContent`, com build estático e o
       mesmo runtime `/MT` do app. Le e escreve tags ID3 (MP3), Vorbis
       Comments (OGG/FLAC/Opus), MP4 (M4A) e APE.
-- [x] **Persistir a biblioteca** — gravada em XML no diretório de dados da
-      aplicação (`%APPDATA%/djdeck/library.xml`), com escrita atômica
-      (arquivo temporário + rename). Faixas cujo arquivo não existe mais são
-      ignoradas na carga; os metadados são relidos do disco. O parsing de XML
-      é envolvido em `try/catch` para não derrubar o app se o arquivo estiver
-      corrompido.
+- [x] **Persistir a biblioteca** — gravada em SQLite em
+      `%APPDATA%/djdeck/library.sqlite`, com tabelas `tracks`,
+      `analysis_results`, `beat_grids` e `waveform_levels`. O `library.xml`
+      legado do próprio djdeck é migrado uma vez, sem apagar o original
+      (renomeado para `.migrated`). Faixas cujo arquivo não existe mais são
+      ignoradas na carga. Banco padrão local, sem criptografia.
 
 #### Como os projetos de referência persistem
 
@@ -97,17 +98,18 @@ Comparação com `TheAudioProgrammer/juceDjApp` e `dubstep-warrior/DJDecks`
 
 | | juceDjApp | DJDecks | djdeck |
 |---|---|---|---|
-| Formato | XML (`XmlElement`) | XML (`ValueTree` → `writeToStream`) | XML (`XmlElement`) |
-| Local | `~/Music/TAP DJ App/Playlist.xml` | caminho **hardcoded** `C:/Otodecks/...` | `%APPDATA%/djdeck/library.xml` |
+| Formato | XML (`XmlElement`) | XML (`ValueTree` → `writeToStream`) | SQLite (tabelas normalizadas) |
+| Local | `~/Music/TAP DJ App/Playlist.xml` | caminho **hardcoded** `C:/Otodecks/...` | `%APPDATA%/djdeck/library.sqlite` |
 | Grava quando | ao adicionar faixa | só no destructor | ao adicionar **e** no destructor |
 | Metadados | TagLib (`TagReader`) | — | TagLib (`TagLibReader`) |
 | Estrutura | `TABLE_DATA` → `HEADERS`/`COLUMN` + `LIBRARY`/`AUDIOFILE` | `ValueTree("main")` → pastas → faixas | `djdeckLibrary` → `track` |
 
-Três lições aplicadas:
-1. **XML** é o formato que os dois usam — mantém o djdeck alinhado.
-2. **`writeTo()`** no lugar de `writeToFile()` (depreciada no JUCE 9).
-3. **Gravar ao adicionar, não só no destructor** — o DJDecks perde a lista
+Lições aplicadas (a comparação acima registra o estado histórico dos projetos de referência):
+1. **Gravar ao adicionar, não só no destructor** — o DJDecks perde a lista
    montada se o app cair; o djdeck grava nos dois momentos.
+2. **Banco próprio para dados derivados** — o SQLite permite gravar análise,
+   grade e picos atomicamente, o que XML não oferece.
+3. **Migração do próprio `library.xml`**, nunca de biblioteca de software de DJ externo.
 
 O `juce::ValueTree` do DJDecks é uma abstração de árvore mais elegante que o
 `XmlElement` cru. Fica como melhoria futura se a biblioteca ganhar playlists
@@ -125,13 +127,25 @@ e folders aninhados.
       gravar no arquivo depende de definir em qual tag (o Rekordbox usa o
       banco `ANLZ`, não tags de texto).
 - [x] **Detecção de BPM por áudio** — detector próprio em JUCE (`Source/BpmDetector.h/.cpp`):
-  envelope de onsets por fluxo espectral + autocorrelação (60–200 BPM), rodando
-  em thread de fundo ao importar/carregar a faixa, com fallback tag → áudio →
-  placeholder `--.--`. Sem dependências externas.
+  envelope de onsets por fluxo espectral + autocorrelação (60–200 BPM), com
+  fallback tag → áudio → placeholder `--.--`, usado também quando o modelo ML
+  não está disponível (`bpm_source=fallback_dsp`).
+- [x] **BPM e grade detectados carregados nos decks** — `Task 9`: o deck
+  restaura BPM e grade persistidos ao carregar uma faixa.
+- [x] **Editor de grade Linear/Dynamic** — `Task 10`: nudge, ×2/÷2, troca de
+  modo e clique na mini waveform; mutar → persistir → publicar.
+- [x] **Tabela Camelot canônica** — `Task 11`: uma única roda Harmonia compartilhada.
 
 ---
 
 ## Análise offline (implementada)
+
+**Entregas da v0.6.0:**
+
+- [x] Pipeline de uma decodificação com fallback DSP (Task 7)
+- [x] Detecção de tonalidade offline via KeyNet/ONNX (Task 7b)
+- [x] `AnalysisService` e persistência transacional (Task 8)
+- [x] Verificação final, documentação e artefato Release (Task 12)
 
 O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por

@@ -126,8 +126,9 @@ DeckComponent::DeckComponent (int deckId,
     // O editor e um overlay que so aparece no deck alvo, quando o usuario
     // aperta GRID. Nao tem timer proprio: reage a cliques nos botoes.
     gridEditor = std::make_unique<BeatGridEditor>();
-    gridEditor->setVisible (false);
-    addAndMakeVisible (*gridEditor);
+    // addAndMakeVisible() chama setVisible(true) internamente: esconder ANTES
+    // dela nao adianta. Adicione como filho oculto e deixe o botao GRID abrir.
+    addChildComponent (*gridEditor);
 
     // Qualquer acao no editor dispara a publicacao para o MainComponent, que
     // persiste e replica a revisao na big waveform. O deck so encaminha —
@@ -638,6 +639,11 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     header.setKey (localKey);
     header.setRawKey (localKey);
     header.setBpm (player->getBpm());
+    // O jog e atualizado AQUI tambem: a sobrecarga publica loadFile() ja
+    // recebeu o BPM, mas o fallback do TagLib acima pode t-lo descoberto
+    // depois (drag de arquivo sem payload) e o jog ficaria em "--.--"
+    // enquanto o header mostrava o valor correto.
+    jogWheel.setBpm (player->getBpm());
 
     // Task 9b: o header e atualizado imediatamente com a posicao AUDIVEL
     // (a faixa acabou de carregar, entao a posicao e ~0). O timer unico do

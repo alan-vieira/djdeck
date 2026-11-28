@@ -76,6 +76,8 @@ PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToU
         }
 
         playlistTable.updateContent();
+        if (! hasActiveVerification())
+            stopTimer();
     });
 
     // Carrega a biblioteca persistida do disco.
@@ -229,6 +231,12 @@ void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId
                                     : djdeck::layout::colours::Tertiary);
         g.drawText (formatBpm (song.bpm), 2, 0, width - 4, height,
                     juce::Justification::centredLeft, true);
+
+        // Verificacao em andamento: pontos giratorios ao lado do BPM.
+        // Sem isso o unico sinal e o proprio valor final, e o usuario nao
+        // sabe se o clique em "Verificar" teve efeito.
+        if (song.analysisStatus == "queued" || song.analysisStatus == "analyzing")
+            drawActivityIndicator (g, width, height);
         break;
 
     case tempoColumn:
@@ -246,6 +254,44 @@ void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId
         break;
 
     default: break;
+    }
+}
+
+//==============================================================================
+// Indicador de atividade da verificacao offline.
+bool PlaylistComponent::hasActiveVerification() const
+{
+    for (const auto& song : songs)
+        if (song.analysisStatus == "queued" || song.analysisStatus == "analyzing")
+            return true;
+    return false;
+}
+
+void PlaylistComponent::timerCallback()
+{
+    if (! hasActiveVerification())
+        stopTimer();
+
+    ++animationFrame;
+    playlistTable.repaint();
+}
+
+void PlaylistComponent::drawActivityIndicator (juce::Graphics& g, int width, int height)
+{
+    constexpr int numDots = 8;
+    const auto cx = static_cast<float> (width) - 10.0f;
+    const auto cy = static_cast<float> (height) * 0.5f;
+    constexpr float radius = 3.5f;
+    const auto active = animationFrame % numDots;
+
+    for (int i = 0; i < numDots; ++i)
+    {
+        const auto angle = juce::MathConstants<float>::twoPi * static_cast<float> (i)
+                         / static_cast<float> (numDots);
+        const auto x = cx + std::cos (angle) * radius;
+        const auto y = cy + std::sin (angle) * radius;
+        g.setColour (djdeck::layout::colours::Primary.withAlpha (i == active ? 1.0f : 0.22f));
+        g.fillEllipse (x - 1.3f, y - 1.3f, 2.6f, 2.6f);
     }
 }
 
@@ -556,6 +602,8 @@ void PlaylistComponent::submitVerificationFor (int row)
     song.analysisError.clear();
 
     playlistTable.updateContent();
+    if (! isTimerRunning())
+        startTimerHz (12);   // ~83 ms por quadro do indicador
 
     // Entrega o job ao servico: corre na worker e devolve o resultado na
     // message thread (callback instalado no construtor).

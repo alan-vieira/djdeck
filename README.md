@@ -4,9 +4,9 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 > Projeto **independente**, com identidade e roadmap próprios. A estrutura dos decks e da playlist foi inspirada no [TheAudioProgrammer/juceDjApp](https://github.com/TheAudioProgrammer/juceDjApp).
 
-![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-21)
+![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-28)
 
-> **Status:** `v0.5.0` — release com a UI centralizada em `Source/layout.json`, codegen C++ do layout, alinhamento geométrico com o Figma/HTML, cabeçalho dos decks com placeholder de capa, BPM e tom em colunas separadas, SYNC/MASTER empilhados, propagação da key musical e testes automatizados.
+> **Status:** `v0.6.0` — release com análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck, tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, e interface centralizada em `Source/layout.json`.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
@@ -44,14 +44,17 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Cabeçalho do deck com capa/arte placeholder, BPM e tom separados | ✅ Funcionando — BPM 70% / tom 30%, SYNC e MASTER empilhados |
 | Layout centralizado em JSON com codegen C++ | ✅ Funcionando — `Source/layout.json` → `Source/LayoutConfig.hpp` |
 | Carregamento via FileInputSource (sem ler arquivo inteiro em memória) | ✅ Funcionando |
-| Playlist com título / artista, álbum, gênero, rating e duração | ✅ Funcionando (via TagLib) — metadados extraídos e persistidos em `library.xml` |
+| Playlist com título / artista, álbum, gênero, rating e duração | ✅ Funcionando (via TagLib) — metadados extraídos e persistidos em `library.sqlite` |
 | Arrastar faixa da playlist para um deck | ✅ Funcionando |
 | Duplo-clique na playlist carrega no Deck 1 | ✅ Funcionando |
 | Arrastar arquivo do Explorer para a playlist | ✅ Funcionando |
 | Arrastar arquivo do Explorer para um deck | ✅ Funcionando |
 | Diálogo de configuração de áudio (device / sample rate / buffer size) | ✅ Funcionando |
 | Detecção de troca de dispositivo de áudio | ✅ Funcionando (apenas loga) |
-| Testes automatizados (Catch2) | ✅ Implementados |
+| Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
+| Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo e clique na mini waveform |
+| Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
+| Testes automatizados (Catch2) | ✅ Implementados — 159 casos, zero SKIPs |
 
 ### Formatos de áudio suportados
 
@@ -210,7 +213,7 @@ arquivo → AudioFormatReader → AudioFormatReaderSource → AudioTransportSour
 
 Alguns pontos que exigem atenção ao mexer no código:
 
-- **Versão:** definida como `0.5.0` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString`).
+- **Versão:** definida como `0.6.0` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 600`).
 - **`MainComponent` herda de `juce::DragAndDropContainer`.** Ele é um *mixin* (não deriva de `Component`), então convive com `juce::AudioAppComponent`. É ele que fornece `startDragging()` e roteia os eventos de drop.
 - **`setSize()` vem depois de `addAndMakeVisible()`.** `setSize()` dispara `resized()`, e é `resized()` que distribui os bounds entre os filhos. Chamar `setSize()` antes dos filhos existirem resulta em **tela preta**.
 - **`juce::Array::getUnchecked()` e `operator[]` retornam por valor** no JUCE 9. Pegar o endereço (`&`) de um deles gera um ponteiro para um temporário. Use `getReference()`.
@@ -225,6 +228,8 @@ Alguns pontos que exigem atenção ao mexer no código:
 - **`File::getFileExtension()` no JUCE 9 devolve a extensão COM ponto** (`.mp3`). Comparar com `"mp3"` nunca casa: foi o que fez os 6 testes de waveform saltarem como "ambientais" com o arquivo real presente em disco. Use `hasFileExtension (".mp3")`.
 - **Fim de arquivo MP3 não é erro.** `MP3Reader::readSamples()` devolve `false` quando não há mais frames, e `lengthInSamples` é uma estimativa que pode exceder o decodificável (medido: 27.136 samples ≈ 0,62 s a mais). `TrackAnalysisPipeline` trata `false` após progresso como EOF, descarta o último bloco e reporta o total realmente decodificado.
 - **Bloco parcial:** `AudioBuffer` é reutilizado; `WaveformPeakBuilder::addBlock` e `downmixToMono` recebem a contagem válida para não arrastar samples da iteração anterior.
+- **BPM no jog:** ao carregar uma faixa, header e jog leem `player->getBpm()` **após** o fallback do TagLib — atualizar só o header deixa o jog em `--.--`.
+- **Visibilidade de componentes:** `addAndMakeVisible()` chama `setVisible(true)`; para um overlay que começa oculto use `addChildComponent()`.
 
 ---
 

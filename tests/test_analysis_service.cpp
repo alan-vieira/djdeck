@@ -320,6 +320,63 @@ TEST_CASE ("AnalysisService: um job falhado nao persiste blobs parciais", "[anal
 }
 
 //==============================================================================
+// A GUI precisa distinguir "na fila" de "a analisar" para animar a coluna
+// de BPM. A worker marca 'analyzing' ANTES de entrar no pipeline; o teste
+// segura o duble ate a GUI conseguir ler o status interm-diario.
+TEST_CASE ("AnalysisService: a faixa fica 'analyzing' enquanto o job corre", "[analysis][task12b]")
+{
+    const auto dbFile = tempDbFile ("djdeck_analysis_service_analyzing.sqlite");
+    const auto audioFile = tempAudioFile ("djdeck_analysis_service_analyzing.wav");
+
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+    const auto trackId = insertTrack (db, audioFile);
+    REQUIRE (trackId > 0);
+
+    AnalysisService service (dbFile);
+    std::atomic<bool> insidePipeline { false };
+    std::atomic<bool> releasePipeline { false };
+    std::atomic<bool> callbackReceived { false };
+
+    service.setPipelineForTest ([&] (juce::int64 id, const juce::File& file,
+                                      const juce::String&, const std::atomic<bool>&)
+    {
+        insidePipeline.store (true);
+        while (! releasePipeline.load())
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        return syntheticResult (id, file);
+    });
+    service.setCompletionCallback ([&] (const AnalysisResult&) { callbackReceived.store (true); });
+
+    REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName()));
+    REQUIRE (pumpUntil ([&] { return insidePipeline.load(); }));
+
+    juce::String statusDurante;
+    REQUIRE (pumpUntil ([&]
+    {
+        const auto tracks = db.loadTracks();
+        if (tracks.size() != 1)
+            return false;
+        statusDurante = tracks[0].analysisStatus;
+        return statusDurante == "analyzing";
+    }));
+
+    std::fprintf (stderr, "[Task12b] status durante a analise = \"%s\" (esperado: analyzing)\n",
+                  statusDurante.toRawUTF8());
+
+    releasePipeline.store (true);
+    REQUIRE (pumpUntil ([&] { return callbackReceived.load(); }));
+
+    const auto tracks = db.loadTracks();
+    REQUIRE (tracks.size() == 1);
+    REQUIRE (tracks[0].analysisStatus == "done");
+
+    db.close();
+    audioFile.deleteFile();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
 TEST_CASE ("AnalysisService: submit recusa um trackId invalido", "[analysis][task8]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_invalid.sqlite");

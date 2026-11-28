@@ -20,7 +20,8 @@
 class PlaylistComponent : public juce::Component,
                           public juce::TableListBoxModel,
                           public juce::Button::Listener,
-                          public juce::FileDragAndDropTarget
+                          public juce::FileDragAndDropTarget,
+                          public juce::Timer
 {
 public:
     // O formatManager e usado para decodificar o audio na deteccao de BPM por
@@ -36,6 +37,10 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+
+    // Animação da verificação em andamento: só ativa enquanto houver
+    // faixa 'queued' ou 'analyzing'; para sozinha quando a última termina.
+    void timerCallback() override;
 
     // TableListBoxModel
     int getNumRows() override;
@@ -117,6 +122,12 @@ private:
     // entrega o job ao AnalysisService.
     void submitVerificationFor (int row);
 
+    // Verdadeiro enquanto alguma faixa esta enfileirada ou em analise.
+    bool hasActiveVerification() const;
+
+    // Desenha o indicador de atividade (pontos giratorios) na coluna de BPM.
+    void drawActivityIndicator (juce::Graphics& g, int width, int height);
+
     // Carrega a biblioteca persistida do disco.
     void loadLibrary();
 
@@ -128,6 +139,7 @@ private:
 
     juce::Array<Song> songs;
     int selectedRow = -1;
+    int animationFrame = 0;   // fase do indicador de atividade
 
     // Leitor de metadados (TagLib). Compartilhado entre as faixas.
     TagLibReader metadataReader;
