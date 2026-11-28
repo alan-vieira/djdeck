@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.6.0)
+project(djdeck VERSION 0.6.1)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -310,6 +310,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_waveform.cpp
         tests/test_bpm_detector.cpp
         tests/test_deckheader.cpp
+        tests/test_jog_wheel.cpp
         tests/test_library_database.cpp
         tests/test_beat_grid.cpp
         tests/test_beat_this_feature.cpp
@@ -324,6 +325,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/CamelotKeyComponent.cpp
         Source/MusicalKey.cpp   # Task 11: tabela Camelot canonica compartilhada
         Source/DeckHeaderComponent.cpp
+        Source/JogWheelComponent.cpp
 
         # Task 9b: as DUAS waveforms, para o teste de coerencia entre elas
         # (brief da Task 9b, teste 2b). Sao adicionadas — nunca substituem.

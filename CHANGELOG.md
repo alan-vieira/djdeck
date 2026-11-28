@@ -7,6 +7,30 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.6.1] — 2026-11-28
+
+Correções de UI pointedas pelo usuário sobre a v0.6.0: grade de beats, notação Camelot no deck e BPM efetivo no jog.
+
+### Corrigido
+
+- **A grade de beats não aparecia nas faixas carregadas** — no arraste da playlist para o deck, o payload já carregava a grade ativa (553 marcadores lidos do banco) mas `DeckComponent::itemDropped` chamava `loadFileURL` com apenas 5 argumentos e **descartava grade e picos**. O drop agora passa `payload->grid`, registra o `trackId` e entrega os picos persistidos.
+- **Arraste de arquivo do Explorer carregava sem grade** — o drop externo resolvia a faixa na biblioteca e passava a usar o mesmo caminho do duplo-clique (metadata, trackId, grade ativa e picos).
+- **Tom do deck em notação clássica** — a coluna Tom do cabeçalho mostrava `E m`/`G m` (TagLib). Agora mostra sempre Camelot (`12B`, `6A`, `1A`), com o código detectado pela análise sobrepondo a conversão da tag.
+- **BPM do jog não variava com o pitch** — o slider de pitch atualizava só a taxa de reprodução; o disco continuava com o BPM original. O jog passou a mostrar o BPM efetivo (base × (1 + pitch/100)) e o arrasto no modo PITCH move slider, velocidade e leitura do disco.
+- **Palavra `TOUCH` no rodapé do jog** — removida; o indicador de modo ocupava espaço sem informação útil.
+
+### Adicionado
+
+- **SYNC casa o tempo dos decks** — acionar SYNC ajusta o pitch do deck para igualar o BPM efetivo do outro deck; o novo valor aparece imediatamente no jog. (Casamento de tempo, não de beat: o alinhamento de fase continua fora do escopo.)
+- **Barras de grade mais legíveis** — batidas a 1,5 px com 62% de opacidade e downbeats a 3 px, tanto na big waveform quanto na mini waveform do deck.
+
+### Verificação
+
+- Suíte Catch2: **161 casos, 161 aprovados, zero SKIPs, 130.141 asserções**, exit 0 (inclui os novos casos de BPM efetivo no jog e de Camelot no cabeçalho).
+- Release e Debug compilados com exit 0; `git diff --check` limpo.
+
+---
+
 ## [0.6.0] — 2026-11-28
 
 Release focada na análise offline, na grade editável e na coerência temporal entre áudio e UI.

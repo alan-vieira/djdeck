@@ -48,6 +48,10 @@ void DeckHeaderComponent::setBpm (double newBpm)
 void DeckHeaderComponent::setKey (const juce::String& key)
 {
     camelotKey.setMusicalKey (key);
+    // A coluna Tom do header usa SEMPRE notacao Camelot. Se a conversao
+    // falhar, mantemos o texto original para nao perder informacao.
+    const auto code = camelotKey.getCamelotCode();
+    trackKey = code.isNotEmpty() ? code : key;
     repaint();
 }
 
@@ -57,12 +61,19 @@ void DeckHeaderComponent::setCamelotCode (const juce::String& code)
         return;
 
     camelotKey.setCamelotCode (code);
+    const auto canonical = camelotKey.getCamelotCode();
+    trackKey = canonical.isNotEmpty() ? canonical : code;
     repaint();
 }
 
 void DeckHeaderComponent::setRawKey (const juce::String& key)
 {
-    trackKey = key;
+    // `raw` e a chave classica lida do TagLib; o display do deck e Camelot.
+    int number = 0;
+    char letter = ' ';
+    trackKey = CamelotKeyComponent::musicalKeyToCamelot (key, number, letter)
+             ? juce::String (number) + juce::String::charToString (letter)
+             : key;
     repaint();
 }
 

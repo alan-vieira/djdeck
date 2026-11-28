@@ -142,6 +142,15 @@ public:
     std::function<void (int deckId, const juce::URL&, const BeatGrid&,
                         const juce::MemoryBlock&)> onTrackLoaded;
 
+    // Drop de arquivo do sistema operacional. Se definido, o MainComponent
+    // resolve a faixa na biblioteca e carrega com metadata + grade ativa;
+    // sem ele o deck cai no caminho antigo (somente URL, sem grade).
+    std::function<void (int deckId, const juce::File&)> onExternalFileDrop;
+
+    // Notificado apos um drop interno da playlist: o deck ja recebeu o
+    // trackId, e o coordenador pode entregar os picos persistidos.
+    std::function<void (int deckId, juce::int64 trackId)> onTrackIdResolved;
+
     // Notificado quando o BPM desta faixa e detectado por analise de audio.
     std::function<void (int deckId, double bpm)> onBpmDetected;
 
@@ -152,6 +161,14 @@ public:
 
     DeckPlayer* getPlayer() const { return player; }
     int getDeckId() const { return id; }
+
+    // Necessario para ligar o botao SYNC do header ao tempo do outro deck.
+    DeckHeaderComponent& getHeader() { return header; }
+
+    // Pitch efetivo (-16..+16) e BPM resultante mostrado no jog.
+    double getPitchPercent() const { return jogWheel.getPitchPercent(); }
+    double getEffectiveBpm() const { return jogWheel.getEffectiveBpm(); }
+    void setPitchPercent (double percent);
 
 private:
     void loadFileURL (juce::URL audioURL, double bpm = 0.0,

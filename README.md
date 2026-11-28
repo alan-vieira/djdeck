@@ -54,7 +54,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo e clique na mini waveform |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 159 casos, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 161 casos, zero SKIPs |
 
 ### Formatos de áudio suportados
 
@@ -229,6 +229,9 @@ Alguns pontos que exigem atenção ao mexer no código:
 - **Fim de arquivo MP3 não é erro.** `MP3Reader::readSamples()` devolve `false` quando não há mais frames, e `lengthInSamples` é uma estimativa que pode exceder o decodificável (medido: 27.136 samples ≈ 0,62 s a mais). `TrackAnalysisPipeline` trata `false` após progresso como EOF, descarta o último bloco e reporta o total realmente decodificado.
 - **Bloco parcial:** `AudioBuffer` é reutilizado; `WaveformPeakBuilder::addBlock` e `downmixToMono` recebem a contagem válida para não arrastar samples da iteração anterior.
 - **BPM no jog:** ao carregar uma faixa, header e jog leem `player->getBpm()` **após** o fallback do TagLib — atualizar só o header deixa o jog em `--.--`.
+- **BPM efetivo no jog:** o valor desenhado no disco é `bpm × (1 + pitch/100)`. O slider de pitch precisa chamar `jogWheel.setPitchPercent()` para o disco acompanhar.
+- **Grade no drag:** o `PlaylistDragPayload` carrega a grade ativa e o `trackId`; `itemDropped` precisa repassá-los — omiti-los deixa a faixa sem barras de beat apesar da análise concluída.
+- **Tom no deck:** a coluna Tom do cabeçalho é sempre Camelot (`setKey`/`setRawKey` convertem; `setCamelotCode` sobrepõe).
 - **Visibilidade de componentes:** `addAndMakeVisible()` chama `setVisible(true)`; para um overlay que começa oculto use `addChildComponent()`.
 
 ---

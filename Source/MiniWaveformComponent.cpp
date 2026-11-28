@@ -100,8 +100,9 @@ void MiniWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectang
     const auto top = static_cast<float> (area.getY());
     const auto bottom = static_cast<float> (area.getBottom());
 
-    // Batidas finas
-    g.setColour (djdeck::layout::colours::Beatgrid.withAlpha (0.35f));
+    // Batidas finas — mesma visibilidade da big waveform (o grid tem de
+    // ser legivel tanto no topo quanto na mini waveform do deck).
+    g.setColour (djdeck::layout::colours::Beatgrid.withAlpha (0.62f));
 
     for (const auto& beat : beatGrid)
     {
@@ -111,7 +112,7 @@ void MiniWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectang
         const auto x = static_cast<float> (area.getX()) + static_cast<float> (beat.timeSeconds * pxPerSecond);
 
         if (x >= static_cast<float> (area.getX()) && x < static_cast<float> (area.getRight()))
-            g.drawLine (x, top, x, bottom, 1.0f);
+            g.drawLine (x, top, x, bottom, 1.5f);
     }
 
     // Downbeats
@@ -125,7 +126,7 @@ void MiniWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectang
         const auto x = static_cast<float> (area.getX()) + static_cast<float> (beat.timeSeconds * pxPerSecond);
 
         if (x >= static_cast<float> (area.getX()) && x < static_cast<float> (area.getRight()))
-            g.drawLine (x, top, x, bottom, 2.0f);
+            g.drawLine (x, top, x, bottom, 3.0f);
     }
 }
 

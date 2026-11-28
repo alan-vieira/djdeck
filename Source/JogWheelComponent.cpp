@@ -91,6 +91,8 @@ void JogWheelComponent::mouseDrag (const juce::MouseEvent& e)
         const auto change = -e.getDistanceFromDragStartY() * 0.5f;
 
         pitchPercent = juce::jlimit (-100.0f, 100.0f, pitchPercent + change);
+        if (onPitchChanged != nullptr)
+            onPitchChanged (pitchPercent);
         repaint();
         return;
     }
@@ -213,9 +215,6 @@ void JogWheelComponent::paint (juce::Graphics& g)
                                                    (int) pitchArea.getWidth(), (int) pitchArea.getHeight()),
                 juce::Justification::centred, true);
 
-    // Indicador do modo, no rodape do disco.
-    g.setFont (juce::Font (juce::FontOptions ("Inter", 9.0f, juce::Font::plain)));
-    g.setColour (djdeck::layout::colours::Tertiary);
-    g.drawText (mode == Mode::touch ? "TOUCH" : "PITCH",
-                getLocalBounds().removeFromBottom (12), juce::Justification::centred, true);
+    // Sem rotulo de modo no jog: "TOUCH"/"PITCH" ocupavam o rodape do disco
+    // sem informacao util (o modo ja e visivel pelo comportamento do jog).
 }

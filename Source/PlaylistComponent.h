@@ -86,8 +86,14 @@ public:
                        const juce::String&, int, juce::int64, const BeatGrid&,
                        const juce::String&)> onSongSelected;
 
-    // Carrega a faixa de um índice (usado no duplo-clique)
+    // Carrega a faixa de um indice (usado no duplo-clique)
     void loadSongAtRow(int row);
+
+    // Carrega um arquivo do sistema (arraste do Explorer) no deck indicado.
+    // O arquivo e registrado na biblioteca se ainda nao estiver, e a grade
+    // ativa e lida do banco da MESMA forma do duplo-clique — sem isso o drop
+    // externo tocava a faixa com BPM/TagLib mas SEM barras de beat.
+    void loadSongByFile (const juce::File& file, int targetDeckId);
 
     // MouseListener - duplo-clique numa linha carrega a faixa no deck 1
     void mouseDoubleClick (const juce::MouseEvent& event) override;
@@ -127,6 +133,13 @@ private:
 
     // Desenha o indicador de atividade (pontos giratorios) na coluna de BPM.
     void drawActivityIndicator (juce::Graphics& g, int width, int height);
+
+    // Indice da faixa pelo caminho do arquivo (-1 se ausente). Comparacao
+    // case-insensitive: no Windows o Explorer pode mudar apenas a caixa.
+    int indexOfFile (const juce::File& file) const;
+
+    // Carrega a linha `row` no deck `targetDeckId`.
+    void loadSongAtRow (int row, int targetDeckId);
 
     // Carrega a biblioteca persistida do disco.
     void loadLibrary();

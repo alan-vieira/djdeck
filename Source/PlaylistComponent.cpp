@@ -478,20 +478,55 @@ BeatGrid PlaylistComponent::loadActiveGrid (juce::int64 trackId) const
 //==============================================================================
 void PlaylistComponent::loadSongAtRow(int row)
 {
+    loadSongAtRow (row, 1);
+}
+
+void PlaylistComponent::loadSongAtRow (int row, int targetDeckId)
+{
     if (row < 0 || row >= songs.size())
         return;
 
     const auto& song = songs.getReference (row);
 
-    // O duplo-clique carrega no Deck 1. Passamos também o BPM, título, artista
-    // e tom lidos pelo TagLib, para o deck exibir metadados reais no cabeçalho.
-    //
-    // Task 9: passamos o trackId e a grade ATIVA do banco. A grade é lida
-    // aqui porque o PlaylistComponent tem o LibraryDatabase e o song.trackId —
-    // o MainComponent recebe tudo já resolvido.
+    // Passamos o BPM, título, artista e tom lidos pelo TagLib, para o deck
+    // exibir metadados reais no cabeçalho. O trackId e a grade ATIVA do banco
+    // vao juntos: e aqui que o PlaylistComponent resolve a grade, porque tem
+    // o LibraryDatabase e o song.trackId.
     if (onSongSelected)
         onSongSelected (juce::URL { song.file }, song.bpm, song.title, song.artist, song.key,
-                        1, song.trackId, loadActiveGrid (song.trackId), song.keyCamelot);
+                        targetDeckId, song.trackId, loadActiveGrid (song.trackId), song.keyCamelot);
+}
+
+//==============================================================================
+int PlaylistComponent::indexOfFile (const juce::File& file) const
+{
+    const auto wanted = file.getFullPathName();
+
+    for (int i = 0; i < songs.size(); ++i)
+        if (songs.getUnchecked (i).file.getFullPathName().equalsIgnoreCase (wanted))
+            return i;
+
+    return -1;
+}
+
+void PlaylistComponent::loadSongByFile (const juce::File& file, int targetDeckId)
+{
+    int row = indexOfFile (file);
+
+    // Arquivo novo: registra na biblioteca (TagLib + upsert no SQLite) e
+    // reaproveita exactamente o caminho do duplo-clique dali em diante.
+    if (row < 0)
+    {
+        filesDropped ({ file.getFullPathName() }, 0, 0);
+        row = indexOfFile (file);
+    }
+
+    if (row < 0)
+        return;
+
+    playlistTable.selectRow (row, true, true);
+    selectedRow = row;
+    loadSongAtRow (row, targetDeckId);
 }
 
 //==============================================================================

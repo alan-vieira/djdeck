@@ -128,6 +128,70 @@ MainComponent::MainComponent()
             target->setDetectedCamelot (keyCamelot);
     };
 
+    // Drop de arquivo do Explorer: resolve no PlaylistComponent para que o
+    // carregamento use o MESMO caminho do duplo-clique (metadata, trackId,
+    // grade ativa e picos persistidos). Sem isso a big waveform e a mini
+    // ficavam sem barras de beat.
+    if (deck1 != nullptr)
+        deck1->onExternalFileDrop = [this] (int deckId, const juce::File& file)
+        {
+            library->getTrackList().loadSongByFile (file, deckId);
+        };
+    if (deck2 != nullptr)
+        deck2->onExternalFileDrop = [this] (int deckId, const juce::File& file)
+        {
+            library->getTrackList().loadSongByFile (file, deckId);
+        };
+
+    // Drop interno playlist -> deck: o payload ja trouxe a grade; aqui so
+    // completamos o trackId e os picos persistidos que ficam no banco.
+    auto resolveDroppedTrack = [this] (int deckId, juce::int64 trackId)
+    {
+        const auto deckIndex = (deckId == 2) ? 1 : 0;
+        if (deckIndex >= 0 && deckIndex < 2)
+            deckTrackIds[deckIndex] = trackId;
+
+        juce::MemoryBlock peaks;
+        if (loadPersistedPeaks (trackId, peaks) && bigWaveforms != nullptr)
+            bigWaveforms->applyPersistedPeaks (deckId, peaks);
+    };
+
+    if (deck1 != nullptr)
+        deck1->onTrackIdResolved = resolveDroppedTrack;
+    if (deck2 != nullptr)
+        deck2->onTrackIdResolved = resolveDroppedTrack;
+
+    // SYNC: iguala o tempo deste deck ao do outro. O resultado aparece no
+    // jog porque setPitchPercent() atualiza o pitch e o BPM efetivo.
+    auto wireSync = [this] (DeckComponent* deck, DeckComponent* other)
+    {
+        if (deck == nullptr || other == nullptr)
+            return;
+
+        deck->getHeader().onSyncToggled = [deck, other] (bool enabled)
+        {
+            if (! enabled)
+                return;
+
+            auto* ownPlayer = deck->getPlayer();
+            auto* otherPlayer = other->getPlayer();
+
+            if (ownPlayer == nullptr || otherPlayer == nullptr)
+                return;
+
+            const double base = ownPlayer->getBpm();
+            const double target = other->getEffectiveBpm();
+
+            if (base <= 0.0 || target <= 0.0)
+                return;
+
+            deck->setPitchPercent ((target / base - 1.0) * 100.0);
+        };
+    };
+
+    wireSync (deck1.get(), deck2.get());
+    wireSync (deck2.get(), deck1.get());
+
     // Task 9, Step 5: resultado TARDIO da analise.
     //
     // Se a analise terminar enquanto a faixa ja esta carregada num deck,

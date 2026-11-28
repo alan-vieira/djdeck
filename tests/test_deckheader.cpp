@@ -61,9 +61,15 @@ namespace
                            juce::Justification::centredLeft,
                            false);
         
-        // Tom (30% da largura do nó, centred)
+        // Tom (30% da largura do nó, centred) — sempre Camelot
+        int camelotNumber = 0;
+        char camelotLetter = ' ';
+        const auto tomText = CamelotKeyComponent::musicalKeyToCamelot (
+                                 "D", camelotNumber, camelotLetter)
+                           ? juce::String (camelotNumber) + juce::String::charToString (camelotLetter)
+                           : juce::String ("D");
         graphics.setColour (djdeck::layout::colours::Secondary);
-        graphics.drawText ("D",
+        graphics.drawText (tomText,
                            relativeNode (djdeck::layout::figmaNodedeck1BpmKey::xPx + (djdeck::layout::figmaNodedeck1BpmKey::widthPx * 0.70),
                                          djdeck::layout::figmaNodedeck1BpmKey::yPx,
                                          djdeck::layout::figmaNodedeck1BpmKey::widthPx * 0.30,
@@ -128,7 +134,7 @@ namespace
     }
 }
 
-TEST_CASE ("Deck header paints BPM with pure BPM and classical Tom key in separate columns", "[DeckHeader]")
+TEST_CASE ("Deck header paints BPM with pure BPM and Camelot Tom key in separate columns", "[DeckHeader]")
 {
     const auto actual = renderHeader();
     const auto expected = renderExpectedBpmTom();
@@ -139,6 +145,23 @@ TEST_CASE ("Deck header paints BPM with pure BPM and classical Tom key in separa
                                           djdeck::layout::figmaNodedeck1BpmKey::heightPx);
 
     REQUIRE (samePixels (actual, expected, bpmTomArea));
+}
+
+// A coluna Tom do cabecalho e sempre Camelot: a chave classica do TagLib
+// e convertida, e o codigo DETECTADO pela analise tem prioridade.
+TEST_CASE ("Deck header mostra a coluna Tom em notacao Camelot", "[DeckHeader][Task11]")
+{
+    DeckHeaderComponent header (1, false);
+
+    header.setRawKey ("E m");
+    int number = 0;
+    char letter = ' ';
+    REQUIRE (CamelotKeyComponent::musicalKeyToCamelot ("E m", number, letter));
+    REQUIRE (header.getKeyDisplayText() == juce::String (number) + juce::String::charToString (letter));
+
+    // Resultado da analise offline sobrepoe a conversao da tag.
+    header.setCamelotCode ("6A");
+    REQUIRE (header.getKeyDisplayText() == "6A");
 }
 
 TEST_CASE ("Deck header paints the artist in its Figma area", "[DeckHeader]")

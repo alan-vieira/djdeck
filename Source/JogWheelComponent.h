@@ -62,6 +62,10 @@ public:
     // acumulado (ja com wrap em ±pi). Girar para a direita AVANCA o audio.
     std::function<void (float deltaRadians)> onScratch;
 
+    // Disparado quando o usuario altera o pitch arrastando o disco no modo
+    // PITCH. O deck usa-o para sincronizar slider, velocidade e BPM exibido.
+    std::function<void (float percent)> onPitchChanged;
+
     // Chamado quando o modo muda por clique no disco.
     std::function<void (Mode)> onModeChanged;
 

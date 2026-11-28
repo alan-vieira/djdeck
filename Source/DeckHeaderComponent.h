@@ -47,6 +47,9 @@ public:
     // Vazio = nao altera o badge (mantem a conversao da key classica).
     void setCamelotCode (const juce::String& code);
 
+    // Texto atualmente desenhado na coluna Tom (Camelot).
+    juce::String getKeyDisplayText() const { return trackKey; }
+
     void setTimes (double elapsed, double remaining, double duration);
 
     // Estado dos botoes.

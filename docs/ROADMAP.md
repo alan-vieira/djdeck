@@ -140,7 +140,7 @@ e folders aninhados.
 
 ## Análise offline (implementada)
 
-**Entregas da v0.6.0:**
+**Entregas da v0.6.0 (v0.6.1 corrige a apresentação):**
 
 - [x] Pipeline de uma decodificação com fallback DSP (Task 7)
 - [x] Detecção de tonalidade offline via KeyNet/ONNX (Task 7b)
@@ -151,6 +151,14 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correções de apresentação da v0.6.1:**
+
+- [x] Grade de beats reapassada no arraste playlist → deck (antes sumia)
+- [x] Drop de arquivo do Explorer passa a resolver grade e picos no banco
+- [x] Tom do deck em notação Camelot
+- [x] BPM efetivo no jog acompanha o pitch
+- [x] SYNC casa o tempo dos decks (tempo, não fase)
 
 **Limitações conhecidas / adiadas:**
 

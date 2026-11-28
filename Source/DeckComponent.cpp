@@ -54,6 +54,18 @@ DeckComponent::DeckComponent (int deckId,
         player->setPosition (player->getPositionInSeconds() + deltaRadians * 0.15);
     };
 
+    // Arrastar o jog no modo PITCH tem de mover tambem o slider e a taxa
+    // de reproducao; caso contrario o disco e o audio divergem.
+    jogWheel.onPitchChanged = [this] (float percent)
+    {
+        if (percent < -16.0f || percent > 16.0f)
+            return;
+
+        pitchSlider.setValue (static_cast<double> (percent));
+        if (player != nullptr)
+            player->setSpeed (1.0 + static_cast<double> (percent) / 100.0);
+    };
+
     // ---- Beat jump: move em fracoes de batida ----
     beatJump.onBeatJump = [this] (double fraction)
     {
@@ -388,7 +400,18 @@ void DeckComponent::sliderValueChanged(juce::Slider* slider)
         //  -16%  -> 0.84x
         // DeckPlayer::setSpeed limita a 0.01x .. 2.0x.
         player->setSpeed (1.0 + slider->getValue() / 100.0);
+
+        // O BPM do jog e o BPM efetivo (base * (1 + pitch/100)). Sem esta
+        // ligacao o disco continuava a mostrar o BPM original mesmo com o
+        // pitch para cima ou para baixo.
+        jogWheel.setPitchPercent (slider->getValue());
     }
+}
+
+void DeckComponent::setPitchPercent (double percent)
+{
+    // O listener do slider aplica a velocidade ao player e atualiza o jog.
+    pitchSlider.setValue (juce::jlimit (-16.0, 16.0, percent));
 }
 
 //==============================================================================
@@ -399,9 +422,21 @@ bool DeckComponent::isInterestedInFileDrag (const juce::StringArray& files)
 
 void DeckComponent::filesDropped (const juce::StringArray& files, int, int)
 {
-    if (files.size() == 1)
-        loadFileURL (juce::URL { juce::File { files[0] } },
-                     0.0, juce::String(), juce::String(), juce::String());
+    if (files.size() != 1)
+        return;
+
+    const juce::File file { files[0] };
+
+    // O coordenador (MainComponent) tem a biblioteca: ele resolve o trackId,
+    // le a grade ativa e os picos e chama loadFile() com tudo isso. Sem esse
+    // callback o drop externo carregava BPM/TagLib mas NENHUMA barra de beat.
+    if (onExternalFileDrop != nullptr)
+    {
+        onExternalFileDrop (id, file);
+        return;
+    }
+
+    loadFileURL (juce::URL { file }, 0.0, juce::String(), juce::String(), juce::String());
 }
 
 //==============================================================================
@@ -441,8 +476,25 @@ void DeckComponent::itemDropped (const juce::DragAndDropTarget::SourceDetails& d
     {
         if (payload->file.existsAsFile())
         {
+            // CORRECAO: o payload CARREGA a grade ativa e o trackId, mas a
+            // versao anterior chamava loadFileURL so com 5 argumentos e
+            // descartava ambos. Resultado: big + mini waveform sem nenhuma
+            // barra de beat, mesmo com a analise concluida no banco.
             loadFileURL (juce::URL { payload->file }, payload->bpm,
-                         payload->title, payload->artist, payload->key);
+                         payload->title, payload->artist, payload->key,
+                         payload->grid);
+
+            if (payload->trackId > 0)
+            {
+                currentTrackId = payload->trackId;
+
+                // Os picos persistidos ficam no MainComponent (dono do banco).
+                // A big waveform ja foi avisada via onTrackLoaded; trocamos
+                // a decodificacao pelo blob persistido assim que disponivel.
+                if (onTrackIdResolved != nullptr)
+                    onTrackIdResolved (id, payload->trackId);
+            }
+
             // Task 11: codigo detectado tem prioridade sobre a conversao da key
             // classica feita dentro de loadFileURL.
             setDetectedCamelot (payload->keyCamelot);
@@ -551,6 +603,7 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     // Sempre reseta o pitch ao carregar uma faixa nova: o usuario espera
     // tocar a proxima faixa na velocidade original (1.0x / 0%).
     pitchSlider.setValue (0.0);
+    jogWheel.setPitchPercent (0.0);
     player->setSpeed (1.0);
 
     // Task 10: troca de faixa invalida o editor (a grade antiga nao se aplica

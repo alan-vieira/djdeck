@@ -78,7 +78,7 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectangl
     const auto bottom = static_cast<float> (area.getBottom());
 
     // Batidas finas
-    g.setColour (djdeck::layout::colours::Beatgrid.withAlpha (0.35f));
+    g.setColour (djdeck::layout::colours::Beatgrid.withAlpha (0.62f));
 
     for (const auto& beat : beatGrid)
     {
@@ -88,7 +88,7 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectangl
         const auto x = area.getX() + static_cast<int> ((beat.timeSeconds - startTime) * pxPerSecond);
 
         if (x >= area.getX() && x < area.getRight())
-            g.drawLine (static_cast<float> (x), top, static_cast<float> (x), bottom, 1.0f);
+            g.drawLine (static_cast<float> (x), top, static_cast<float> (x), bottom, 1.5f);
     }
 
     // Downbeats — mais grossos
@@ -102,7 +102,7 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectangl
         const auto x = area.getX() + static_cast<int> ((beat.timeSeconds - startTime) * pxPerSecond);
 
         if (x >= area.getX() && x < area.getRight())
-            g.drawLine (static_cast<float> (x), top, static_cast<float> (x), bottom, 2.0f);
+            g.drawLine (static_cast<float> (x), top, static_cast<float> (x), bottom, 3.0f);
     }
 }
 
