@@ -4,7 +4,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 > Projeto **independente**, com identidade e roadmap próprios. A estrutura dos decks e da playlist foi inspirada no [TheAudioProgrammer/juceDjApp](https://github.com/TheAudioProgrammer/juceDjApp).
 
-![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-28)
+![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
 > **Status:** `v0.6.4` — release com análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek), jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta, grade de beats apenas na big waveform e botão GRID ao lado do MASTER.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
