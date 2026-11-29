@@ -313,6 +313,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_jog_wheel.cpp
         tests/test_library_database.cpp
         tests/test_library_path_filter.cpp
+        tests/test_view_mode.cpp
         tests/test_beat_grid.cpp
         tests/test_beat_this_feature.cpp
         tests/test_analysis_pipeline.cpp

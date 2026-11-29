@@ -1,4 +1,5 @@
 #include "PlaylistComponent.h"
+#include "LibraryPathFilter.h"
 #include "LibraryStore.h"
 #include "LayoutConfig.hpp"
 #include "PlaylistColumns.h"
@@ -122,15 +123,60 @@ void PlaylistComponent::loadLibrary()
         }
 
         songs = libraryDb.loadTracks();
-        playlistTable.updateContent();
+        rebuildVisibleRows();
     }
     catch (...)
     {
         // Banco ou XML ilegivel: iniciamos com biblioteca vazia.
         // O usuario pode reimportar as faixas pelo botao "Adicionar faixa".
         songs.clear();
-        playlistTable.updateContent();
+        rebuildVisibleRows();
     }
+}
+
+//==============================================================================
+void PlaylistComponent::setView (ViewMode mode, juce::int64 id, const juce::File& directory)
+{
+    viewMode = mode;
+    activeId = id;
+    activeDirectory = directory;
+    selectedRow = -1;
+    rebuildVisibleRows();
+}
+
+void PlaylistComponent::refresh()
+{
+    rebuildVisibleRows();
+}
+
+void PlaylistComponent::rebuildVisibleRows()
+{
+    juce::Array<juce::int64> ids;
+    juce::Array<juce::File> files;
+    ids.ensureStorageAllocated (songs.size());
+    files.ensureStorageAllocated (songs.size());
+    for (const auto& song : songs)
+    {
+        ids.add (song.trackId);
+        files.add (song.file);
+    }
+
+    juce::Array<juce::int64> allowedIds;
+    if (viewMode == ViewMode::playlist)
+        allowedIds = libraryDb.loadPlaylistTrackIds (activeId);
+    else if (viewMode == ViewMode::playlistFolderUnion)
+        allowedIds = libraryDb.loadPlaylistFolderTrackIds (activeId);
+
+    visibleRows = buildVisibleRows (ids, files, viewMode, allowedIds, activeDirectory);
+    playlistTable.updateContent();
+}
+
+//==============================================================================
+const Song* PlaylistComponent::songAtRow (int row) const
+{
+    if (row < 0 || row >= visibleRows.size())
+        return nullptr;
+    return &songs.getReference (visibleRows.getUnchecked (row));
 }
 
 //==============================================================================
@@ -176,7 +222,7 @@ void PlaylistComponent::resized()
 //==============================================================================
 int PlaylistComponent::getNumRows()
 {
-    return static_cast<int>(songs.size());
+    return visibleRows.size();
 }
 
 void PlaylistComponent::paintRowBackground(juce::Graphics& g, int rowNumber, int /*width*/,
@@ -193,10 +239,11 @@ void PlaylistComponent::paintRowBackground(juce::Graphics& g, int rowNumber, int
 void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId,
                                   int width, int height, bool /*rowIsSelected*/)
 {
-    if (rowNumber < 0 || rowNumber >= songs.size())
+    const auto* songPtr = songAtRow (rowNumber);
+    if (songPtr == nullptr)
         return;
 
-    const auto& song = songs.getReference (rowNumber);
+    const auto& song = *songPtr;
 
     g.setFont (juce::Font (juce::FontOptions (13.0f)));
     g.setColour (djdeck::layout::colours::Primary);
@@ -447,10 +494,11 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
 
     const auto row = rows.getRange (0).getStart();
 
-    if (row < 0 || row >= songs.size())
+    const auto* songPtr = songAtRow (row);
+    if (songPtr == nullptr)
         return {};
 
-    const auto& song = songs.getReference (row);
+    const auto& song = *songPtr;
     return juce::var (new PlaylistDragPayload (song.file, song.bpm, song.title, song.artist,
                                               song.key, song.trackId, loadActiveGrid (song.trackId),
                                               song.keyCamelot));
@@ -483,10 +531,11 @@ void PlaylistComponent::loadSongAtRow(int row)
 
 void PlaylistComponent::loadSongAtRow (int row, int targetDeckId)
 {
-    if (row < 0 || row >= songs.size())
+    const auto* songPtr = songAtRow (row);
+    if (songPtr == nullptr)
         return;
 
-    const auto& song = songs.getReference (row);
+    const auto& song = *songPtr;
 
     // Passamos o BPM, título, artista e tom lidos pelo TagLib, para o deck
     // exibir metadados reais no cabeçalho. O trackId e a grade ATIVA do banco
@@ -537,7 +586,7 @@ void PlaylistComponent::mouseDoubleClick (const juce::MouseEvent& event)
     const auto localPos = playlistTable.getLocalPoint (nullptr, event.getScreenPosition());
     const int row = playlistTable.getRowContainingPosition (localPos.x, localPos.y);
 
-    if (row >= 0 && row < songs.size())
+    if (songAtRow (row) != nullptr)
     {
         // Seleciona a linha para dar feedback visual e carrega no deck 1.
         playlistTable.selectRow (row, true, true);
@@ -552,8 +601,7 @@ const Song* PlaylistComponent::getSelectedSong() const
     // ATENÇÃO (JUCE 9): juce::Array::getUnchecked() e operator[] retornam o
     // elemento POR VALOR. Pegar o endereço de um deles devolveria o endereço de
     // um temporário (dangling pointer). getReference() devolve a referência real.
-    if (selectedRow >= 0 && selectedRow < songs.size())
-        return &songs.getReference(selectedRow);
+    return songAtRow (selectedRow);
 
     return nullptr;
 }
@@ -575,7 +623,7 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& event)
     const auto localPos = playlistTable.getLocalPoint (nullptr, event.getScreenPosition());
     const int row = playlistTable.getRowContainingPosition (localPos.x, localPos.y);
 
-    if (row < 0 || row >= songs.size())
+    if (songAtRow (row) == nullptr)
         return;
 
     playlistTable.selectRow (row, true, true);
@@ -587,10 +635,11 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& event)
 //==============================================================================
 void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& screenPosition)
 {
-    if (row < 0 || row >= songs.size())
+    const auto* songPtr = songAtRow (row);
+    if (songPtr == nullptr)
         return;
 
-    const auto& song = songs.getReference (row);
+    const auto& song = *songPtr;
 
     // O rotulo depende do estado: uma faixa ja verificada oferece
     // "Verificar novamente".
@@ -621,10 +670,11 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
 // nunca disparam analise.
 void PlaylistComponent::submitVerificationFor (int row)
 {
-    if (row < 0 || row >= songs.size())
+    auto* songPtr = const_cast<Song*> (songAtRow (row));
+    if (songPtr == nullptr)
         return;
 
-    auto& song = songs.getReference (row);
+    auto& song = *songPtr;
 
     if (song.trackId < 0)
         return;

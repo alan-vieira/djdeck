@@ -7,6 +7,7 @@
 #include <functional>
 #include "Song.h"
 #include "PlaylistDragPayload.h"
+#include "LibraryVisibleRows.h"
 #include "TagLibReader.h"
 #include "LibraryDatabase.h"
 #include "AnalysisService.h"
@@ -24,6 +25,13 @@ class PlaylistComponent : public juce::Component,
                           public juce::Timer
 {
 public:
+    // Modo de visao da tabela. A biblioteca vem de `libraryDb.loadTracks()`
+    // e uma vista filtra linhas sem duplicar metadados: visibleRows mapeia
+    // linha visivel -> indice em `songs`.
+    using ViewMode = LibraryViewMode;
+    void setView (ViewMode mode, juce::int64 id = -1, const juce::File& directory = {});
+    void refresh();
+
     // O formatManager e usado para decodificar o audio na deteccao de BPM por
     // analise, que roda na thread de fundo (nunca na thread de GUI).
     //
@@ -144,6 +152,14 @@ private:
     // Carrega a biblioteca persistida do disco.
     void loadLibrary();
 
+    // Reconstrói o mapa linha visível -> índice em `songs` conforme a vista.
+    void rebuildVisibleRows();
+
+    // Faixa na linha visível `row` (nullptr se fora do intervalo).
+    // Todos os pontos que hoje indexam `songs` direto passam por aqui —
+    // sobretudo o drag para os decks, que senão carregaria a faixa errada.
+    const Song* songAtRow (int row) const;
+
     // Grava a biblioteca no disco.
     void saveLibrary();
 
@@ -151,6 +167,10 @@ private:
     juce::TextButton addButton{ "Adicionar faixa" };
 
     juce::Array<Song> songs;
+    juce::Array<int> visibleRows;     // linha visível -> índice em `songs`
+    ViewMode viewMode = ViewMode::all;
+    juce::int64 activeId = -1;        // id de playlist/pasta conforme o modo
+    juce::File activeDirectory;       // usado no modo path
     int selectedRow = -1;
     int animationFrame = 0;   // fase do indicador de atividade
 
