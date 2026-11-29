@@ -9,6 +9,28 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Adicionado
+
+- **Navegação real da biblioteca.** Árvore à esquerda com `Biblioteca`, `Playlists`
+  (pastas e playlists persistidas em SQLite) e `Explorer` (disco lido em thread
+  separada). `Devices`, `Histories` e `Recordings` são nós inertes, não
+  selecionáveis, com texto apagado.
+- **Quatro modos de visão da tabela:** `all`, `playlist`, `playlistFolderUnion`
+  (união deduplicada das playlists descendentes) e `path` (pasta do disco).
+- **`visibleRows`:** mapa linha visível → índice em `songs`, usado por todas as
+  leituras da tabela — incluindo o arraste para os decks, que antes podia
+  carregar a faixa errada quando havia filtro ativo.
+- **CRUD virtual de pastas e playlists** com menu de contexto na árvore: criar,
+  renomear, mover e excluir. Excluir remove só o registro do SQLite; nenhum
+  arquivo de áudio no disco é apagado ou renomeado.
+- **Arrastar faixas da tabela para uma playlist** com payload tipado; texto
+  externo arrastado para a árvore é ignorado.
+- **Menu de contexto na linha:** "Adicionar à playlist" e "Remover da playlist".
+- **Schema SQLite v3** com `playlist_folders`, `playlists` e `playlist_tracks`,
+  migração v2→v3, `foreign_keys = ON` e `busy_timeout = 5000` em toda abertura.
+- **Filtro de caminho** com limite de separador (`D:\Music` nunca casa
+  `D:\Music2`), normalizando barras e caixa.
+
 ## [0.6.4] — 2026-11-29
 
 Ajustes de interface pedidos após a v0.6.3: marcador do jog na calha preta, grade de beats apenas na big waveform e painel de grade com botão para fechar.

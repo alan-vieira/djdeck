@@ -8,6 +8,8 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 > mixer, EQ, VU meter, jog wheel, knobs, biblioteca) e as armadilhas da API
 > JUCE 9.
 
+> **Entregue (não releaseado): navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
+
 > **Release atual:** `v0.6.4` — ajustes de interface sobre a v0.6.3: marcador
 > do jog correndo na calha preta, grade de beats apenas na big waveform, botão
 > GRID ao lado do MASTER e botão X para fechar o painel da grade. A `v0.6.3`

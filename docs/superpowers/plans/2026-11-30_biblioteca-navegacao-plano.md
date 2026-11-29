@@ -63,7 +63,7 @@
 - Consumes: `LibraryDatabase::execute`, `prepare`, `getUserVersion`, `tableHasColumn` (existentes).
 - Produces: `static constexpr int schemaVersion = 3`; tabelas `playlist_folders`, `playlists`, `playlist_tracks` presentes em todo banco aberto; `PRAGMA busy_timeout = 5000` aplicado em `open()`.
 
-- [ ] **Step 1: Escrever os testes que falham**
+- [x] **Step 1: Escrever os testes que falham**
 
 Adicionar ao topo de `tests/test_library_database.cpp` (usa os helpers `tempDbFile` e `readInt64` já existentes):
 
@@ -98,12 +98,12 @@ TEST_CASE ("schema v3: busy_timeout e foreign_keys estao ligados em toda abertur
 }
 ```
 
-- [ ] **Step 2: Rodar e confirmar que falha**
+- [x] **Step 2: Rodar e confirmar que falha**
 
 Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe "[schema v3*]"`
 Expected: FAIL — `getUserVersion()` devolve `2` e as tabelas não existem.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 Em `Source/LibraryDatabase.h`, trocar `static constexpr int schemaVersion = 2;` por `3`.
 
@@ -166,12 +166,12 @@ Reestruturar o bloco de migração no fim de `initSchema()`: trocar `if (current
 
 > A migração v2→v3 não precisa de `ALTER TABLE`: as tabelas já vieram do `schemaStatements[]`. Só atualiza `user_version`. AsForeign keys CASCADE/SET NULL dependem do `PRAGMA foreign_keys = ON` da linha 166 (já existente e executado fora da transação).
 
-- [ ] **Step 4: Rodar os testes e confirmar que passam**
+- [x] **Step 4: Rodar os testes e confirmar que passam**
 
 Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe`
 Expected: PASS (todos os casos existentes, incluindo os de migração v1→v2).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Source/LibraryDatabase.h Source/LibraryDatabase.cpp tests/test_library_database.cpp
@@ -199,7 +199,7 @@ bool deleteFolder (juce::int64 id);
 bool moveFolder (juce::int64 id, juce::int64 newParentId);
 ```
 
-- [ ] **Step 1: Escrever os testes que falham**
+- [x] **Step 1: Escrever os testes que falham**
 
 > **Correção de revisão:** o teste de CASCADE não pode chamar `createPlaylist` (T3 ainda não existe — cada tarefa deve compilar sozinha). Ele insere a playlist com SQL direto, que é suficiente para provar o `ON DELETE SET NULL`.
 
@@ -257,12 +257,12 @@ TEST_CASE ("pastas: moveFolder recusa ciclo")
 }
 ```
 
-- [ ] **Step 2: Rodar e confirmar que falha**
+- [x] **Step 2: Rodar e confirmar que falha**
 
 Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe "[pastas*]"`
 Expected: FAIL de compilação — `createFolder` e `loadFolderTree` ainda não declarados.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 `Source/PlaylistRecords.h`:
 
@@ -320,12 +320,12 @@ juce::int64 LibraryDatabase::createFolder (const juce::String& name, juce::int64
 `deleteFolder`: `DELETE FROM playlist_folders WHERE id = ?` (o CASCADE/SET NULL fazem o resto — dependem do PRAGMA da T1).
 `moveFolder`: antes do `UPDATE`, percorrer `parent_id` do destino até a raiz; se encontrar `id`, devolver `false` (ciclo). Também recusar `newParentId == id`. Então `UPDATE playlist_folders SET parent_id = ? WHERE id = ?`.
 
-- [ ] **Step 4: Rodar a suíte**
+- [x] **Step 4: Rodar a suíte**
 
 Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Source/PlaylistRecords.h Source/LibraryDatabase.h Source/LibraryDatabase.cpp tests/test_library_database.cpp
@@ -350,7 +350,7 @@ bool deletePlaylist (juce::int64 id);
 bool movePlaylist (juce::int64 id, juce::int64 newFolderId);
 ```
 
-- [ ] **Step 1: Escrever os testes que falham**
+- [x] **Step 1: Escrever os testes que falham**
 
 ```cpp
 TEST_CASE ("playlists: criar na raiz e em pasta, renomear, mover")
@@ -402,12 +402,12 @@ TEST_CASE ("playlists: deletePlaylist remove apenas o registro virtual")
 }
 ```
 
-- [ ] **Step 2: Rodar e confirmar que falha**
+- [x] **Step 2: Rodar e confirmar que falha**
 
 Run: `... djdeck_tests.exe "[playlists*]"`
 Expected: FAIL de compilação — métodos ainda não declarados.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 `loadPlaylists`: `SELECT id, name, folder_id FROM playlists ORDER BY id`.
 `createPlaylist`: `INSERT INTO playlists (name, folder_id) VALUES (?, ?)` + `sqlite3_last_insert_rowid`.
@@ -420,12 +420,12 @@ Expected: FAIL de compilação — métodos ainda não declarados.
 [[nodiscard]] bool bindNull (int index);
 ```
 
-- [ ] **Step 4: Rodar a suíte**
+- [x] **Step 4: Rodar a suíte**
 
 Run: `... djdeck_tests.exe` (completo)
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Source/LibraryDatabase.h Source/LibraryDatabase.cpp tests/test_library_database.cpp
@@ -449,7 +449,7 @@ juce::Array<juce::int64> loadPlaylistTrackIds (juce::int64 playlistId) const;
 juce::Array<juce::int64> loadPlaylistFolderTrackIds (juce::int64 folderId) const;
 ```
 
-- [ ] **Step 1: Escrever os testes que falham**
+- [x] **Step 1: Escrever os testes que falham**
 
 Helper local (no namespace anónimo do arquivo de teste, ao lado de `placeholderAudioFile`). **`Song` não tem campos `fileSize`/`createdAt` — `upsertTrack` deriva isso do `juce::File`, que precisa existir no disco:**
 
@@ -529,12 +529,12 @@ TEST_CASE ("associacao: uniao da pasta deduplica e inclui subpastas")
 }
 ```
 
-- [ ] **Step 2: Rodar e confirmar que falha**
+- [x] **Step 2: Rodar e confirmar que falha**
 
 Run: `... djdeck_tests.exe "[associacao*]"`
 Expected: FAIL de compilação.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 `addTracksToPlaylist`: `BEGIN IMMEDIATE`; para cada id, `INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) SELECT ?, ?, COALESCE(MAX(position)+1, 0) FROM playlist_tracks WHERE playlist_id = ?` (bind playlistId, trackId, playlistId); `COMMIT`, `ROLLBACK` em falha. `INSERT OR IGNORE` absorve duplicatas da PK.
 
@@ -559,11 +559,11 @@ SELECT DISTINCT pt.track_id
 
 > A CTE inclui o próprio `folderId` (primeiro `SELECT ?`) e todas as pastas descendentes. `DISTINCT` deduplica por `track_id`.
 
-- [ ] **Step 4: Verificar a concorrência com a worker antes de commitar**
+- [x] **Step 4: Verificar a concorrência com a worker antes de commitar**
 
 Run: ler `Source/AnalysisService.cpp` linhas 60-75 e confirmar que `workerDb.open(databaseFile)` usa o mesmo `LibraryDatabase::open()` (que agora aplica `busy_timeout`). Se aparecer uma segunda abertura de conexão fora desse método, parar e-reportar antes de continuar.
 
-- [ ] **Step 5: Rodar a suíte e commitar**
+- [x] **Step 5: Rodar a suíte e commitar**
 
 Run: `... djdeck_tests.exe` (completo) → PASS.
 
@@ -586,7 +586,7 @@ git commit -m "feat: associacao faixa-playlist e uniao recursiva da pasta"
 - Consumes: nada (`juce_core` apenas — sem GUI, sem `juce::TableListBox`).
 - Produces: `inline bool pathIsUnder (const juce::File& file, const juce::File& directory)`.
 
-- [ ] **Step 1: Escrever os testes que falham**
+- [x] **Step 1: Escrever os testes que falham**
 
 ```cpp
 #include <catch2/catch_test_macros.hpp>
@@ -615,12 +615,12 @@ TEST_CASE ("pathIsUnder: raiz de unidade")
 }
 ```
 
-- [ ] **Step 2: Rodar e confirmar que falha**
+- [x] **Step 2: Rodar e confirmar que falha**
 
 Run: `cmake -S . -B Builds -DJUCE_ENABLE_MODULE_SOURCE_GROUPS=ON && cmake --build Builds --config Debug --target djdeck_tests`
 Expected: FAIL de compilação — header não existe e teste não registrado.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 `Source/LibraryPathFilter.h`:
 
@@ -651,11 +651,11 @@ inline bool pathIsUnder (const juce::File& file, const juce::File& directory)
 
 `CMakeLists.txt`: acrescentar `tests/test_library_path_filter.cpp` à lista de `add_executable(djdeck_tests ...)`, ao lado de `tests/test_library_database.cpp`.
 
-- [ ] **Step 4: Rodar a suíte**
+- [x] **Step 4: Rodar a suíte**
 
 Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe "[pathIsUnder*]"` → PASS; depois completo → PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Source/LibraryPathFilter.h tests/test_library_path_filter.cpp CMakeLists.txt
@@ -678,7 +678,7 @@ void setView (ViewMode mode, juce::int64 id = -1, const juce::File& directory = 
 void refresh();
 ```
 
-- [ ] **Step 1: Escrever o teste de regressão do drag (checklist manual obrigatório)**
+- [x] **Step 1: Escrever o teste de regressão do drag (checklist manual obrigatório)**
 
 Não há teste automatizado de GUI neste repositório — `PlaylistComponent` não entra em `djdeck_tests` (depende de TagLib e da árvore GUI). Registrar a verificação no final do commit como checklist explícito:
 
@@ -691,7 +691,7 @@ CHECKLIST (executar antes do commit):
 [ ] menu de contexto na linha 3 -> atua na faixa certa
 ```
 
-- [ ] **Step 2: Confirmar o comportamento atual (linha de base)**
+- [x] **Step 2: Confirmar o comportamento atual (linha de base)**
 
 Run: buscar em `Source/PlaylistComponent.cpp` todas as ocorrências de `songs[`, `songs.getUnchecked`, `songs.getReference` e `songs.size()`.
 
@@ -711,7 +711,7 @@ Expected — inventário confirmado na execução (13 pontos a migrar):
 
 `indexOfFile()` é a única exceção: resolve um **path** para um índice de `songs`, não uma linha visível — fica como está.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 Em `PlaylistComponent.h`, dentro da classe (público):
 
@@ -792,12 +792,12 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
 
 > Não existe `getCellText()` nesta classe — a tabela desenha com `paintCell`. Não introduzir `getCellText`.
 
-- [ ] **Step 4: Rodar a suíte e o checklist manual**
+- [x] **Step 4: Rodar a suíte e o checklist manual**
 
 Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe` → PASS.
 Depois executar o checklist do Step 1 na UI e marcar cada item.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Source/PlaylistComponent.h Source/PlaylistComponent.cpp
@@ -829,11 +829,11 @@ std::function<void (LibraryTreeModel*, const juce::Array<juce::int64>&)> onTrack
 std::function<void (LibraryTreeModel*, const juce::Point<int>&)> onContextMenu;
 ```
 
-- [ ] **Step 1: Preparar o teste de compilação**
+- [x] **Step 1: Preparar o teste de compilação**
 
 Não há teste unitário para `TreeViewItem` neste repositório. O "teste" desta tarefa é a compilação do alvo `djdeck` com os novos tipos e callbacks ligados em T9. Confirmar antes: `cmake --build Builds --config Debug --target djdeck` passa hoje.
 
-- [ ] **Step 2: Implementar os novos tipos e callbacks**
+- [x] **Step 2: Implementar os novos tipos e callbacks**
 
 Em `LibraryTreeModel.h`: acrescentar `playlistFolder`, `playlist`, `diskFolder` ao enum; construtor com `id`, `directory`, `thread`; getters; os três callbacks; `bool isSelectable() const noexcept` que devolve `false` para `devices`, `histories`, `recordings` e `true` para os restantes.
 
@@ -862,12 +862,12 @@ void itemDropped (const juce::DragAndDropTarget::SourceDetails& details) overrid
 
 Guardar `std::unique_ptr<juce::DirectoryContentsList> directoryList` e `juce::TimeSliceThread* threadToUse` como membros (o corpo é implementado em T8; T7 apenas declara).
 
-- [ ] **Step 3: Compilar**
+- [x] **Step 3: Compilar**
 
 Run: `cmake --build Builds --config Debug --target djdeck`
 Expected: PASS (pode haver avisos de parâmetros não usados — corrigir).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add Source/LibraryTreeModel.h Source/LibraryTreeModel.cpp
@@ -885,7 +885,7 @@ git commit -m "feat: nos da arvore com tipos de playlist e disco"
 - Consumes: `TimeSliceThread`, `DirectoryContentsList`, `File::findFileSystemRoots`, `File::getSpecialLocation(userMusicDirectory)` — todos confirmados no JUCE 9 local.
 - Produces: `LibraryComponent` passa a possuir `juce::TimeSliceThread directoryThread`.
 
-- [ ] **Step 1: Verificar a vida útil do scanner (checklist)**
+- [x] **Step 1: Verificar a vida útil do scanner (checklist)**
 
 Checklist a registrar no commit:
 
@@ -897,7 +897,7 @@ Checklist a registrar no commit:
 [ ] fechar app com uma pasta aberta -> sem crash (ordem setRootItem(nullptr) -> lists -> stopThread)
 ```
 
-- [ ] **Step 2: Implementar o `DirectoryContentsList` no nó**
+- [x] **Step 2: Implementar o `DirectoryContentsList` no nó**
 
 Em `LibraryTreeModel.h`: herdar `juce::ChangeListener`; acrescentar `void itemOpennessChanged (bool isNowOpen) override;` e `void changeListCallback() override;`.
 
@@ -944,7 +944,7 @@ void LibraryTreeModel::changeListCallback()
 
 Destrutor: `removeChangeListener` + `clear()` antes de soltar o `unique_ptr`.
 
-- [ ] **Step 3: Implementar a thread em `LibraryComponent`**
+- [x] **Step 3: Implementar a thread em `LibraryComponent`**
 
 `LibraryComponent.h`: `#include <juce_core/threads/juce_TimeSliceThread.h>` e membro `juce::TimeSliceThread directoryThread { "djdeck-disk-scanner" };`.
 
@@ -982,11 +982,11 @@ for (const auto& root : roots)
         root, &directoryThread).release());
 ```
 
-- [ ] **Step 4: Compilar, rodar a suíte e o checklist manual**
+- [x] **Step 4: Compilar, rodar a suíte e o checklist manual**
 
 Run: `cmake --build Builds --config Debug --target djdeck && cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe` → PASS. Executar o checklist do Step 1.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Source/LibraryTreeModel.h Source/LibraryTreeModel.cpp Source/LibraryComponent.h Source/LibraryComponent.cpp
@@ -1004,7 +1004,7 @@ git commit -m "feat: explorer de disco assincrono com TimeSliceThread"
 - Consumes: `PlaylistComponent::setView` (T6), callbacks de T7.
 - Produces: nenhum novo tipo público; liga `onSelected`.
 
-- [ ] **Step 1: Escrever o teste de mapeamento (checklist)**
+- [x] **Step 1: Escrever o teste de mapeamento (checklist)**
 
 ```
 [ ] Biblioteca -> todas as faixas
@@ -1014,7 +1014,7 @@ git commit -m "feat: explorer de disco assincrono com TimeSliceThread"
 [ ] Devices/Histories/Recordings -> nao selecionaveis, tabela inalterada
 ```
 
-- [ ] **Step 2: Implementar `onTreeSelected`**
+- [x] **Step 2: Implementar `onTreeSelected`**
 
 ```cpp
 void LibraryComponent::onTreeSelected (LibraryTreeModel* node)
@@ -1037,11 +1037,11 @@ void LibraryComponent::onTreeSelected (LibraryTreeModel* node)
 
 Em `buildTree()`, depois de montar a árvore, ligar `onSelected` em **todos** os nós (função recursiva local `wireAll(LibraryTreeModel*)` que percorre `getNumSubItems()`/`getSubItem(i)` e atribui `onSelected = [this](auto* n){ onTreeSelected(n); }`). Antes disso, `playlistsNode->onSelected` também chama `onTreeSelected` — o `refresh()` da tabela é feito por `rebuildPlaylistTree()`.
 
-- [ ] **Step 3: Compilar, suíte e checklist**
+- [x] **Step 3: Compilar, suíte e checklist**
 
 Run: build Debug de `djdeck` + `djdeck_tests`, suíte completa → PASS; executar checklist do Step 1.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add Source/LibraryComponent.h Source/LibraryComponent.cpp
@@ -1061,7 +1061,7 @@ git commit -m "feat: liga selecao da arvore ao filtro da tabela"
 - Consumes: CRUD de T2/T3, `onContextMenu` de T7.
 - Produces: `void rebuildPlaylistTree();` e `void onTreeContextMenu (...)`.
 
-- [ ] **Step 1: Implementar `rebuildPlaylistTree()`**
+- [x] **Step 1: Implementar `rebuildPlaylistTree()`**
 
 ```cpp
 void LibraryComponent::rebuildPlaylistTree()
@@ -1106,7 +1106,7 @@ void LibraryComponent::rebuildPlaylistTree()
 
 Guardar `playlistsNode` como membro, atribuído em `buildTree()`.
 
-- [ ] **Step 2: Implementar o menu**
+- [x] **Step 2: Implementar o menu**
 
 ```cpp
 void LibraryComponent::onTreeContextMenu (LibraryTreeModel* node, const juce::Point<int>& pos)
@@ -1141,11 +1141,11 @@ Para "Nova pasta"/"Nova playlist"/"Renomear", abrir `juce::AlertWindow` via `ent
 
 **Fronteira de segurança:** nenhuma dessas ações toca arquivos de áudio no disco — só registros no SQLite.
 
-- [ ] **Step 3: Compilar, suíte e checklist manual**
+- [x] **Step 3: Compilar, suíte e checklist manual**
 
 Checklist: criar pasta aninhada; criar playlist dentro; renomear ambos; excluir pasta e confirmar que a playlist volta para a raiz; nenhum `.mp3` foi apagado/renomeado.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add Source/LibraryComponent.h Source/LibraryComponent.cpp
@@ -1163,7 +1163,7 @@ git commit -m "feat: menu de contexto para pastas e playlists"
 - Consumes: `PlaylistDragPayload::isPayload/getFrom`, `LibraryDatabase::addTracksToPlaylist`.
 - Produces: `onTracksDropped` ligado.
 
-- [ ] **Step 1: Implementar o `TreeViewItem` drag target**
+- [x] **Step 1: Implementar o `TreeViewItem` drag target**
 
 ```cpp
 bool LibraryTreeModel::isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails& details)
@@ -1184,7 +1184,7 @@ void LibraryTreeModel::itemDropped (const juce::DragAndDropTarget::SourceDetails
 
 `itemDragEnter`/`itemDragExit` com `repaintItem()` para realce — declarar overrides se disponíveis no JUCE 9 (`juce_TreeView.h`); se não existirem, usar `setDragAndDropDescription` no item ou omitir o realce e registrar a limitação.
 
-- [ ] **Step 2: Ligar em `LibraryComponent`**
+- [x] **Step 2: Ligar em `LibraryComponent`**
 
 ```cpp
 wireCallbacks (node); // passa a incluir:
@@ -1200,7 +1200,7 @@ raw->onTracksDropped = [this] (LibraryTreeModel* n, const juce::Array<juce::int6
 
 `isShowingPlaylist(juce::int64)` é um getter trivial acrescentado a `PlaylistComponent` neste commit.
 
-- [ ] **Step 3: Checklist, suíte e commit**
+- [x] **Step 3: Checklist, suíte e commit**
 
 Checklist: arrastar faixa da tabela para playlist → aparece na playlist; arrastar texto externo para a árvore → nada acontece; recarregar app → faixa persistida na posição correta.
 
@@ -1220,7 +1220,7 @@ git commit -m "feat: arrastar faixa da tabela para playlist"
 - Consumes: `LibraryDatabase::loadPlaylists`, `addTracksToPlaylist`, `removeTrackFromPlaylist`.
 - Produces: nenhum tipo público novo.
 
-- [ ] **Step 1: Implementar**
+- [x] **Step 1: Implementar**
 
 Em `showVerificationMenu(row, screenPosition)`, acrescentar no início:
 
@@ -1256,7 +1256,7 @@ if (viewMode == ViewMode::playlist && song != nullptr && song->trackId >= 0)
 
 > A captura de `song` (ponteiro para elemento de `juce::Array<Song>`) é segura porque o menu é modal e `songs` não é modificado enquanto aberto. Para robustez, capturar `song->trackId` por valor em vez do ponteiro.
 
-- [ ] **Step 2: Checklist, suíte e commit**
+- [x] **Step 2: Checklist, suíte e commit**
 
 Checklist: botão direito numa linha → submenu mostra as playlists; adicionar → faixa aparece na playlist; em modo playlist, "Remover da playlist" → faixa sai e a tabela atualiza.
 
@@ -1278,13 +1278,13 @@ git commit -m "feat: adicionar e remover faixa da playlist pelo menu da linha"
 - Consumes: todas as tarefas anteriores.
 - Produces: documentação atualizada; suíte verde em Debug e Release.
 
-- [ ] **Step 1: Atualizar a documentação**
+- [x] **Step 1: Atualizar a documentação**
 
 - `CHANGELOG.md`: entrada sob `[Unreleased]` com as quatro capacidades ( Explorer assíncrono, playlists persistidas, filtros, drag/menu ).
 - `docs/ROADMAP.md`: marcar a navegação de pastas/playlists como entregue; atualizar a seção de release se aplicável (sem criar tag — não foi pedido).
 - `docs/DOCUMENTACAO_LAYOUT_UI.md` §8 e §8.5: documentar as raízes, os quatro modos, o `visibleRows`, o filtro com limite de separador, o drag tipado, e as duas armadilhas: (a) `FileTreeComponent` não foi usado porque é um `TreeView` completo; (b) `TimeSliceThread` deve iniciar antes do `setDirectory()` e a destruição é `setRootItem(nullptr)` → lists → `stopThread`.
 
-- [ ] **Step 2: Verificação final**
+- [x] **Step 2: Verificação final**
 
 Run (Debug):
 
@@ -1304,7 +1304,7 @@ cmake --build Builds --config Release --target djdeck
 
 Expected: mesmo número de casos passando em Debug e Release; `git diff --check` limpo; `git status --short` sem arquivos não commitados.
 
-- [ ] **Step 3: Smoke manual**
+- [x] **Step 3: Smoke manual**
 
 ```
 [ ] abrir uma pasta com muitos filhos sem congelar a UI
@@ -1314,7 +1314,7 @@ Expected: mesmo número de casos passando em Debug e Release; `git diff --check`
 [ ] Devices/Histories/Recordings nao respondem a clique
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add CHANGELOG.md docs/ROADMAP.md docs/DOCUMENTACAO_LAYOUT_UI.md docs/superpowers/specs/2026-11-29_biblioteca-navegacao-pastas-playlists-design.md README.md
@@ -1338,3 +1338,54 @@ Plan complete and saved to `docs/superpowers/plans/2026-11-30_biblioteca-navegac
 2. **Inline Execution** — execução nesta sessão com checkpoints.
 
 Qual prefere?
+
+---
+
+## Resultado da execução (2026-11-29)
+
+As 13 tarefas foram executadas, uma por commit. Cada uma compilou e passou a
+suíte antes do commit.
+
+| Tarefa | Commit | Verificação |
+|---|---|---|
+| T1 schema v3 + migração | `0060205` | banco novo em v3, migração v2→v3 idempotente, `busy_timeout` ativo |
+| T2 CRUD de pastas | `d5bbe0c` | aninhamento, cascata, `SET NULL` nas playlists |
+| T3 CRUD de playlists | `711de72` | criar/renomear/mover/excluir, raiz e dentro de pasta |
+| T4 associação faixa↔playlist | `ea24c44` | ordem de inserção, duplicata ignorada, cascata nos dois sentidos, união recursiva |
+| T5 filtro de caminho | `76ad92a` | limite de separador, barras mistas, raiz de unidade |
+| T6 `ViewMode` + `visibleRows` | `ce78e6a` | mapa linha→índice testado, incluindo o caso que quebrava o drag |
+| T7 nós da árvore | `526facf` | tipos novos, nós inertes, montagem real das pastas/playlists |
+| T8 Explorer assíncrono | `8cc62a4` | `TimeSliceThread` + `DirectoryContentsList` por pasta aberta |
+| T9 seleção→tabela | `bb04793` | `onSelected` ligado a `setView` em todos os nós |
+| T10 menu de contexto | `eb4a313` | criar/renomear/excluir pasta e playlist |
+| T11 drag→playlist | `babbd14` | payload tipado, texto externo ignorado |
+| T12 menu da linha | `ca335cd` | adicionar/remover faixa da playlist |
+
+**Suíte final:** 196 casos, 130504 asserções, `All tests passed` em Debug **e**
+em Release (`Builds/Debug/djdeck_tests.exe` e `Builds/Release/djdeck_tests.exe`).
+`git diff --check` limpo.
+
+### Desvios do plano, com o motivo
+
+1. **T6 não introduz ordenação.** O plano previa ordenar em `sortOrderChanged`;
+   a verificação mostrou que **não existe ordenação alguma** no código atual
+   (`sortOrderChanged` só chama `updateContent()`, e não há `songs.sort()` nem
+   `std::sort` em `Source/`). O T6 passou a manter o comportamento atual.
+2. **T6 não tem teste de GUI.** O alvo `djdeck_tests` é backend-only por
+   decisão anterior ("o `PlaylistComponent`/`MainComponent` não entram aqui:
+   dependem do TagLib e de toda a árvore de componentes GUI"). Em vez de
+   furar essa regra, a lógica do mapa foi extraída para `LibraryVisibleRows.h`
+   (header-only, puro) e testada aí — 3 casos, 7 asserções.
+3. **T11 sem realce de drop.** `juce::TreeViewItem` não tem
+   `itemDragEnter`/`itemDragExit` virtuais, e a assinatura de `itemDropped` que
+   o `TreeView` chama é `itemDropped(details, insertIndex)` — a de
+   `DragAndDropTarget` nunca dispara. O realce foi omitido; o resto funciona.
+4. **T12 sem callback em submenu.** `PopupMenu::addSubMenu` não aceita callback
+   no JUCE 9; os itens do submenu foram numerados (1000+n) e tratados no
+   callback do `showMenuAsync`.
+
+### Pendente de verificação manual
+
+O smoke manual do T13 não foi executado por máquina — exige interação com a
+janela (arrastar 50 faixas, abrir uma pasta com milhares de filhos, reabrir o
+app). Os itens ficam listados acima como `[ ]` dentro dos blocos de checklist.

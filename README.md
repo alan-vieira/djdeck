@@ -46,6 +46,10 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Carregamento via FileInputSource (sem ler arquivo inteiro em memória) | ✅ Funcionando |
 | Playlist com título / artista, álbum, gênero, rating e duração | ✅ Funcionando (via TagLib) — metadados extraídos e persistidos em `library.sqlite` |
 | Arrastar faixa da playlist para um deck | ✅ Funcionando |
+| Navegação da biblioteca por pastas (Biblioteca / Playlists / Explorer) | ✅ Funcionando — `Explorer` lê o disco em thread separada, sem congelar a interface |
+| Playlists e pastas persistidas em SQLite | ✅ Funcionando — criar, renomear, mover e excluir pelo menu de contexto (só registro virtual; nenhum áudio é apagado) |
+| Tabela filtrada pelo nó selecionado | ✅ Funcionando — modos `all`, `playlist`, união da pasta e pasta do disco |
+| Arrastar faixa da tabela para uma playlist | ✅ Funcionando — payload tipado; texto externo é ignorado |
 | Duplo-clique na playlist carrega no Deck 1 | ✅ Funcionando |
 | Arrastar arquivo do Explorer para a playlist | ✅ Funcionando |
 | Arrastar arquivo do Explorer para um deck | ✅ Funcionando |

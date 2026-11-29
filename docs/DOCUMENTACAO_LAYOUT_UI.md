@@ -2120,6 +2120,56 @@ private:
 > `juce::StretchableLayoutResizerBar` fica em
 > `juce_gui_basics/layout/juce_StretchableLayoutResizerBar.h`.
 
+### 8.5 Navegação de pastas e playlists
+
+A árvore tem três raízes funcionais — `Biblioteca` (todas as faixas),
+`Playlists` (pastas e playlists persistidas em SQLite) e `Explorer` (pastas do
+sistema operativo). `Devices`, `Histories` e `Recordings` são nós inertes: não
+recebem seleção e têm o texto a 50% de opacidade, para não parecer um bug de
+"cliquei e nada aconteceu".
+
+**Quatro modos de visão da tabela** (`PlaylistComponent::ViewMode`):
+
+| Modo | Origem das linhas |
+|---|---|
+| `all` | todas as faixas da biblioteca |
+| `playlist` | faixas de uma playlist, na ordem `playlist_tracks.position` |
+| `playlistFolderUnion` | união deduplicada das playlists da pasta **e das subpastas** (CTE recursiva, `ORDER BY track_id`) |
+| `path` | faixas cujo caminho está sob a pasta do disco |
+
+`visibleRows` é o mapa **linha visível → índice em `songs`**. Toda a leitura da
+tabela passa por ele (`getNumRows`, `paintCell`, duplo-clique, menu de contexto
+e sobretudo `getDragSourceDescription`). Sem esse mapa, arrastar a linha 2 de
+uma playlist filtrada carregaria a faixa 2 da lista completa — um bug silencioso
+que foi coberto por teste de regressão.
+
+**Filtro de caminho** (`LibraryPathFilter.h`): normaliza `\` para `/`, compara
+case-insensitive e exige limite de separador no prefixo. Assim `D:\Music` nunca
+casa `D:\Music2`. É header-only e puro, sem GUI.
+
+**Drag tipado:** a tabela produz um `PlaylistDragPayload` (com `trackId`,
+BPM, tom e grade), não uma `String`. Só um nó `playlist` aceita esse payload;
+texto externo arrastado para a árvore é ignorado.
+
+**Explorer assíncrono:** um `juce::TimeSliceThread` partilhado e um
+`juce::DirectoryContentsList` por pasta aberta, com
+`setDirectory(dir, true, false)` (só diretórios, sem filtro de ficheiros).
+A callback `changeListenerCallback` chega na message thread, por isso atualizar
+a árvore é seguro. Colapsar descarta o scanner; reexpandir revarre.
+
+**Duas decisões de API que explicam o desenho:**
+
+- `FileTreeComponent` **não foi usado**: é um `TreeView` completo e não cabe
+  como nó dentro das nossas três raízes. O ganho real — leitura assíncrona —
+  vem de `TimeSliceThread` + `DirectoryContentsList`.
+- A ordem de destruição é crítica: `treeView.setRootItem(nullptr)` → os nós
+  descartam os `DirectoryContentsList` → `directoryThread.stopThread(2000)`.
+  Inverter é use-after-free.
+
+**Fronteira de segurança:** nenhuma operação desta área apaga ou renomeia
+ficheiros de áudio no disco. "Excluir" remove apenas o registro virtual do
+SQLite (as tabelas `playlist_folders`, `playlists` e `playlist_tracks`).
+
 ---
 
 ## 9. Arquitetura de componentes
