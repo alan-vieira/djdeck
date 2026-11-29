@@ -93,7 +93,7 @@ TEST_CASE ("schema v3: busy_timeout e foreign_keys estao ligados em toda abertur
 
 - [ ] **Step 2: Rodar e confirmar que falha**
 
-Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe "[schema v3*]"`
+Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe "[schema v3*]"`
 Expected: FAIL — `getUserVersion()` devolve `2` e as tabelas não existem.
 
 - [ ] **Step 3: Implementar**
@@ -161,7 +161,7 @@ Reestruturar o bloco de migração no fim de `initSchema()`: trocar `if (current
 
 - [ ] **Step 4: Rodar os testes e confirmar que passam**
 
-Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe`
+Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe`
 Expected: PASS (todos os casos existentes, incluindo os de migração v1→v2).
 
 - [ ] **Step 5: Commit**
@@ -252,7 +252,7 @@ TEST_CASE ("pastas: moveFolder recusa ciclo")
 
 - [ ] **Step 2: Rodar e confirmar que falha**
 
-Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe "[pastas*]"`
+Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe "[pastas*]"`
 Expected: FAIL de compilação — `createFolder` e `loadFolderTree` ainda não declarados.
 
 - [ ] **Step 3: Implementar**
@@ -315,7 +315,7 @@ juce::int64 LibraryDatabase::createFolder (const juce::String& name, juce::int64
 
 - [ ] **Step 4: Rodar a suíte**
 
-Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe`
+Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -646,7 +646,7 @@ inline bool pathIsUnder (const juce::File& file, const juce::File& directory)
 
 - [ ] **Step 4: Rodar a suíte**
 
-Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe "[pathIsUnder*]"` → PASS; depois completo → PASS.
+Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe "[pathIsUnder*]"` → PASS; depois completo → PASS.
 
 - [ ] **Step 5: Commit**
 
@@ -772,7 +772,7 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
 
 - [ ] **Step 4: Rodar a suíte e o checklist manual**
 
-Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe` → PASS.
+Run: `cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe` → PASS.
 Depois executar o checklist do Step 1 na UI e marcar cada item.
 
 - [ ] **Step 5: Commit**
@@ -962,7 +962,7 @@ for (const auto& root : roots)
 
 - [ ] **Step 4: Compilar, rodar a suíte e o checklist manual**
 
-Run: `cmake --build Builds --config Debug --target djdeck && cmake --build Builds --config Debug --target djdeck_tests && Builds/djdeck_artefacts/Debug/djdeck_tests.exe` → PASS. Executar o checklist do Step 1.
+Run: `cmake --build Builds --config Debug --target djdeck && cmake --build Builds --config Debug --target djdeck_tests && Builds/Debug/djdeck_tests.exe` → PASS. Executar o checklist do Step 1.
 
 - [ ] **Step 5: Commit**
 
@@ -1268,7 +1268,7 @@ Run (Debug):
 
 ```bash
 cmake --build Builds --config Debug --target djdeck_tests
-Builds/djdeck_artefacts/Debug/djdeck_tests.exe
+Builds/Debug/djdeck_tests.exe
 cmake --build Builds --config Debug --target djdeck
 ```
 
@@ -1276,7 +1276,7 @@ Run (Release):
 
 ```bash
 cmake --build Builds --config Release --target djdeck_tests
-Builds/djdeck_artefacts/Release/djdeck_tests.exe
+Builds/Release/djdeck_tests.exe
 cmake --build Builds --config Release --target djdeck
 ```
 
