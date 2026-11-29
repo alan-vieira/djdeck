@@ -31,6 +31,8 @@ public:
     using ViewMode = LibraryViewMode;
     void setView (ViewMode mode, juce::int64 id = -1, const juce::File& directory = {});
     void refresh();
+    [[nodiscard]] bool isShowingPlaylist (juce::int64 playlistId) const noexcept
+    { return viewMode == ViewMode::playlist && activeId == playlistId; }
 
     // O formatManager e usado para decodificar o audio na deteccao de BPM por
     // analise, que roda na thread de fundo (nunca na thread de GUI).

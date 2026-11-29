@@ -13,7 +13,6 @@
 //
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §8.2.
 class LibraryTreeModel : public juce::TreeViewItem,
-                         public juce::DragAndDropTarget,
                          public juce::ChangeListener
 {
 public:
@@ -72,11 +71,10 @@ public:
     // Botao direito sobre o no (implementado em T10).
     std::function<void (LibraryTreeModel*, const juce::Point<int>&)> onContextMenu;
 
-    // DragAndDropTarget — corpo em T11.
+    // TreeViewItem drag target (T11). A assinatura de itemDropped e' a do
+    // TreeViewItem (com insertIndex) — e' essa que o TreeView chama.
     bool isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails& details) override;
-    void itemDropped (const juce::DragAndDropTarget::SourceDetails& details) override;
-    void itemDragEnter (const juce::DragAndDropTarget::SourceDetails&) override;
-    void itemDragExit (const juce::DragAndDropTarget::SourceDetails&) override;
+    void itemDropped (const juce::DragAndDropTarget::SourceDetails& details, int insertIndex) override;
 
 private:
     juce::String title;
@@ -87,7 +85,6 @@ private:
 
     // O scanner de disco e criado em T8, quando a pasta e aberta.
     std::unique_ptr<juce::DirectoryContentsList> directoryList;
-    bool dragOver = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryTreeModel)
 };

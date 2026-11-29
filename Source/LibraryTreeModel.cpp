@@ -1,5 +1,6 @@
 #include "LibraryTreeModel.h"
 #include "LayoutConfig.hpp"
+#include "PlaylistDragPayload.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -97,11 +98,6 @@ void LibraryTreeModel::paintItem (juce::Graphics& g, int width, int height)
                 juce::Justification::centredLeft, true);
 
     // Realce de drag sobre uma playlist implementado em T11.
-    if (dragOver)
-    {
-        g.setColour (djdeck::layout::colours::Accent.withAlpha (0.35f));
-        g.fillRoundedRectangle (area, 3.0f);
-    }
 }
 
 //==============================================================================
@@ -122,24 +118,29 @@ void LibraryTreeModel::itemClicked (const juce::MouseEvent& event)
 }
 
 //==============================================================================
-// Corpos padrao de DragAndDropTarget — T11 implementa o filtro do payload
-// tipado e a chamada a onTracksDropped.
-bool LibraryTreeModel::isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails&)
+// T11: destino de drag da tabela -> playlist. O payload e TIPADO (nao uma
+// String crua): texto externo arrastado para a arvore e ignorado.
+bool LibraryTreeModel::isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails& details)
 {
-    return false;
+    return nodeType == NodeType::playlist && PlaylistDragPayload::isPayload (details.description);
 }
 
-void LibraryTreeModel::itemDropped (const juce::DragAndDropTarget::SourceDetails&)
+void LibraryTreeModel::itemDropped (const juce::DragAndDropTarget::SourceDetails& details, int /*insertIndex*/)
 {
+    if (! isInterestedInDragSource (details))
+        return;
+
+    juce::Array<juce::int64> ids;
+    if (auto* payload = PlaylistDragPayload::getFrom (details.description))
+        if (payload->trackId >= 0)
+            ids.add (payload->trackId);
+
+    if (ids.isEmpty() || onTracksDropped == nullptr)
+        return;
+
+    onTracksDropped (this, ids);
 }
 
-void LibraryTreeModel::itemDragEnter (const juce::DragAndDropTarget::SourceDetails&)
-{
-}
-
-void LibraryTreeModel::itemDragExit (const juce::DragAndDropTarget::SourceDetails&)
-{
-}
 
 
 //==============================================================================

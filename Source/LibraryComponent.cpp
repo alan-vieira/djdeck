@@ -150,6 +150,16 @@ void LibraryComponent::wireAll (LibraryTreeModel* node)
 
     node->onSelected = [this] (LibraryTreeModel* selected) { onTreeSelected (selected); };
     node->onContextMenu = [this] (LibraryTreeModel* n, const juce::Point<int>& p) { onTreeContextMenu (n, p); };
+    node->onTracksDropped = [this] (LibraryTreeModel* n, const juce::Array<juce::int64>& ids)
+    {
+        if (n == nullptr || n->getNodeType() != LibraryTreeModel::NodeType::playlist)
+            return;
+        const auto playlistId = n->getDatabaseId();
+        if (! guiDatabase.addTracksToPlaylist (playlistId, ids))
+            juce::Logger::writeToLog ("[djdeck] falha ao adicionar faixas: " + guiDatabase.getLastError());
+        if (trackList->isShowingPlaylist (playlistId))
+            trackList->refresh();
+    };
 
     for (int i = 0; i < node->getNumSubItems(); ++i)
         wireAll (dynamic_cast<LibraryTreeModel*> (node->getSubItem (i)));
