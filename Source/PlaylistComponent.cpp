@@ -648,6 +648,28 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
     juce::PopupMenu menu;
     menu.addItem (1, alreadyAnalysed ? "Verificar novamente" : "Verificar");
 
+    // T12: adicionar/remover da playlist pelo menu da linha. Capturamos o
+    // trackId POR VALOR — capturar o ponteiro para `songs` seria dangling se
+    // a tabela recarregasse enquanto o menu esta aberto.
+    const auto trackId = song.trackId;
+    const auto playlists = libraryDb.loadPlaylists();
+    if (trackId >= 0)
+    {
+        // O JUCE 9 nao aceita callback em addSubMenu: usamos IDs 1000+n e
+        // tratamos a escolha no callback do showMenuAsync.
+        juce::PopupMenu sub;
+        int idx = 1;
+        for (const auto& p : playlists)
+            sub.addItem (1000 + idx++, p.name);
+        menu.addSubMenu (juce::String::fromUTF8 (u8"Adicionar à playlist"), sub);
+    }
+
+    if (viewMode == ViewMode::playlist && trackId >= 0)
+    {
+        const auto playlistId = activeId;
+        menu.addItem (2, juce::String::fromUTF8 (u8"Remover da playlist"));
+    }
+
     // O menu aparece junto da linha clicada (com o botao direito). A area de
     // ecrã e a do rato neste momento.
     menu.showMenuAsync (juce::PopupMenu::Options()
@@ -655,10 +677,22 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
                             .withTargetScreenArea (juce::Rectangle<int> (screenPosition.x,
                                                                           screenPosition.y,
                                                                           1, 1)),
-                        [this, row] (int result)
+                        [this, row, playlists, trackId, playlistId = activeId] (int result)
                         {
                             if (result == 1)
                                 submitVerificationFor (row);
+                            else if (result == 2 && trackId >= 0)
+                            {
+                                libraryDb.removeTrackFromPlaylist (playlistId, trackId);
+                                refresh();
+                            }
+                            else if (result >= 1000 && trackId >= 0)
+                            {
+                                const auto chosen = result - 1000;
+                                if (chosen > 0 && static_cast<int> (playlists.size()) > chosen - 1)
+                                    libraryDb.addTracksToPlaylist (playlists[(size_t) (chosen - 1)].id,
+                                                                  { trackId });
+                            }
                         });
 }
 
