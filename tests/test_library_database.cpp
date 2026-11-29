@@ -1504,3 +1504,72 @@ TEST_CASE ("pastas: moveFolder recusa ciclo", "[Database][PlaylistFolders]")
     db.close();
     file.deleteFile();
 }
+
+
+//==============================================================================
+// CRUD de playlists (plano T3).
+
+TEST_CASE ("playlists: criar na raiz e em pasta, renomear, mover", "[Database][Playlists]")
+{
+    auto file = tempDbFile ("djdeck_playlists.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto pasta = db.createFolder ("Set", 0);
+
+    const auto rootId = db.createPlaylist ("Raiz", 0);
+    const auto insideId = db.createPlaylist ("Dentro", pasta);
+    REQUIRE (rootId > 0);
+    REQUIRE (insideId > rootId);
+
+    auto lists = db.loadPlaylists();
+    REQUIRE (lists.size() == 2);
+    REQUIRE (lists[0].name == "Raiz");
+    REQUIRE (lists[0].folderId == 0);
+    REQUIRE (lists[1].folderId == pasta);
+
+    REQUIRE (db.renamePlaylist (insideId, "Dentro 2"));
+    REQUIRE (db.movePlaylist (insideId, 0));
+    lists = db.loadPlaylists();
+    for (const auto& p : lists)
+    {
+        if (p.id == insideId)
+        {
+            REQUIRE (p.name == "Dentro 2");
+            REQUIRE (p.folderId == 0);
+        }
+    }
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("playlists: apagar pasta nao apaga playlist (SET NULL)", "[Database][Playlists]")
+{
+    auto file = tempDbFile ("djdeck_playlists_setnull.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto pasta = db.createFolder ("Set", 0);
+    const auto id = db.createPlaylist ("Sabado", pasta);
+    REQUIRE (db.deleteFolder (pasta));
+
+    const auto lists = db.loadPlaylists();
+    REQUIRE (lists.size() == 1);
+    REQUIRE (lists[0].id == id);
+    REQUIRE (lists[0].folderId == 0);
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("playlists: deletePlaylist remove apenas o registro virtual", "[Database][Playlists]")
+{
+    auto file = tempDbFile ("djdeck_playlists_delete.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto id = db.createPlaylist ("Apagar", 0);
+    REQUIRE (db.deletePlaylist (id));
+    REQUIRE (db.loadPlaylists().isEmpty());
+
+    db.close();
+    file.deleteFile();
+}

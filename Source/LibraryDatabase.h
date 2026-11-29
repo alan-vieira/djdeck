@@ -220,6 +220,15 @@ public:
     [[nodiscard]] bool moveFolder (juce::int64 id, juce::int64 newParentId);
 
     //==============================================================================
+    // Playlists virtuais.
+
+    [[nodiscard]] juce::Array<PlaylistRecord> loadPlaylists() const;
+    [[nodiscard]] juce::int64 createPlaylist (const juce::String& name, juce::int64 folderId);
+    [[nodiscard]] bool renamePlaylist (juce::int64 id, const juce::String& newName);
+    [[nodiscard]] bool deletePlaylist (juce::int64 id);
+    [[nodiscard]] bool movePlaylist (juce::int64 id, juce::int64 newFolderId);
+
+    //==============================================================================
     // Versao do esquema suportada por esta build.
     //
     // v2: analysis_results ganhou file_size/file_mtime_ms (o snapshot do

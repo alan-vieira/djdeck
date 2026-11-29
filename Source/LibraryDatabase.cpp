@@ -1338,3 +1338,72 @@ bool LibraryDatabase::moveFolder (juce::int64 id, juce::int64 newParentId)
         return false;
     return s.stepRaw() == SQLITE_DONE;
 }
+
+
+//==============================================================================
+// Playlists virtuais.
+
+juce::Array<PlaylistRecord> LibraryDatabase::loadPlaylists() const
+{
+    juce::Array<PlaylistRecord> out;
+    Statement s;
+    if (! prepare ("SELECT id, name, folder_id FROM playlists ORDER BY id", s))
+        return out;
+    while (s.step())
+        out.add ({ s.columnInt64 (0), s.columnText (1), s.columnInt64 (2) });
+    return out;
+}
+
+juce::int64 LibraryDatabase::createPlaylist (const juce::String& name, juce::int64 folderId)
+{
+    if (name.isEmpty())
+        return -1;
+
+    Statement s;
+    if (! prepare ("INSERT INTO playlists (name, folder_id) VALUES (?, ?)", s))
+        return -1;
+    const bool bound = s.bindText (1, name)
+                    && (folderId > 0 ? s.bindInt64 (2, folderId) : s.bindNull (2));
+    if (! bound || s.stepRaw() != SQLITE_DONE)
+        return -1;
+    return sqlite3_last_insert_rowid (dbHandle);
+}
+
+bool LibraryDatabase::renamePlaylist (juce::int64 id, const juce::String& newName)
+{
+    if (newName.isEmpty() || id <= 0)
+        return false;
+    Statement s;
+    if (! prepare ("UPDATE playlists SET name = ? WHERE id = ?", s))
+        return false;
+    if (! s.bindText (1, newName) || ! s.bindInt64 (2, id))
+        return false;
+    return s.stepRaw() == SQLITE_DONE;
+}
+
+bool LibraryDatabase::deletePlaylist (juce::int64 id)
+{
+    if (id <= 0)
+        return false;
+    Statement s;
+    if (! prepare ("DELETE FROM playlists WHERE id = ?", s))
+        return false;
+    if (! s.bindInt64 (1, id))
+        return false;
+    return s.stepRaw() == SQLITE_DONE;
+}
+
+bool LibraryDatabase::movePlaylist (juce::int64 id, juce::int64 newFolderId)
+{
+    if (id <= 0)
+        return false;
+    Statement s;
+    if (! prepare ("UPDATE playlists SET folder_id = ? WHERE id = ?", s))
+        return false;
+    // folderId == 0 e' a raiz: gravar NULL, senao viola a FK.
+    const bool bound = s.bindInt64 (2, id)
+                    && (newFolderId > 0 ? s.bindInt64 (1, newFolderId) : s.bindNull (1));
+    if (! bound)
+        return false;
+    return s.stepRaw() == SQLITE_DONE;
+}
