@@ -49,6 +49,10 @@ private:
     void buildTree();
     void onTreeSelected (LibraryTreeModel* node);
     void wireAll (LibraryTreeModel* node);
+    void rebuildPlaylistTree();
+    void onTreeContextMenu (LibraryTreeModel* node, const juce::Point<int>& pos);
+    void promptForName (const juce::String& title, const juce::String& initialValue,
+                        std::function<void (const juce::String&)> onAccept);
 
     juce::TreeView treeView;
 
@@ -57,6 +61,7 @@ private:
 
     // O TreeView NAO tem posse do root — guardamos como member.
     std::unique_ptr<LibraryTreeModel> treeRoot;
+    LibraryTreeModel* playlistsNode = nullptr;  // possuido pela arvore
 
     // Declarado antes de trackList porque o construtor da playlist recebe a
     // referencia ao formatManager.

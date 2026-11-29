@@ -26,6 +26,7 @@
 - Verificação final de cada tarefa: suíte `djdeck_tests` completa em Debug, `git diff --check`. T13 repete em Release.
 - **`Statement::step()` devolve `true` apenas para `SQLITE_ROW`**. Em `INSERT`/`UPDATE`/`DELETE`, usar `stepRaw() == SQLITE_DONE`; usar `step()` faz a escrita acontecer mas a função devolver `-1`/`false` (bug encontrado em T2).
 - Executável de testes fica em `Builds/Debug/djdeck_tests.exe` (e `Builds/Release/djdeck_tests.exe`), **não** em `Builds/djdeck_artefacts/*`.
+- **JUCE 9 / MSVC, armadilha em T10:** não existe `PopupMenu::showAtAsync()` — usar `showMenuAsync (Options().withTargetScreenArea(...), callback)`. `MessageBoxOptions::withButton(text, resultCode)` exige o código; os métodos `with*` são `[[nodiscard]]` e devem ser atribuídos.
 - **JUCE 9 / MSVC, armadilha em T8:** incluir módulos pelo cabeçalho agregado (`<juce_gui_basics/juce_gui_basics.h>`, `<juce_core/juce_core.h>`). Incluir directamente `<juce_core/threads/juce_TimeSliceThread.h>` redefine a classe (C2011); incluir `<juce_gui_basics/filebrowser/juce_DirectoryContentsList.h>` deixa `DirectoryContentsList` incompleto (C2027).
 - **JUCE 9 / MSVC, armadilhas encontradas em T7:** `juce::File` não tem `deleteDirectory()` — usar `deleteRecursively()`. Lambda recursiva não se captura implicitamente (C3493) — usar função livre. `TreeViewItem::getSubItem(i)` devolve `TreeViewItem*`, não `LibraryTreeModel*` — fazer `dynamic_cast`.
 
