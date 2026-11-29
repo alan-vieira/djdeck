@@ -783,7 +783,7 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
 }
 ```
 
-`sortOrderChanged` (ver assinatura atual no `.cpp`): em `playlist`/`playlistFolderUnion` devolver sem ordenar; nos outros modos ordenar e depois `rebuildVisibleRows()`.
+`sortOrderChanged` (ver assinatura atual no `.cpp`): **verificado na execução — hoje NÃO existe ordenação nenhuma.** O método só chama `playlistTable.updateContent()`; não há `songs.sort()`, `std::sort` nem ordenação por coluna em `Source/` (verificado por grep). Portanto o T6 **não introduz** ordenação: manter o comportamento atual e apenas garantir que `rebuildVisibleRows()` não é chamado a partir daqui (a ordem de `visibleRows` é a ordem da playlist, definida pelo `position` no banco).
 
 > Não existe `getCellText()` nesta classe — a tabela desenha com `paintCell`. Não introduzir `getCellText`.
 
