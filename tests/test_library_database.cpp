@@ -1434,3 +1434,73 @@ TEST_CASE ("schema v3: migracao v2 para v3 preserva faixas e e idempotente", "[D
     }
     file.deleteFile();
 }
+
+
+//==============================================================================
+// CRUD de pastas de playlist (plano T2).
+
+TEST_CASE ("pastas: criar, aninhar, carregar em ordem", "[Database][PlaylistFolders]")
+{
+    auto file = tempDbFile ("djdeck_folders.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto rock = db.createFolder ("Rock", 0);
+    const auto metal = db.createFolder ("Metal", rock);
+    REQUIRE (rock > 0);
+    REQUIRE (metal > rock);
+
+    const auto tree = db.loadFolderTree();
+    REQUIRE (tree.size() == 2);
+    REQUIRE (tree[0].name == "Rock");
+    REQUIRE (tree[0].parentId == 0);
+    REQUIRE (tree[1].name == "Metal");
+    REQUIRE (tree[1].parentId == rock);
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("pastas: excluir a raiz cascateia nas subpastas e solta as playlists", "[Database][PlaylistFolders]")
+{
+    auto file = tempDbFile ("djdeck_folders_cascade.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto rock = db.createFolder ("Rock", 0);
+    const auto metal = db.createFolder ("Metal", rock);
+    REQUIRE (db.execute ("INSERT INTO playlists (name, folder_id) VALUES ('Favoritos', "
+                         + juce::String (metal) + ")"));
+
+    REQUIRE (db.deleteFolder (rock));
+    REQUIRE (db.loadFolderTree().isEmpty());
+
+    Statement s;
+    REQUIRE (db.prepare ("SELECT folder_id FROM playlists WHERE name = 'Favoritos'", s));
+    REQUIRE (s.step());
+    REQUIRE (s.columnInt64 (0) == 0);   // NULL lido como 0 pelo wrapper
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("pastas: moveFolder recusa ciclo", "[Database][PlaylistFolders]")
+{
+    auto file = tempDbFile ("djdeck_folders_cycle.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto a = db.createFolder ("A", 0);
+    const auto b = db.createFolder ("B", a);
+    const auto c = db.createFolder ("C", b);
+    REQUIRE (b > 0);
+
+    REQUIRE_FALSE (db.moveFolder (a, c));   // A -> descendente de A: ciclo
+    REQUIRE (db.moveFolder (c, 0));         // C -> raiz: permitido
+
+    const auto tree = db.loadFolderTree();
+    for (const auto& f : tree)
+        if (f.id == c) REQUIRE (f.parentId == 0);
+
+    db.close();
+    file.deleteFile();
+}

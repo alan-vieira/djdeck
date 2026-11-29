@@ -55,6 +55,11 @@ bool Statement::bindBlob (int index, const juce::MemoryBlock& blob)
     return sqlite3_bind_blob (stmt, index, blob.getData(), static_cast<int> (blob.getSize()), SQLITE_TRANSIENT) == SQLITE_OK;
 }
 
+bool Statement::bindNull (int index)
+{
+    return stmt != nullptr && sqlite3_bind_null (stmt, index) == SQLITE_OK;
+}
+
 bool Statement::step()
 {
     if (stmt == nullptr)
@@ -1240,4 +1245,96 @@ bool LibraryDatabase::loadAnalysisResult (juce::int64 trackId,
 
     s.reset();
     return found;
+}
+
+
+//==============================================================================
+// Pastas de playlist (arvore virtual). Nenhuma funcao toca ficheiros no disco.
+
+juce::Array<PlaylistFolderRecord> LibraryDatabase::loadFolderTree() const
+{
+    juce::Array<PlaylistFolderRecord> out;
+    Statement s;
+    if (! prepare ("SELECT id, name, parent_id FROM playlist_folders ORDER BY id", s))
+        return out;
+    while (s.step())
+        out.add ({ s.columnInt64 (0), s.columnText (1), s.columnInt64 (2) });
+    return out;
+}
+
+juce::int64 LibraryDatabase::createFolder (const juce::String& name, juce::int64 parentId)
+{
+    if (name.isEmpty())
+        return -1;
+
+    Statement s;
+    if (! prepare ("INSERT INTO playlist_folders (name, parent_id) VALUES (?, ?)", s))
+        return -1;
+
+    const bool bound = s.bindText (1, name)
+                    && (parentId > 0 ? s.bindInt64 (2, parentId) : s.bindNull (2));
+    if (! bound || s.stepRaw() != SQLITE_DONE)
+        return -1;
+
+    return sqlite3_last_insert_rowid (dbHandle);
+}
+
+bool LibraryDatabase::renameFolder (juce::int64 id, const juce::String& newName)
+{
+    if (newName.isEmpty() || id <= 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("UPDATE playlist_folders SET name = ? WHERE id = ?", s))
+        return false;
+    if (! s.bindText (1, newName) || ! s.bindInt64 (2, id))
+        return false;
+    return s.stepRaw() == SQLITE_DONE;
+}
+
+bool LibraryDatabase::deleteFolder (juce::int64 id)
+{
+    if (id <= 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("DELETE FROM playlist_folders WHERE id = ?", s))
+        return false;
+    if (! s.bindInt64 (1, id))
+        return false;
+    return s.stepRaw() == SQLITE_DONE;
+}
+
+bool LibraryDatabase::moveFolder (juce::int64 id, juce::int64 newParentId)
+{
+    if (id <= 0 || id == newParentId)
+        return false;
+
+    // Guarda contra ciclo: sobe a cadeia de ancestrais do destino e recusa
+    // se `id` aparecer nela. A UI ainda nao expoe mover, mas o banco protege.
+    juce::int64 cursor = newParentId;
+    int depth = 0;
+    while (cursor > 0 && depth++ < 1000)
+    {
+        if (cursor == id)
+            return false;
+
+        Statement ancestor;
+        if (! prepare ("SELECT parent_id FROM playlist_folders WHERE id = ?", ancestor))
+            return false;
+        if (! ancestor.bindInt64 (1, cursor))
+            return false;
+        if (! ancestor.step())
+            break;                      // destino inexistente: trata como raiz
+        cursor = ancestor.columnInt64 (0);
+    }
+
+    Statement s;
+    if (! prepare ("UPDATE playlist_folders SET parent_id = ? WHERE id = ?", s))
+        return false;
+    const bool bound = s.bindInt64 (2, id)
+                    && (newParentId > 0 ? s.bindInt64 (1, newParentId) : s.bindNull (1));
+    if (! bound)
+        return false;
+    return s.stepRaw() == SQLITE_DONE;
 }

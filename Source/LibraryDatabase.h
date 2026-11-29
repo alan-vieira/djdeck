@@ -13,6 +13,7 @@
 #include "Song.h"
 #include "BeatGrid.h"
 #include "AnalysisResult.h"
+#include "PlaylistRecords.h"
 
 struct sqlite3;
 struct sqlite3_stmt;
@@ -52,6 +53,7 @@ public:
     [[nodiscard]] bool bindInt64 (int index, juce::int64 value);
     [[nodiscard]] bool bindDouble (int index, double value);
     [[nodiscard]] bool bindBlob (int index, const juce::MemoryBlock& blob);
+    [[nodiscard]] bool bindNull (int index);
 
     // true = houve linha e o cursor esta posicionado nela;
     // false = fim do conjunto (SQLITE_DONE) ou erro.
@@ -206,6 +208,16 @@ public:
     [[nodiscard]] bool loadWaveformLevels (juce::int64 trackId,
                                           int samplesPerPoint,
                                           juce::MemoryBlock& blobOut) const;
+
+    //==============================================================================
+    // Navegacao da biblioteca: pastas de playlist (arvore virtual).
+    // Nenhuma destas funções toca ficheiros de audio no disco.
+
+    [[nodiscard]] juce::Array<PlaylistFolderRecord> loadFolderTree() const;
+    [[nodiscard]] juce::int64 createFolder (const juce::String& name, juce::int64 parentId);
+    [[nodiscard]] bool renameFolder (juce::int64 id, const juce::String& newName);
+    [[nodiscard]] bool deleteFolder (juce::int64 id);
+    [[nodiscard]] bool moveFolder (juce::int64 id, juce::int64 newParentId);
 
     //==============================================================================
     // Versao do esquema suportada por esta build.
