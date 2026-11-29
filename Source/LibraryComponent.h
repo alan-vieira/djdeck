@@ -50,6 +50,9 @@ private:
 
     juce::TreeView treeView;
 
+    // Thread unica partilhada por todos os DirectoryContentsList do Explorer.
+    juce::TimeSliceThread directoryThread { "djdeck-disk-scanner" };
+
     // O TreeView NAO tem posse do root — guardamos como member.
     std::unique_ptr<LibraryTreeModel> treeRoot;
 

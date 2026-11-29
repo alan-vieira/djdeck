@@ -1,6 +1,8 @@
 #include "LibraryTreeModel.h"
 #include "LayoutConfig.hpp"
 
+#include <juce_gui_basics/juce_gui_basics.h>
+
 //==============================================================================
 LibraryTreeModel::LibraryTreeModel (const juce::String& nameToUse, NodeType typeToUse,
                                     juce::int64 databaseIdToUse, const juce::File& directoryToUse,
@@ -137,4 +139,59 @@ void LibraryTreeModel::itemDragEnter (const juce::DragAndDropTarget::SourceDetai
 
 void LibraryTreeModel::itemDragExit (const juce::DragAndDropTarget::SourceDetails&)
 {
+}
+
+
+//==============================================================================
+// Explorer assincrono (T8). Um DirectoryContentsList por pasta aberta, todos
+// partilhando a TimeSliceThread do LibraryComponent. A callback do JUCE e
+// entregue na message thread, por isso atualizar o TreeView e seguro.
+void LibraryTreeModel::itemOpennessChanged (bool isNowOpen)
+{
+    if (nodeType != NodeType::diskFolder || threadToUse == nullptr)
+        return;
+
+    if (isNowOpen)
+    {
+        if (directoryList == nullptr)
+        {
+            directoryList = std::make_unique<juce::DirectoryContentsList> (nullptr, *threadToUse);
+            directoryList->addChangeListener (this);
+        }
+        directoryList->setDirectory (directory, true, false); // so diretorios, sem filtro
+    }
+    else if (directoryList != nullptr)
+    {
+        // Colapso descarta o scanner; reexpandir revarre. Aceitavel e evita
+        // acumular um list por cada pasta que ja foi aberta.
+        directoryList->removeChangeListener (this);
+        directoryList->clear();
+        directoryList.reset();
+    }
+}
+
+void LibraryTreeModel::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    changeListCallback();
+}
+
+void LibraryTreeModel::changeListCallback()
+{
+    if (directoryList == nullptr)
+        return;
+
+    clearSubItems();
+
+    juce::DirectoryContentsList::FileInfo info;
+    for (int i = 0; i < directoryList->getNumFiles(); ++i)
+    {
+        if (! directoryList->getFileInfo (i, info) || ! info.isDirectory)
+            continue;
+
+        addSubItem (new LibraryTreeModel (info.filename,
+                                          NodeType::diskFolder,
+                                          -1,
+                                          directory.getChildFile (info.filename),
+                                          threadToUse));
+    }
 }

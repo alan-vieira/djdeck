@@ -56,6 +56,7 @@ LibraryComponent::LibraryComponent (juce::AudioFormatManager& formatManagerToUse
     treeView.setRootItemVisible (true);
     treeView.setIndentSize (14);
 
+    directoryThread.startThread();
     buildTree();
 }
 
@@ -63,8 +64,9 @@ LibraryComponent::~LibraryComponent()
 {
     // Ordem de destruicao (T8): o TreeView tem de soltar os nos ANTES de a
     // thread de scanner ser parada. Inverter isto e' use-after-free.
-    treeView.setRootItem (nullptr);
-    treeRoot.reset();
+    treeView.setRootItem (nullptr);   // 1. desliga a arvore
+    treeRoot.reset();                  // 2. nos soltam os DirectoryContentsList
+    directoryThread.stopThread (2000); // 3. thread por ultimo
 }
 
 //==============================================================================
@@ -101,8 +103,23 @@ void LibraryComponent::buildTree()
     root->addSubItem (playlists.release());
 
     //--------------------------------------------------------------------------
-    // Explorer — o preenchimento assincrono vem em T8; por agora so a raiz.
-    root->addSubItem (new LibraryTreeModel ("Explorer", LibraryTreeModel::NodeType::explorer));
+    // Explorer — nos de disco. A leitura e assincrona: um DirectoryContentsList
+    // por pasta aberta, todos partilhando `directoryThread`.
+    auto* explorer = new LibraryTreeModel ("Explorer", LibraryTreeModel::NodeType::explorer);
+
+    const auto musicDir = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+    explorer->addSubItem (new LibraryTreeModel (juce::String::fromUTF8 (u8"Músicas"),
+                                                LibraryTreeModel::NodeType::diskFolder,
+                                                -1, musicDir, &directoryThread));
+
+    juce::Array<juce::File> roots;
+    juce::File::findFileSystemRoots (roots);
+    for (const auto& diskRoot : roots)
+        explorer->addSubItem (new LibraryTreeModel (diskRoot.getFileName(),
+                                                    LibraryTreeModel::NodeType::diskFolder,
+                                                    -1, diskRoot, &directoryThread));
+
+    root->addSubItem (explorer);
 
     // Nos inertes: nao selecionaveis, texto apagado (decisao v1.1).
     root->addSubItem (new LibraryTreeModel ("Devices", LibraryTreeModel::NodeType::devices));

@@ -13,7 +13,8 @@
 //
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §8.2.
 class LibraryTreeModel : public juce::TreeViewItem,
-                         public juce::DragAndDropTarget
+                         public juce::DragAndDropTarget,
+                         public juce::ChangeListener
 {
 public:
     enum class NodeType
@@ -37,6 +38,13 @@ public:
 
     void paintItem (juce::Graphics& g, int width, int height) override;
     void itemClicked (const juce::MouseEvent& event) override;
+
+    // Explorer assincrono (T8).
+    void itemOpennessChanged (bool isNowOpen) override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+
+    // Alias usado no plano; delega para changeListenerCallback.
+    void changeListCallback();
 
     // TreeViewItem exige esta implementacao: sem ela a classe fica
     // abstrata e nao pode ser instanciada. NAO e const — a assinatura da
