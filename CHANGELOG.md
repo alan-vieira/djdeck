@@ -7,6 +7,25 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [Unreleased]
+
+### Corrigido
+
+- **Acentuação quebrada nos cabeçalhos da playlist** (`TÃtulo`, `Ã□bum`). A causa não era a flag `/utf-8` do MSVC — os fontes já estavam corretos. `PlaylistColumns.cpp` passava literais UTF-8 (`"Título"`, `"Álbum"`) direto para um campo `juce::String`; no JUCE 9, `String(const char*)` usa `CharPointer_ASCII`, que converte cada byte ≥ 0x80 em um code point Latin-1. Os rótulos agora usam `juce::String::fromUTF8(u8"...")`. `Artista`, `BPM`, `Tempo` e `Tonalidade` nunca quebraram porque são ASCII puro — o padrão de quais colunas quebraram foi justamente a pista.
+- **Mesmo defeito nos demais textos acentuados da UI**: tooltip do botão de adicionar, título do seletor de arquivos, título da janela de configurações, rótulos `DECK 1/2 — ` das big waveforms, log do scanner de dispositivos, mensagem de erro do pipeline de análise e mensagem de erro de schema do SQLite. Todos passaram a declarar UTF-8 explicitamente. As caixas de erro de startup do Windows foram para `MessageBoxW` (a versão `A` interpretava os bytes pela codepage ANSI do sistema).
+
+### Adicionado
+
+- `tests/test_ui_utf8.cpp`: dois testes de regressão — (1) compara byte a byte os sete cabeçalhos da playlist contra os bytes UTF-8 esperados e rejeita as assinaturas `Ã`/`â€`/`□`; (2) varre todo literal não-ASCII em `Source/*.cpp` e `Source/*.h` e exige codificação explícita (`u8"..."` ou `L"..."`), para impedir que um rótulo novo volte a quebrar.
+
+### Verificação
+
+- Suíte Catch2: **163 casos, 163 aprovados, zero SKIPs, 130.333 asserções**, exit 0.
+- Teste de regressão executado isoladamente antes da correção: 2 casos falharam, reproduzindo `TÃtulo` e `Ãlbum` exatamente como reportado.
+- Debug e Release compilados com exit 0; `git diff --check` limpo.
+
+---
+
 ## [0.6.2] — 2026-11-28
 
 Correção do painel de ajuste de grade: o botão **GRID** passa a abrir o menu de edição de fato.

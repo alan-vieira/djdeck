@@ -16,7 +16,7 @@ class SettingsDialog : public juce::DialogWindow
 {
 public:
     explicit SettingsDialog (juce::AudioDeviceManager& deviceManagerToUse)
-        : DialogWindow ("Configurações de Áudio",
+        : DialogWindow (juce::String::fromUTF8 (u8"Configurações de Áudio"),
                         juce::Desktop::getInstance().getDefaultLookAndFeel()
                             .findColour (juce::ResizableWindow::backgroundColourId),
                         true)   // escapeKeyTriggersCloseButton

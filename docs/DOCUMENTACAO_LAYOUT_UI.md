@@ -2166,6 +2166,18 @@ compilam.
 | `Grid::setCol(n, ...)` / `setRow(n, ...)` | `grid.templateColumns` / `grid.templateRows` (arrays de `TrackInfo`) + `GridItem::setArea(...)` |
 | `dsp::FFT::getMagnitude()` / `getPhase()` | `performRealOnlyForwardTransform()` / `performFrequencyOnlyForwardTransform()` |
 | `setDoubleClickReturnValue(val, bool)` | `setDoubleClickReturnValue(bool enabled, double value)` — **bool primeiro** |
+| `juce::String ("Título")` (`const char*`) | `juce::String::fromUTF8 (u8"Título")` — o construtor `String(const char*)` usa `CharPointer_ASCII` |
+
+`String(const char*)` **não decodifica UTF-8**. Em JUCE 9 ele chama
+`CharPointer_ASCII`, cujo `operator*` devolve `(juce_wchar) (uint8) *data` —
+cada byte do UTF-8 vira um code point Latin-1. Assim `Título` (54 **C3 AD**
+...) vira `TÃ` + U+00AD (soft hyphen invisível), exibido como `TÃtulo`; e
+`Álbum` (**C3 81** ...) vira `Ã` + U+0081 (caixa de substituição). A flag `/utf-8` do MSVC apenas garante que o compilador
+leia o arquivo-fonte corretamente; ela **não** conserta a conversão em runtime.
+Só quebra o que tem acento — `Artista`, `BPM` e `Tonalidade` ficam intactos e
+esse padrão é o diagnóstico. Todo literal acentuado que chega a `juce::String`
+precisa de `fromUTF8(u8"...")`; `tests/test_ui_utf8.cpp` varre `Source/` para
+impedir regressões.
 
 ### 10.1 Mudanças de módulo
 

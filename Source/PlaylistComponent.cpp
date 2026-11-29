@@ -40,7 +40,7 @@ PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToU
 
     addAndMakeVisible(addButton);
     addButton.addListener(this);
-    addButton.setTooltip("Abrir arquivo(s) de áudio");
+    addButton.setTooltip (juce::String::fromUTF8 (u8"Abrir arquivo(s) de áudio"));
 
     // Detecta o duplo-clique nas linhas da tabela. A TableListBox não expõe
     // um callback para isso, então usamos um MouseListener registrado nela.

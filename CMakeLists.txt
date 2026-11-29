@@ -317,6 +317,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_analysis_pipeline.cpp
         tests/test_key_analyzer.cpp   # deteccao de tom (Task 7b)
         tests/test_analysis_service.cpp   # fila de analise e persistencia (Task 8)
+        tests/test_ui_utf8.cpp             # regressao de acentuacao nos rotulos de UI
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -402,6 +403,9 @@ if (DJDECK_ENABLE_TESTS)
         # Caminho absoluto (independente do diretorio de trabalho do processo)
         # para a pasta de fixtures de teste (Task 5).
         "DJDECK_TEST_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/data\""
+
+        # Raiz de Source/ para a varredura de literais nao-ASCII (teste de UI).
+        "DJDECK_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/Source\""
     )
 
     # Os testes rodam como console app (sem janela GUI).

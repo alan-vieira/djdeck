@@ -157,7 +157,7 @@ private:
     // Leitor de metadados (TagLib). Compartilhado entre as faixas.
     TagLibReader metadataReader;
 
-    juce::FileChooser fileChooser{ "Selecione arquivos de áudio",
+    juce::FileChooser fileChooser{ juce::String::fromUTF8 (u8"Selecione arquivos de áudio"),
                                    juce::File(),
                                    "*.wav;*.aiff;*.flac;*.ogg;*.mp3" };
 

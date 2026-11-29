@@ -45,7 +45,12 @@ public:
         catch (const std::exception& e)
         {
 #if defined(_WIN32)
-            ::MessageBoxA(nullptr, e.what(), "djdeck — erro ao iniciar", MB_ICONERROR | MB_OK);
+            // MessageBoxA interpretaria os bytes UTF-8 pela codepage ANSI do
+            // sistema. Usamos a versao W com juce::String -> UTF-16.
+            const auto titulo = juce::String::fromUTF8 (u8"djdeck — erro ao iniciar");
+            const auto mensagem = juce::String::fromUTF8 (e.what());
+            ::MessageBoxW (nullptr, mensagem.toWideCharPointer(), titulo.toWideCharPointer(),
+                           MB_ICONERROR | MB_OK);
 #else
             juce::ignoreUnused(e);
 #endif
@@ -53,8 +58,10 @@ public:
         catch (...)
         {
 #if defined(_WIN32)
-            ::MessageBoxA(nullptr, "Erro desconhecido ao iniciar o djdeck", "djdeck — erro ao iniciar",
-                          MB_ICONERROR | MB_OK);
+            const auto titulo = juce::String::fromUTF8 (u8"djdeck — erro ao iniciar");
+            const auto mensagem = juce::String::fromUTF8 (u8"Erro desconhecido ao iniciar o djdeck");
+            ::MessageBoxW (nullptr, mensagem.toWideCharPointer(), titulo.toWideCharPointer(),
+                           MB_ICONERROR | MB_OK);
 #else
 #endif
         }

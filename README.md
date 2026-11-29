@@ -256,7 +256,7 @@ Duas decisões de arquitetura já tomadas:
 
 ### Pendências conhecidas
 
-- **Acentuação em textos da interface.** Os literais acentuados da biblioteca usam `juce::String::fromUTF8(u8"...")`, e a leitura de metadados do TagLib converte explicitamente para Unicode com `juce::String::fromUTF8()`. A flag `/utf-8` garante que o MSVC leia os fontes como UTF-8. A validação visual final deve confirmar todos os rótulos acentuados em uma execução limpa.
+- **Acentuação em textos da interface — resolvida.** Os literais acentuados que chegam a `juce::String` usam `juce::String::fromUTF8(u8"...")`; a flag `/utf-8` garante que o MSVC leia os fontes como UTF-8. O teste `test_ui_utf8.cpp` verifica os cabeçalhos da playlist byte a byte e varre todos os literais não-ASCII de `Source/` para impedir regressões.
 - **Segunda saída de áudio (PFL / fone).** Ainda não implementada — em aberto no [roadmap](docs/ROADMAP.md).
 
 ---

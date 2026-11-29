@@ -8,9 +8,9 @@ juce::Array<PlaylistColumnDefinition> getPlaylistColumnDefinitions()
     juce::Array<PlaylistColumnDefinition> definitions;
     // Columns: # | Título | Artista | Álbum | BPM | Tempo | Tonalidade
     definitions.add({ "#", 0, 30 });
-    definitions.add({ "Título", 1, 300 });
+    definitions.add({ juce::String::fromUTF8 (u8"Título"), 1, 300 });
     definitions.add({ "Artista", 2, 200 });
-    definitions.add({ "Álbum", 3, 200 });
+    definitions.add({ juce::String::fromUTF8 (u8"Álbum"), 3, 200 });
     definitions.add({ "BPM", 4, 70 });
     definitions.add({ "Tempo", 5, 70 });
     definitions.add({ "Tonalidade", 6, 120 });

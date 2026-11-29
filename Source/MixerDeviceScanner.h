@@ -19,7 +19,7 @@ public:
     {
         if (source == &deviceManager)
         {
-            juce::Logger::writeToLog("MixerDeviceScanner: dispositivo de áudio alterado");
+            juce::Logger::writeToLog (juce::String::fromUTF8 (u8"MixerDeviceScanner: dispositivo de áudio alterado"));
             // Aqui poderia-se escanear dispositivos conhecidos e reconfigurar
             // o deviceManager com sample rate / buffer size adequados.
         }

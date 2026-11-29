@@ -148,7 +148,7 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
     // 2. Hash dos bytes brutos (nao e decodificacao).
     juce::String contentHash;
     if (! FileHash::sha256File (file, contentHash))
-        return fail ("nao foi possível calcular o hash do arquivo");
+        return fail (juce::String::fromUTF8 (u8"nao foi possível calcular o hash do arquivo"));
     result.contentHash = contentHash;
 
     // 3. Abre UM reader e percorre sequencialmente.

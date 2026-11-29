@@ -259,8 +259,8 @@ bool LibraryDatabase::initSchema ()
     // Versao futura nao suportada: falha em seguranca antes de tocar em qualquer dado.
     if (currentVersion > schemaVersion)
     {
-        lastError = "Unsupported SQLite schema version " + juce::String (currentVersion)
-                    + " — djdeck supports schema v" + juce::String (schemaVersion)
+        lastError = juce::String ("Unsupported SQLite schema version ") + juce::String (currentVersion)
+                    + juce::String::fromUTF8 (u8" — djdeck supports schema v") + juce::String (schemaVersion)
                     + " only. Refusing to open to avoid mutating the database.";
         return false;
     }

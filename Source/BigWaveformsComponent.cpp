@@ -36,14 +36,14 @@ void BigWaveformsComponent::paint (juce::Graphics& g)
     // Deck 1 (azul) — banda superior (y=0..71)
     g.setColour (djdeck::layout::colours::Accent);
     g.setFont (juce::Font (juce::FontOptions ("Segoe UI", 11.0f, juce::Font::bold)));
-    g.drawText ("DECK 1 — " + trackTitleA,
+    g.drawText (juce::String::fromUTF8 (u8"DECK 1 — ") + trackTitleA,
                 juce::Rectangle<int> (12, 8, area.getWidth() - 24, 16),
                 juce::Justification::centredLeft, false);
 
     // Deck 2 (vermelho) — banda inferior (y=71..137); o label e 8 px abaixo
     // do topo da SUA banda, como no HTML.
     g.setColour (djdeck::layout::colours::Cue);
-    g.drawText ("DECK 2 — " + trackTitleB,
+    g.drawText (juce::String::fromUTF8 (u8"DECK 2 — ") + trackTitleB,
                 juce::Rectangle<int> (12, halfHeight + 8, area.getWidth() - 24, 16),
                 juce::Justification::centredLeft, false);
 }
