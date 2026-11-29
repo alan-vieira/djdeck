@@ -126,10 +126,54 @@ void LibraryComponent::buildTree()
     root->addSubItem (new LibraryTreeModel ("Histories", LibraryTreeModel::NodeType::histories));
     root->addSubItem (new LibraryTreeModel ("Recordings", LibraryTreeModel::NodeType::recordings));
 
+    wireAll (root.get());
     treeView.setRootItem (root.get());
 
     // O TreeView nao tem posse do root — guardamos como member.
     treeRoot = std::move (root);
+}
+
+//==============================================================================
+// Ligacao selecao -> tabela (T9). O criterio e uniforme: no com conteudo
+// muda a vista; no sem implementacao nao e selecionavel.
+void LibraryComponent::onTreeSelected (LibraryTreeModel* node)
+{
+    if (node == nullptr || ! node->isSelectable())
+        return;
+
+    switch (node->getNodeType())
+    {
+        case LibraryTreeModel::NodeType::collection:
+            trackList->setView (PlaylistComponent::ViewMode::all);
+            break;
+        case LibraryTreeModel::NodeType::playlist:
+            trackList->setView (PlaylistComponent::ViewMode::playlist,
+                                node->getDatabaseId());
+            break;
+        case LibraryTreeModel::NodeType::playlistFolder:
+            trackList->setView (PlaylistComponent::ViewMode::playlistFolderUnion,
+                                node->getDatabaseId());
+            break;
+        case LibraryTreeModel::NodeType::diskFolder:
+            trackList->setView (PlaylistComponent::ViewMode::path, -1,
+                                node->getDirectory());
+            break;
+        default:
+            // Playlists, Explorer, Devices, Histories, Recordings:
+            // nao alteram a tabela.
+            break;
+    }
+}
+
+void LibraryComponent::wireAll (LibraryTreeModel* node)
+{
+    if (node == nullptr)
+        return;
+
+    node->onSelected = [this] (LibraryTreeModel* selected) { onTreeSelected (selected); };
+
+    for (int i = 0; i < node->getNumSubItems(); ++i)
+        wireAll (dynamic_cast<LibraryTreeModel*> (node->getSubItem (i)));
 }
 
 //==============================================================================

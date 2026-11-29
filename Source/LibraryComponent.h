@@ -47,6 +47,8 @@ public:
 
 private:
     void buildTree();
+    void onTreeSelected (LibraryTreeModel* node);
+    void wireAll (LibraryTreeModel* node);
 
     juce::TreeView treeView;
 
