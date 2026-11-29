@@ -5,7 +5,7 @@ Rekordbox e para a construção dos componentes que ainda não existem. Big
 waveform, mixer, jog wheel, knobs, VU meter e biblioteca em árvore já estão
 implementados; as lacunas restantes são indicadas nas seções de estado atual.
 
-> **Status:** referência técnica da release `v0.6.3`. As seções "Estado atual"
+> **Status:** referência técnica da release `v0.6.4`. As seções "Estado atual"
 > descrevem o código existente em `Source/` e a fonte de verdade da UI é
 > `Source/layout.json`. As seções "Especificação" descrevem o alvo. Onde os
 > dois divergem, a divergência está explícita.
@@ -2072,7 +2072,7 @@ void TrackPreviewComponent::paint (juce::Graphics& g)
 larguras explícitas, alinhadas ao Figma: a árvore ocupa 249 px e a lista de
 faixas usa o restante da largura. Um divisor redimensionável poderia ser
 adicionado futuramente com `juce::StretchableLayoutManager` +
-`juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.6.3`.
+`juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.6.4`.
 
 A geometria canônica é gerada a partir de `Source/layout.json`; o exemplo
 abaixo documenta a alternativa da JUCE 9, não o código vigente.
@@ -2313,7 +2313,7 @@ Para o djdeck, um formato próprio simplificado em memória é suficiente — o
 
 ## 11. Estado atual vs. alvo
 
-Verificado na release `v0.6.3`.
+Verificado na release `v0.6.4`.
 
 | Área | Estado | Observação |
 |---|---|---|

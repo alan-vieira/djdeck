@@ -8,16 +8,13 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 > mixer, EQ, VU meter, jog wheel, knobs, biblioteca) e as armadilhas da API
 > JUCE 9.
 
-> **Release atual:** `v0.6.3` — slider de posição e pads de cada deck visíveis,
-> jog wheel redesenhado com anel branco girando na batida, retângulo vermelho
-> marcando o tempo da faixa e anel azul parado. A `v0.6.2` corrigiu a abertura
-> do painel de ajuste da grade (botão GRID); a `v0.6.1` trouxe a grade no
-> arraste, o tom Camelot no deck e o BPM efetivo no jog; a `v0.6.0` trouxe a
-> análise offline.
->
-> **Em `main` (ainda sem release):** grade de beats removida da mini waveform
-> (fica só na big), botão GRID reposicionado à esquerda do MASTER e botão X
-> para fechar o painel da grade.
+> **Release atual:** `v0.6.4` — ajustes de interface sobre a v0.6.3: marcador
+> do jog correndo na calha preta, grade de beats apenas na big waveform, botão
+> GRID ao lado do MASTER e botão X para fechar o painel da grade. A `v0.6.3`
+> trouxe slider de posição e pads visíveis, jog wheel redesenhado com anel
+> branco girando na batida e anel azul parado; a `v0.6.2` corrigiu a abertura
+> do painel de ajuste da grade, a `v0.6.1` trouxe a grade no arraste, o tom
+> Camelot no deck e o BPM efetivo no jog; a `v0.6.0` trouxe a análise offline.
 
 ---
 
@@ -162,6 +159,14 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correções da v0.6.4:**
+
+- [x] Retângulo vermelho do jog centralizado na calha preta (raio 39), sem invadir o anel azul
+- [x] Grade de beats removida da mini waveform — fica apenas na big waveform
+- [x] Botão GRID reposicionado à esquerda do MASTER, sem sobrepor SYNC/MASTER
+- [x] Botão X no painel da grade para fechar o overlay e desmarcar o GRID
+- [x] Versão 0.6.4 / `versionNumber = 604` em `CMakeLists.txt` e `Source/Main.cpp`
 
 **Correções da v0.6.3:**
 

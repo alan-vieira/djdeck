@@ -9,25 +9,26 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.6.4] — 2026-11-29
+
+Ajustes de interface pedidos após a v0.6.3: marcador do jog na calha preta, grade de beats apenas na big waveform e painel de grade com botão para fechar.
+
 ### Adicionado
 
 - **Botão X no painel da grade.** `BeatGridEditor` agora tem um botão `X` no canto direito do título; ao clicar, dispara `onClose`, que esconde o overlay e desmarca o botão GRID.
+- **Testes de pixel das quatro camadas do jog** em `tests/test_jog_wheel.cpp`: conferem o anel branco externo, o anel azul fechado, o espaço preto e a posição do retângulo vermelho em 0% e 25% da faixa, garantindo que ele não invada o anel azul.
 
 ### Alterado
 
 - **Botão GRID movido para a esquerda do MASTER.** Antes as coordenadas do Figma colocavam `GRID` em cima de `SYNC`/`MASTER`. A geometria dos três botões agora vem da função pura `DeckHeaderLayout::calculate()` em `Source/DeckHeaderLayout.h`, usada por `DeckComponent` e `DeckHeaderComponent`; `GRID` fica imediatamente à esquerda de `MASTER`, na mesma linha.
 
-### Removido
-
-- **Grade de beats da mini waveform.** `MiniWaveformComponent::paint()` não desenha mais as linhas de beat/downbeat — a grade visual fica **apenas na big waveform**. O método `drawBeatGrid()` foi removido; o clique na mini para definir o downbeat continua funcionando (`onDownbeatClicked`).
-
 ### Corrigido
 
 - **Retângulo vermelho do jog fora da calha preta.** Ele estava sobreposto ao anel azul em vez de correr no espaço preto entre o anel branco e o anel azul. A geometria foi ajustada: o marcador agora fica centrado no raio 39, dentro da banda preta (anel azul em raio 32, anel branco em raio 46).
 
-### Adicionado
+### Removido
 
-- **Testes de pixel das quatro camadas do jog** em `tests/test_jog_wheel.cpp`: conferem o anel branco externo, o anel azul fechado, o espaço preto e a posição do retângulo vermelho em 0% e 25% da faixa, garantindo que ele não invada o anel azul.
+- **Grade de beats da mini waveform.** `MiniWaveformComponent::paint()` não desenha mais as linhas de beat/downbeat — a grade visual fica **apenas na big waveform**. O método `drawBeatGrid()` foi removido; o clique na mini para definir o downbeat continua funcionando (`onDownbeatClicked`).
 
 ## [0.6.3] — 2026-11-29
 
@@ -406,6 +407,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.6.4]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.4
 [0.6.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.3
 [0.6.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.2
 [0.6.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.1
