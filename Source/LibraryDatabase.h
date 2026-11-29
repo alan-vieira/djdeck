@@ -212,7 +212,8 @@ public:
     //
     // v2: analysis_results ganhou file_size/file_mtime_ms (o snapshot do
     // ficheiro no momento da analise), que forma a chave de cache.
-    static constexpr int schemaVersion = 2;
+    // v3: playlist_folders/playlists/playlist_tracks (navegacao da biblioteca).
+    static constexpr int schemaVersion = 3;
 
 private:
     // Inicializador de esquema idempotente: cria tabelas/indices com

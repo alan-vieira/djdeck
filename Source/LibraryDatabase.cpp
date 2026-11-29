@@ -169,6 +169,15 @@ bool LibraryDatabase::open (const juce::File& file)
         return false;
     }
 
+    // A worker do AnalysisService abre uma conexao SEPARADA para o mesmo
+    // ficheiro. Sem busy_timeout, um BEGIN IMMEDIATE aqui falha com
+    // SQLITE_BUSY ao colidir com uma escrita da worker.
+    if (! execute ("PRAGMA busy_timeout = 5000;"))
+    {
+        close();
+        return false;
+    }
+
     // Inicializador de esquema (idempotente: IF NOT EXISTS; reabrir um
     // banco existente preserva as linhas e nunca falha).
     if (! initSchema ())
@@ -326,6 +335,28 @@ bool LibraryDatabase::initSchema ()
         "CREATE INDEX IF NOT EXISTS tracks_bpm_idx ON analysis_results(bpm);",
         "CREATE INDEX IF NOT EXISTS tracks_key_idx ON analysis_results(key_camelot);",
         "CREATE INDEX IF NOT EXISTS tracks_content_hash_idx ON tracks(content_hash);",
+
+        // Schema v3: navegacao de pastas/playlists. IF NOT EXISTS tambem
+        // cobre bancos v1/v2 — a migracao so precisa de atualizar user_version.
+        "CREATE TABLE IF NOT EXISTS playlist_folders ("
+        "  id INTEGER PRIMARY KEY,"
+        "  name TEXT NOT NULL,"
+        "  parent_id INTEGER REFERENCES playlist_folders(id) ON DELETE CASCADE"
+        ");",
+        "CREATE TABLE IF NOT EXISTS playlists ("
+        "  id INTEGER PRIMARY KEY,"
+        "  name TEXT NOT NULL,"
+        "  folder_id INTEGER REFERENCES playlist_folders(id) ON DELETE SET NULL"
+        ");",
+        "CREATE TABLE IF NOT EXISTS playlist_tracks ("
+        "  playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,"
+        "  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,"
+        "  position INTEGER NOT NULL,"
+        "  PRIMARY KEY (playlist_id, track_id)"
+        ");",
+        "CREATE INDEX IF NOT EXISTS idx_playlist_tracks_order ON playlist_tracks(playlist_id, position);",
+        "CREATE INDEX IF NOT EXISTS idx_playlists_folder ON playlists(folder_id);",
+        "CREATE INDEX IF NOT EXISTS idx_playlist_folders_parent ON playlist_folders(parent_id);",
         nullptr
     };
 
@@ -339,7 +370,7 @@ bool LibraryDatabase::initSchema ()
     // (file_size/file_mtime_ms) que forma a chave de cache da analise.
     // Idempotente: cada coluna e so adicionada se ainda nao existir, para
     // que uma migracao interrompida a meio se heal na proxima abertura.
-    if (currentVersion == 1)
+    if (currentVersion < 2)
     {
         if (! execute ("BEGIN IMMEDIATE"))
             return false;
@@ -363,9 +394,22 @@ bool LibraryDatabase::initSchema ()
         if (! ok)
             return false;
     }
-    else if (currentVersion == 0)
+
+    // v2 -> v3: as tabelas de playlist ja foram criadas pelo schemaStatements
+    // (IF NOT EXISTS). A migracao so precisa de promover o user_version.
+    if (currentVersion < 3)
     {
-        if (! execute ("PRAGMA user_version = 2;"))
+        if (! execute ("BEGIN IMMEDIATE"))
+            return false;
+
+        bool ok = execute ("PRAGMA user_version = 3;");
+
+        if (ok)
+            ok = execute ("COMMIT");
+        else
+            (void) execute ("ROLLBACK");
+
+        if (! ok)
             return false;
     }
 

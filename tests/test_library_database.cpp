@@ -1362,3 +1362,75 @@ TEST_CASE ("persistAnalysisResult sem waveform nao persiste nada (transacao abor
     db.close();
     file.deleteFile();
 }
+
+
+//==============================================================================
+// Schema v3 — pastas e playlists (plano T1).
+
+TEST_CASE ("schema v3: banco novo nasce com as tabelas de playlist e user_version 3", "[Database][Schema]")
+{
+    auto file = tempDbFile ("djdeck_schema_v3_new.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    REQUIRE (db.getUserVersion() == 3);
+
+    Statement s;
+    REQUIRE (db.prepare ("SELECT COUNT(*) FROM playlist_folders", s));
+    s.reset();
+    REQUIRE (db.prepare ("SELECT COUNT(*) FROM playlists", s));
+    s.reset();
+    REQUIRE (db.prepare ("SELECT COUNT(*) FROM playlist_tracks", s));
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("schema v3: foreign_keys e busy_timeout estao ligados em toda abertura", "[Database][Schema]")
+{
+    auto file = tempDbFile ("djdeck_schema_v3_pragmas.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    juce::int64 foreignKeys = 0, busyTimeout = -1;
+    REQUIRE (readInt64 (db, "PRAGMA foreign_keys", foreignKeys));
+    REQUIRE (readInt64 (db, "PRAGMA busy_timeout", busyTimeout));
+    REQUIRE (foreignKeys == 1);
+    REQUIRE (busyTimeout == 5000);
+
+    db.close();
+    file.deleteFile();
+}
+
+
+TEST_CASE ("schema v3: migracao v2 para v3 preserva faixas e e idempotente", "[Database][Schema]")
+{
+    auto file = tempDbFile ("djdeck_schema_v2_to_v3.sqlite");
+    juce::int64 trackId = -1;
+    {
+        LibraryDatabase db;
+        REQUIRE (db.open (file));
+        // Simula um banco v2: baixa o user_version e grava uma faixa.
+        REQUIRE (db.execute ("PRAGMA user_version = 2;"));
+        trackId = insertTrack (db, "v2/track.mp3");
+        REQUIRE (trackId > 0);
+    }
+    // Reabertura: initSchema promove 2 -> 3 sem tocar na faixa.
+    {
+        LibraryDatabase db;
+        REQUIRE (db.open (file));
+        REQUIRE (db.getUserVersion() == 3);
+        const auto tracks = db.loadTracks();
+        REQUIRE (tracks.size() == 1);
+        REQUIRE (tracks[0].trackId == trackId);
+        Statement s;
+        REQUIRE (db.prepare ("SELECT COUNT(*) FROM playlist_tracks", s));
+    }
+    // Terceira abertura: idempotente.
+    {
+        LibraryDatabase db;
+        REQUIRE (db.open (file));
+        REQUIRE (db.getUserVersion() == 3);
+        REQUIRE (db.loadTracks().size() == 1);
+    }
+    file.deleteFile();
+}
