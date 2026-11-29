@@ -8,6 +8,10 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 > mixer, EQ, VU meter, jog wheel, knobs, biblioteca) e as armadilhas da API
 > JUCE 9.
 
+> **Release atual:** `v0.6.2` — corrige a abertura do painel de ajuste da
+> grade (botão GRID). A `v0.6.1` trouxe a grade no arraste, o tom Camelot no
+> deck e o BPM efetivo no jog; a `v0.6.0` trouxe a análise offline.
+
 ---
 
 ## Decisões de arquitetura
@@ -140,7 +144,7 @@ e folders aninhados.
 
 ## Análise offline (implementada)
 
-**Entregas da v0.6.0 (v0.6.1 corrige a apresentação):**
+**Entregas da v0.6.0 (v0.6.1 corrige a apresentação; v0.6.2 abre o painel de grade):**
 
 - [x] Pipeline de uma decodificação com fallback DSP (Task 7)
 - [x] Detecção de tonalidade offline via KeyNet/ONNX (Task 7b)
@@ -151,6 +155,10 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correção da v0.6.2:**
+
+- [x] Painel de edição da grade abre ao clicar GRID (overlay oculto recebia bounds apenas quando visível)
 
 **Correções de apresentação da v0.6.1:**
 

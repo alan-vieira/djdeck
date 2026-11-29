@@ -7,6 +7,22 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.6.2] — 2026-11-28
+
+Correção do painel de ajuste de grade: o botão **GRID** passa a abrir o menu de edição de fato.
+
+### Corrigido
+
+- **Clique em GRID não mostrava o menu de ajuste.** O `BeatGridEditor` é um `addChildComponent` que nasce invisível; `DeckComponent::resized()` só chamava `setBounds()` nele quando ele já estava visível, então ele ficava com geometria 0×0. `setVisible(true)` não dispara `resized()`, e a linha `setVisible(isVisible())` era um *no-op*. Nova `updateGridEditorBounds()` é chamada em `resized()` (sem condição de visibilidade) e no handler do botão, antes de mostrar o overlay; `toFront(false)` garante que ele fique acima do cabeçalho.
+- **GRID com nenhuma faixa carregada.** O handler de botões retornava cedo quando `player == nullptr`, silenciando também o GRID. Agora o botão GRID abre o painel mesmo sem faixa (grade inválida, botões sem efeito), e `onBpmChanged` protege o acesso ao player.
+- `git diff --check` limpo; suíte Catch2 inalterada (161 casos, zero SKIPs).
+
+### Nota de uso
+
+Painel **GRID**: `−10ms`, `−1ms`, `+1ms`, `+10ms` (deslocam a grade), `BPM/2`, `BPMx2` (meio tempo / tempo duplo), `Linear`/`Dynamic` (modo) e clique na mini waveform para marcar o downbeat. Toda alteração é gravada em `active_grid` no SQLite e republicada na big waveform, mini waveform e jog.
+
+---
+
 ## [0.6.1] — 2026-11-28
 
 Correções de UI pointedas pelo usuário sobre a v0.6.0: grade de beats, notação Camelot no deck e BPM efetivo no jog.
@@ -341,6 +357,8 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.6.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.2
+[0.6.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.1
 [0.6.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.0
 [0.5.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.5.0
 [0.4.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.4.0

@@ -180,6 +180,11 @@ private:
     // Task 9: aplica a grade ativa a mini waveform e ao Beat Jump.
     void applyBeatGrid (const BeatGrid& grid);
 
+    // Posiciona o editor de grade. Deve ser chamado tanto em resized() quanto
+    // no clique do botao GRID: o editor comeca oculto, entao resized() nunca
+    // o dimensiona se ele estiver escondido naquele momento.
+    void updateGridEditorBounds();
+
     int id;
     bool mirrored;
     bool useHotCuePads;

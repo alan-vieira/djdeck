@@ -6,7 +6,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-28)
 
-> **Status:** `v0.6.0` — release com análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck, tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, e interface centralizada em `Source/layout.json`.
+> **Status:** `v0.6.2` — release com análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck, tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, e interface centralizada em `Source/layout.json`.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
@@ -213,7 +213,7 @@ arquivo → AudioFormatReader → AudioFormatReaderSource → AudioTransportSour
 
 Alguns pontos que exigem atenção ao mexer no código:
 
-- **Versão:** definida como `0.6.0` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 600`).
+- **Versão:** definida como `0.6.2` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 602`).
 - **`MainComponent` herda de `juce::DragAndDropContainer`.** Ele é um *mixin* (não deriva de `Component`), então convive com `juce::AudioAppComponent`. É ele que fornece `startDragging()` e roteia os eventos de drop.
 - **`setSize()` vem depois de `addAndMakeVisible()`.** `setSize()` dispara `resized()`, e é `resized()` que distribui os bounds entre os filhos. Chamar `setSize()` antes dos filhos existirem resulta em **tela preta**.
 - **`juce::Array::getUnchecked()` e `operator[]` retornam por valor** no JUCE 9. Pegar o endereço (`&`) de um deles gera um ponteiro para um temporário. Use `getReference()`.
@@ -232,6 +232,7 @@ Alguns pontos que exigem atenção ao mexer no código:
 - **BPM efetivo no jog:** o valor desenhado no disco é `bpm × (1 + pitch/100)`. O slider de pitch precisa chamar `jogWheel.setPitchPercent()` para o disco acompanhar.
 - **Grade no drag:** o `PlaylistDragPayload` carrega a grade ativa e o `trackId`; `itemDropped` precisa repassá-los — omiti-los deixa a faixa sem barras de beat apesar da análise concluída.
 - **Tom no deck:** a coluna Tom do cabeçalho é sempre Camelot (`setKey`/`setRawKey` convertem; `setCamelotCode` sobrepõe).
+- **Overlay do editor de grade:** `gridEditor` é `addChildComponent` (nasce oculto). `setVisible(true)` **não** chama `resized()` — um componente que só recebe bounds dentro de `resized()` quando visível fica 0×0 e nunca aparece. `DeckComponent::updateGridEditorBounds()` é chamado no clique do GRID e no `resized()`; use `toFront(false)` para sobrepor o cabeçalho.
 - **Visibilidade de componentes:** `addAndMakeVisible()` chama `setVisible(true)`; para um overlay que começa oculto use `addChildComponent()`.
 
 ---

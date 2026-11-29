@@ -163,7 +163,8 @@ DeckComponent::DeckComponent (int deckId,
     {
         if (safeThis == nullptr)
             return;
-        safeThis->player->setBpm (bpm);
+        if (safeThis->player != nullptr)
+            safeThis->player->setBpm (bpm);
         safeThis->header.setBpm (bpm);
         safeThis->jogWheel.setBpm (bpm);
     };
@@ -336,29 +337,42 @@ void DeckComponent::resized()
 
     // O editor cobre a faixa definida no JSON, imediatamente acima da mini
     // waveform — nunca a propria onda (Step 4 do brief).
-    if (gridEditor != nullptr && gridEditor->isVisible())
-    {
-        const auto edX = ! mirrored ? djdeck::layout::figmaNodegridEditor1::xPx
-                                    : djdeck::layout::figmaNodegridEditor2::xPx;
-        const auto edY = ! mirrored ? djdeck::layout::figmaNodegridEditor1::yPx
-                                    : djdeck::layout::figmaNodegridEditor2::yPx;
-        const auto edW = ! mirrored ? djdeck::layout::figmaNodegridEditor1::widthPx
-                                    : djdeck::layout::figmaNodegridEditor2::widthPx;
-        const auto edH = ! mirrored ? djdeck::layout::figmaNodegridEditor1::heightPx
-                                    : djdeck::layout::figmaNodegridEditor2::heightPx;
+    updateGridEditorBounds();
+}
 
-        gridEditor->setBounds (static_cast<int> (edX - deckAbsX),
-                               static_cast<int> (edY - deckAbsY),
-                               static_cast<int> (edW),
-                               static_cast<int> (edH));
-    }
+void DeckComponent::updateGridEditorBounds()
+{
+    if (gridEditor == nullptr)
+        return;
+
+    const auto deckAbsX = ! mirrored ? djdeck::layout::figmaNodedeck1::xPx
+                                     : djdeck::layout::figmaNodedeck2::xPx;
+    const auto deckAbsY = ! mirrored ? djdeck::layout::figmaNodedeck1::yPx
+                                     : djdeck::layout::figmaNodedeck2::yPx;
+
+    const auto edX = ! mirrored ? djdeck::layout::figmaNodegridEditor1::xPx
+                                : djdeck::layout::figmaNodegridEditor2::xPx;
+    const auto edY = ! mirrored ? djdeck::layout::figmaNodegridEditor1::yPx
+                                : djdeck::layout::figmaNodegridEditor2::yPx;
+    const auto edW = ! mirrored ? djdeck::layout::figmaNodegridEditor1::widthPx
+                                : djdeck::layout::figmaNodegridEditor2::widthPx;
+    const auto edH = ! mirrored ? djdeck::layout::figmaNodegridEditor1::heightPx
+                                : djdeck::layout::figmaNodegridEditor2::heightPx;
+
+    gridEditor->setBounds (static_cast<int> (edX - deckAbsX),
+                           static_cast<int> (edY - deckAbsY),
+                           static_cast<int> (edW),
+                           static_cast<int> (edH));
 }
 
 
 //==============================================================================
 void DeckComponent::buttonClicked (juce::Button* button)
 {
-    if (player == nullptr)
+    // O botao GRID tem de abrir o painel mesmo antes de carregar uma faixa:
+    // o editor mostra a grade invalida e os botoes ficam inativos ate haver
+    // uma grade. Os demais botoes exigem player.
+    if (player == nullptr && button != &gridEditButton)
         return;
 
     if (button == &playButton)
@@ -380,9 +394,18 @@ void DeckComponent::buttonClicked (juce::Button* button)
         if (gridEditor != nullptr)
         {
             gridEditor->setVisible (gridEditButton.getToggleState());
+
+            // Causa raiz do "clico no GRID e nao aparece": o editor e um
+            // addChildComponent que comeca invisivel, entao resized() nunca
+            // lhe deu tamanho e setVisible() nao chama resized(). Aqui ele
+            // e dimensionado explicitamente antes de aparecer.
+            updateGridEditorBounds();
+            gridEditor->toFront (false);
+
             if (gridEditor->isVisible() && activeGrid.isValid())
                 gridEditor->setGrid (activeGrid);
-            gridEditor->setVisible (gridEditor->isVisible()); // dispara resized/paint
+
+            gridEditor->repaint();
         }
     }
 }
