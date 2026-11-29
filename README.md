@@ -6,7 +6,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-28)
 
-> **Status:** `v0.6.2` — release com análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck, tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, e interface centralizada em `Source/layout.json`.
+> **Status:** `v0.6.3` — release com análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck, tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel girando na batida e marcador de tempo da faixa.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
@@ -29,13 +29,13 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 
 | Recurso | Situação |
 |---|---|
-| Dois decks independentes (Play/Stop/<< />>) | ✅ Funcionando |
+| Dois decks independentes (Play/Pause + seek por slider) | ✅ Funcionando |
 | Mixer de 2 canais com crossfader | ✅ Funcionando |
 | Gain por deck (0.0 – 1.0) | ✅ Funcionando |
 | Equalizador de 3 bandas (LOW/MID/HIGH) | ✅ Funcionando |
 | Filtro passa-baixa / passa-alta bipolar | ✅ Funcionando |
 | Velocidade de reprodução (0.5× – 3.0×) | ✅ Funcionando |
-| Posição da faixa (seek) | ✅ Funcionando |
+| Posição da faixa (seek pelo slider inferior do deck) | ✅ Funcionando |
 | Waveform com playhead em tempo real | ✅ Funcionando |
 | Big waveform (agulha fixa, onda rolante) | ✅ Funcionando |
 | Mini waveform (faixa estática, agulha móvel) | ✅ Funcionando |
@@ -54,7 +54,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo e clique na mini waveform |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 161 casos, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 172 casos, zero SKIPs |
 
 ### Formatos de áudio suportados
 
@@ -71,8 +71,8 @@ O `AudioFormatManager` registra os formatos básicos do JUCE:
 
 1. **Adicionar faixa** — clique em `Adicionar faixa` e escolha um ou mais arquivos. Também é possível arrastar arquivos do Explorer para a playlist.
 2. **Carregar num deck** — arraste a linha da playlist até o deck desejado (o deck em destaque mostra “Solte para carregar”), ou dê duplo-clique para carregar no Deck 1.
-3. **Reproduzir** — `Play` inicia, `Stop` para e volta ao início.
-4. **Ajustar** — o slider esquerdo é o **gain**, o do meio a **velocidade** (0.50× a 3.00×) e o slider inferior a **posição** na faixa.
+3. **Reproduzir** — `Play` inicia e pausa (o mesmo botão alterna os dois estados). Não há botão STOP nem setas de seek: a posição é ajustada no slider inferior.
+4. **Ajustar** — o slider esquerdo do mixer é o **gain**, o vertical ao lado do jog é a **velocidade** (±16%) e o slider inferior de cada deck é a **posição** na faixa. O jog tem um anel branco que gira com a batida (com um corte no topo), um retângulo vermelho que marca a posição da faixa e um anel azul parado.
 5. **Mixer** — use os controles de crossfader, TRIM, EQ (LOW/MID/HIGH) e filtro de cada canal.
 6. **Configurar áudio** — o botão `Settings` abre o seletor de dispositivo, sample rate e tamanho do buffer.
 
@@ -144,6 +144,7 @@ djdeck/
 ├── Source/
 │   ├── Main.cpp                # ponto de entrada (JUCEApplication)
 │   ├── MainComponent.h/.cpp    # janela, mixer, layout, drag-and-drop
+│   ├── DeckTransportLayout.h   # geometria pura do slider de posicao e dos pads
 │   ├── DeckComponent.h/.cpp    # UI de um deck (transport, pads, jog)
 │   ├── DeckHeaderComponent.h/.cpp # cabeçalho: capa, título, artista, BPM, tom, tempos, SYNC/MASTER
 │   ├── DeckPlayer.h/.cpp       # áudio de um deck (transporte, DSP, ganho)
@@ -213,7 +214,7 @@ arquivo → AudioFormatReader → AudioFormatReaderSource → AudioTransportSour
 
 Alguns pontos que exigem atenção ao mexer no código:
 
-- **Versão:** definida como `0.6.2` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 602`).
+- **Versão:** definida como `0.6.3` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 603`).
 - **`MainComponent` herda de `juce::DragAndDropContainer`.** Ele é um *mixin* (não deriva de `Component`), então convive com `juce::AudioAppComponent`. É ele que fornece `startDragging()` e roteia os eventos de drop.
 - **`setSize()` vem depois de `addAndMakeVisible()`.** `setSize()` dispara `resized()`, e é `resized()` que distribui os bounds entre os filhos. Chamar `setSize()` antes dos filhos existirem resulta em **tela preta**.
 - **`juce::Array::getUnchecked()` e `operator[]` retornam por valor** no JUCE 9. Pegar o endereço (`&`) de um deles gera um ponteiro para um temporário. Use `getReference()`.

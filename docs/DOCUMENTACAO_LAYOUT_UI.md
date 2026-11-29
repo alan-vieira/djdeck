@@ -5,7 +5,7 @@ Rekordbox e para a construção dos componentes que ainda não existem. Big
 waveform, mixer, jog wheel, knobs, VU meter e biblioteca em árvore já estão
 implementados; as lacunas restantes são indicadas nas seções de estado atual.
 
-> **Status:** referência técnica da release `v0.6.2`. As seções "Estado atual"
+> **Status:** referência técnica da release `v0.6.3`. As seções "Estado atual"
 > descrevem o código existente em `Source/` e a fonte de verdade da UI é
 > `Source/layout.json`. As seções "Especificação" descrevem o alvo. Onde os
 > dois divergem, a divergência está explícita.
@@ -1528,17 +1528,27 @@ o mais difícil de acertar.
 
 ```
         ┌───────────────┐
-     ╱     140.00        ╲      ← BPM no centro, 28 px, branco
-    │      ±16%           │     ← pitch %, 13 px, cinza
-    │                     │
+     ╱   anel BRANCO     ╲    ← gira com a batida, com um gap no topo
+    │   banda PRETA       │   ← retângulo VERMELHO = tempo da faixa
+    │   anel AZUL fechado │   ← parado
+    │      126.54         │   ← BPM efetivo, 15 px, branco
+    │       0.00%         │   ← pitch %, 9 px
      ╲                   ╱
         └───────────────┘
 ```
 
-- Disco com ~140 px de diâmetro
-- BPM no centro
-- Pitch % abaixo do BPM
-- Marcador de faixa do pitch (±8%, ±16%, ±50%) em volta da borda
+- Disco com 102 px de diâmetro (medida do Figma)
+- Quatro camadas, de fora para dentro: anel **branco** com um corte/gap
+  no topo (gira com o tempo da música), banda **preta** com um retângulo
+  **vermelho** (marca o tempo da faixa), anel **azul** fechado e parado,
+  fundo preto
+- O anel externo gira pela rotação musical: uma volta por compasso de
+  4 batidas, velocidade angular constante proporcional ao BPM. O arrasto
+  (scratch) soma nesse ângulo porque o `DeckComponent` move a posição do player
+- O retângulo vermelho usa `positionRelative` — anda junto com a agulha móvel
+  da mini waveform, não com a batida
+- BPM efetivo (`bpm × (1 + pitch/100)`) no centro e pitch % abaixo: o centro
+  **não gira**
 - CUE button ao lado (esquerda no deck 1, direita no deck 2)
 - Play/Pause abaixo do CUE
 
@@ -1573,26 +1583,23 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto area = getLocalBounds();
-        const auto radius = (float) juce::jmin (area.getWidth(), area.getHeight()) * 0.5f;
-        const auto centre = area.getCentre().toFloat();
+        g.fillAll (djdeck::layout::colours::Panel);
+        const auto centre = getLocalBounds().getCentre().toFloat();
 
-        // Disco
-        g.setColour (RekordboxColours::panelRaised);
-        g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2, radius * 2);
+        // Quatro camadas — ver drawJogRings() em JogWheelComponent.cpp:
+        // anel branco com gap (rotacao musical) / banda preta com retangulo
+        // vermelho (tempo da faixa) / anel azul parado / fundo preto.
+        drawJogRings (g, centre, 46.0f, 32.0f,
+                      getPlatterAngle(), getTrackProgressAngle());
 
-        g.setColour (RekordboxColours::separator);
-        g.drawEllipse (centre.x - radius, centre.y - radius, radius * 2, radius * 2, 1.0f);
-
-        // BPM
-        g.setFont (juce::Font (28.0f));
-        g.setColour (RekordboxColours::textPrimary);
-        g.drawText (bpmText, area.removeFromTop ((int) radius), juce::Justification::centred, true);
-
-        // Pitch %
-        g.setFont (juce::Font (13.0f));
-        g.setColour (RekordboxColours::textSecondary);
-        g.drawText (pitchText, area, juce::Justification::centredTop, true);
+        // BPM efetivo e pitch % no centro — nao giram com o prato.
+        g.setFont (juce::Font (juce::FontOptions (
+            djdeck::layout::typography::fontFamily,
+            djdeck::layout::jogWheel::bpm::sizePx,
+            djdeck::layout::jogWheel::bpm::weight)));
+        g.setColour (djdeck::layout::colours::Primary);
+        g.drawText (bpmText, bpmArea, juce::Justification::centred, true);
+        // pitchText vai logo abaixo, com a cor conforme o sinal
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -1855,9 +1862,15 @@ Dentro do deck:
 │  HotCuePadsComponent│     + Play         │  ← deck 2: hot cue à direita
 │                    │                     │
 ├────────────────────┴─────────────────────┤
-│  Footer: atribuição 1-4, MIXING, LEVEL   │
+│  Rodapé: slider de posição na faixa (seek)│
 └──────────────────────────────────────────┘
 ```
+
+As geometrias do slider e da grade de pads vêm de
+`Source/DeckTransportLayout.h` (`DeckTransportLayout::calculate`), uma função
+pura coberta por `tests/test_deck_transport_layout.cpp`. Antes os componentes
+de pads existiam como membros do deck mas nunca entravam na árvore e não
+recebiam bounds — por isso não apareciam.
 
 ### 7.3 Espelhamento
 
@@ -1895,8 +1908,8 @@ LibraryComponent
 ├── LibraryTreeView        (árvore, 249 px)
 │   └── LibraryTreeModel
 └── PlaylistComponent      (lista, 1203 px)
-    ├── TableListBox com cabeçalho e cinco colunas
-    └── LibraryStore (persistência XML)
+    ├── TableListBox com cabeçalho e sete colunas
+    └── LibraryStore / LibraryDatabase (persistência SQLite)
 ```
 
 ### 8.2 Árvore de navegação
@@ -2056,7 +2069,7 @@ void TrackPreviewComponent::paint (juce::Graphics& g)
 larguras explícitas, alinhadas ao Figma: a árvore ocupa 249 px e a lista de
 faixas usa o restante da largura. Um divisor redimensionável poderia ser
 adicionado futuramente com `juce::StretchableLayoutManager` +
-`juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.6.2`.
+`juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.6.3`.
 
 A geometria canônica é gerada a partir de `Source/layout.json`; o exemplo
 abaixo documenta a alternativa da JUCE 9, não o código vigente.
@@ -2297,7 +2310,7 @@ Para o djdeck, um formato próprio simplificado em memória é suficiente — o
 
 ## 11. Estado atual vs. alvo
 
-Verificado na release `v0.6.2`.
+Verificado na release `v0.6.3`.
 
 | Área | Estado | Observação |
 |---|---|---|
@@ -2315,8 +2328,9 @@ Verificado na release `v0.6.2`.
 | Crossfader | ✅ presente | `CrossfaderComponent` — curva constant power, aplicado no `DeckPlayer` |
 | MIXING / LEVEL (fone) | ✅ presente | `mixingFader` + `levelFader` no `MixerComponent` (segunda saída de áudio ainda não) |
 | Knob | ✅ presente | `KnobComponent` — rotativo, bipolar/unipolar, arco de valor |
-| Jog wheel | ✅ presente | `JogWheelComponent` — modo touch (scratch) e pitch (vertical), rotação do disco |
-| Pads (hot cue / beat jump) | ✅ presente | `HotCuePadsComponent` + `BeatJumpComponent` |
+| Jog wheel | ✅ presente | `JogWheelComponent` — modo touch (scratch) e pitch (vertical); anel branco gira com a batida, retângulo vermelho marca o tempo da faixa, anel azul fechado e parado |
+| Pads (hot cue / beat jump) | ✅ visíveis | `HotCuePadsComponent` + `BeatJumpComponent`, adicionados à árvore do deck com bounds espelhados dentro de cada deck |
+| Slider de posição | ✅ presente | `positionSlider` no rodapé de cada deck, ligado a `DeckPlayer::setAudiblePosition()`; sem STOP nem setas << / >> |
 | Cabeçalho do deck | ✅ presente | `DeckHeaderComponent` — capa/arte, número, título, artista, BPM (70%), tom (30%), tempos e SYNC/MASTER empilhados |
 | LookAndFeel | ✅ customizado | `RekordboxLookAndFeel` — desenho de knobs, sliders, botões, VU meter |
 | Biblioteca em árvore | ✅ presente | `LibraryComponent` + `LibraryTreeModel`; árvore com largura fixa de 249 px e lista ocupando o restante |

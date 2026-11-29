@@ -1,6 +1,8 @@
 #include "JogWheelComponent.h"
 #include "LayoutConfig.hpp"
 
+#include <cmath>
+
 //==============================================================================
 JogWheelComponent::JogWheelComponent (bool mirroredToUse)
     : mirrored (mirroredToUse)
@@ -11,15 +13,61 @@ JogWheelComponent::JogWheelComponent (bool mirroredToUse)
 JogWheelComponent::~JogWheelComponent() = default;
 
 //==============================================================================
+void JogWheelComponent::updatePlatterRevolutions()
+{
+    if (bpm > 0.0 && audibleSeconds >= 0.0)
+    {
+        // Uma volta por compasso de 4 batidas: velocidade angular constante,
+        // proporcional ao BPM — como um prato de vinil a 33/45 rpm.
+        const auto beats = audibleSeconds * bpm / 60.0;
+        platterRevolutions = beats / beatsPerRevolution;
+    }
+    else
+    {
+        // Sem BPM o unico referencial e a propria faixa.
+        platterRevolutions = positionRelative;
+    }
+}
+
+double JogWheelComponent::getPlatterAngle() const
+{
+    const auto volta = 2.0 * juce::MathConstants<double>::pi;
+    auto angulo = std::fmod (platterRevolutions * volta, volta);
+    if (angulo < 0.0)
+        angulo += volta;
+    return angulo;
+}
+
+double JogWheelComponent::getTrackProgressAngle() const
+{
+    const auto volta = 2.0 * juce::MathConstants<double>::pi;
+    auto angulo = std::fmod (positionRelative * volta, volta);
+    if (angulo < 0.0)
+        angulo += volta;
+    return angulo;
+}
+
+//==============================================================================
 void JogWheelComponent::setBpm (double newBpm)
 {
     bpm = newBpm;
+    updatePlatterRevolutions();
     repaint();
 }
 
 void JogWheelComponent::setPositionRelative (double pos)
 {
     positionRelative = juce::jlimit (0.0, 1.0, pos);
+    audibleSeconds = -1.0;
+    updatePlatterRevolutions();
+    repaint();
+}
+
+void JogWheelComponent::setPlayhead (double relative, double seconds)
+{
+    positionRelative = juce::jlimit (0.0, 1.0, relative);
+    audibleSeconds = seconds;
+    updatePlatterRevolutions();
     repaint();
 }
 
@@ -115,20 +163,49 @@ void JogWheelComponent::mouseDoubleClick (const juce::MouseEvent&)
 }
 
 //==============================================================================
-void JogWheelComponent::drawPitchRange (juce::Graphics& g, const juce::Point<float>& centre,
-                                        float radius)
+void JogWheelComponent::drawJogRings (juce::Graphics& g,
+                                      const juce::Point<float>& centre,
+                                      float outerRadius, float innerRadius,
+                                      double platterAngle, double progressAngle)
 {
-    // Marcadores da faixa de pitch na borda do disco.
-    // Os segmentos de pitch vao de -8% a +8% na faixa util.
-    const auto rangeStart = -juce::MathConstants<float>::pi * 0.25f;
-    const auto rangeEnd   =  juce::MathConstants<float>::pi * 0.25f;
+    // Camadas, de fora para dentro:
+    //  1) anel BRANCO, gira com a batida da musica, com um corte PRETO;
+    //  2) banda PRETA com RETANGULO VERMELHO que marca o tempo da faixa;
+    //  3) anel AZUL fechado e PARADO;
+    //  4) fundo preto (ja pintado por paint()).
+    const auto quartoGiro = juce::MathConstants<float>::halfPi;
+    const auto volta = juce::MathConstants<float>::twoPi;
 
-    juce::Path pitchSegment;
-    pitchSegment.addCentredArc (centre.x, centre.y, radius - 1.0f, radius - 1.0f, 0.0f,
-                                rangeStart, rangeEnd, true);
+    // 3) Anel AZUL fechado e PARADO: so um circulo, nao gira e nao preenche.
+    g.setColour (djdeck::layout::colours::Accent);
+    g.drawEllipse (centre.x - innerRadius, centre.y - innerRadius,
+                   innerRadius * 2.0f, innerRadius * 2.0f, 4.0f);
 
+    // 2) RETÂNGULO VERMELHO na banda preta: marca o TEMPO DA FAIXA. Anda
+    //    conforme a agulha movel da mini waveform (posicao relativa).
+    g.saveState();
+    g.addTransform (juce::AffineTransform::rotation (static_cast<float> (progressAngle),
+                                                    centre.x, centre.y));
     g.setColour (djdeck::layout::colours::Cue);
-    g.strokePath (pitchSegment, juce::PathStrokeType (3.0f));
+    g.fillRect (centre.x - 4.0f, centre.y - outerRadius + 7.0f, 8.0f, 9.0f);
+    g.restoreState();
+
+    // 1) Anel BRANCO com um GAP no topo (o fundo preto aparece cortando o
+    //    anel). Gira com a BATIDA da musica — o gap e o que torna a
+    //    rotacao visivel, sem nenhum traco extra desenhado em cima.
+    g.saveState();
+    g.addTransform (juce::AffineTransform::rotation (static_cast<float> (platterAngle),
+                                                    centre.x, centre.y));
+
+    const auto gap = volta / 18.0f; // 20 graus
+    juce::Path anelBranco;
+    anelBranco.addCentredArc (centre.x, centre.y, outerRadius, outerRadius, 0.0f,
+                              -quartoGiro + gap * 0.5f,
+                              -quartoGiro + volta - gap * 0.5f, true);
+    g.setColour (djdeck::layout::colours::Primary);
+    g.strokePath (anelBranco, juce::PathStrokeType (3.0f));
+
+    g.restoreState();
 }
 
 //==============================================================================
@@ -140,41 +217,13 @@ void JogWheelComponent::paint (juce::Graphics& g)
 
     const auto centre = area.getCentre().toFloat();
 
-    // Gira o disco proporcional a posicaoRelativa (1 volta inteira = faixa completa).
-    g.saveState();
-    g.addTransform (juce::AffineTransform::rotation (
-        static_cast<float> (positionRelative * 2.0 * juce::MathConstants<double>::pi),
-        centre.x, centre.y));
-
-    // ---- 3 circulos concêntricos (medidas do Figma) ----
-    // Forma: 102 x 102 px (bounds do componente)
-    // Meio:  88 x 88 px
-    // Dentro: 64 x 64 px
-    const float circleRadii[] = { djdeck::layout::jogWheel::diameterPx * 0.5f,
-                                  djdeck::layout::jogWheel::innerCirclePx * 0.5f,
-                                  djdeck::layout::jogWheel::centerCirclePx * 0.5f };
-
-    // Disco preenchido (circulo externo).
-    g.setColour (djdeck::layout::colours::Panelraised);
-    g.fillEllipse (centre.x - circleRadii[0], centre.y - circleRadii[0],
-                   circleRadii[0] * 2.0f, circleRadii[0] * 2.0f);
-
-    // Bordo externo do disco.
-    g.setColour (djdeck::layout::colours::Separator);
-    g.drawEllipse (centre.x - circleRadii[0], centre.y - circleRadii[0],
-                   circleRadii[0] * 2.0f, circleRadii[0] * 2.0f, 1.0f);
-
-    // Circulos intermediarios (meio e dentro).
-    for (int i = 1; i < 3; ++i)
-    {
-        g.drawEllipse (centre.x - circleRadii[i], centre.y - circleRadii[i],
-                       circleRadii[i] * 2.0f, circleRadii[i] * 2.0f, 1.0f);
-    }
-
-    // Faixa de pitch na borda (sobre o disco, antes de restaurar o estado).
-    drawPitchRange (g, centre, circleRadii[0]);
-
-    g.restoreState();
+    // Camadas do jog, de fora para dentro:
+    //   anel BRANCO com corte PRETO — gira com a BATIDA da musica;
+    //   banda PRETA com retangulo VERMELHO (= tempo da faixa);
+    //   anel AZUL fechado e parado;
+    //   fundo PRETO.
+    drawJogRings (g, centre, 46.0f, 32.0f,
+                  getPlatterAngle(), getTrackProgressAngle());
 
     // ---- BPM no centro: 58.49 x 20.42 px, Inter Bold 15 (nao gira com o disco) ----
     g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
@@ -204,8 +253,10 @@ void JogWheelComponent::paint (juce::Graphics& g)
                                               static_cast<float> (djdeck::layout::jogWheel::pitch::sizePx),
                                               djdeck::layout::jogWheel::pitch::weight)));
 
+    const auto direcao = isUp ? juce::String::fromUTF8 (u8"▲")
+                              : (isDown ? juce::String::fromUTF8 (u8"▼") : juce::String());
     const auto percentText = (pitchPercent > 0.001f ? juce::String ("+") : juce::String())
-                           + juce::String (pitchPercent, 2) + "%";
+                           + juce::String (pitchPercent, 2) + "%" + direcao;
 
     const auto pitchArea = juce::Rectangle<float> (
         centre.x - djdeck::layout::jogWheel::pitch::widthPx * 0.5f,

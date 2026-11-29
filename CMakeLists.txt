@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.6.2)
+project(djdeck VERSION 0.6.3)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -318,6 +318,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_key_analyzer.cpp   # deteccao de tom (Task 7b)
         tests/test_analysis_service.cpp   # fila de analise e persistencia (Task 8)
         tests/test_ui_utf8.cpp             # regressao de acentuacao nos rotulos de UI
+        tests/test_deck_transport_layout.cpp  # geometria de transporte e pads
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp

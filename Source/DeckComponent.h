@@ -29,7 +29,8 @@
 // │  HotCuePadsComponent│     + Play         │  <- deck 2: hot cue a direita
 // │                    │                     │
 // ├────────────────────┴─────────────────────┤
-// │  Transport: Play, Stop, <<, >>, speed     │
+// │  Rodape: slider de posicao (seek)         │
+// │  Play/Pause e CUE ficam ao lado do jog    │
 // └──────────────────────────────────────────┘
 //
 // O `mirrored` controla:
@@ -65,6 +66,8 @@ public:
     // Listeners
     void buttonClicked (juce::Button* button) override;
     void sliderValueChanged (juce::Slider* slider) override;
+    void sliderDragStarted (juce::Slider* slider) override;
+    void sliderDragEnded (juce::Slider* slider) override;
 
     // Arrastar-soltar de arquivos do sistema operacional
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -202,6 +205,11 @@ private:
     juce::TextButton cueButton { "CUE" };
 
     juce::Slider pitchSlider { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
+
+    // Slider inferior de posicao na faixa (seek). O Play alterna play/pause;
+    // nao ha botao STOP nem setas << / >> — a posicao e ajustada aqui.
+    juce::Slider positionSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    bool positionSliderDragging = false;
 
     // Estado visual do drag-and-drop (para dar feedback ao usuario)
     bool dragOverActive = false;

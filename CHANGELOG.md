@@ -9,19 +9,29 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-11-29
+
+Transporte por deck, pads e jog wheel corrigidos conforme a interface usada na prática.
+
 ### Corrigido
 
+- **Jog wheel redesenhado com as camadas pedidas.** De fora para dentro: (1) **anel branco** com um pequeno **corte/gap preto** no topo, que gira com o **tempo da música** — uma volta por compasso de 4 batidas, velocidade angular constante proporcional ao BPM, e o arrasto (scratch) soma nesse ângulo porque o `DeckComponent` já move a posição do player; (2) **banda preta** com um **retângulo vermelho** que marca o **tempo da faixa**, andando junto com a agulha móvel da mini waveform (`positionRelative`); (3) **anel azul fechado e parado**; (4) fundo preto. O centro continua mostrando BPM efetivo e pitch em porcentagem, sem alteração. Não há ponteiro radial tipo ponteiro de relógio, nem marca fixa no topo, nem escala de pitch — todos removidos.
+- **Slider de posição inexistente.** O README anunciava o "slider inferior a posição na faixa", mas `DeckComponent` nunca tinha esse controle — `resized()` chegava a calcular um `transportArea` e nunca o usava. Agora cada deck tem um slider horizontal no rodape, ligado a `DeckPlayer::setAudiblePosition()` (seek com compensação de latência), com proteção contra o timer de 30 fps atropelar o arrasto do usuário.
+- **Pads de cada deck nunca apareciam.** `BeatJumpComponent` (deck 1) e `HotCuePadsComponent` (deck 2) eram membros com callbacks configurados, mas nunca entravam na árvore de componentes nem recebiam bounds. Agora são adicionados e dimensionados dentro da área do próprio deck, espelhados (deck 1 à esquerda do jog, deck 2 à direita). Os botões CUE azuis da coluna central permanecem onde devem: são o PFL do mixer, não pads de deck.
 - **Acentuação quebrada nos cabeçalhos da playlist** (`TÃtulo`, `Ã□bum`). A causa não era a flag `/utf-8` do MSVC — os fontes já estavam corretos. `PlaylistColumns.cpp` passava literais UTF-8 (`"Título"`, `"Álbum"`) direto para um campo `juce::String`; no JUCE 9, `String(const char*)` usa `CharPointer_ASCII`, que converte cada byte ≥ 0x80 em um code point Latin-1. Os rótulos agora usam `juce::String::fromUTF8(u8"...")`. `Artista`, `BPM`, `Tempo` e `Tonalidade` nunca quebraram porque são ASCII puro — o padrão de quais colunas quebraram foi justamente a pista.
 - **Mesmo defeito nos demais textos acentuados da UI**: tooltip do botão de adicionar, título do seletor de arquivos, título da janela de configurações, rótulos `DECK 1/2 — ` das big waveforms, log do scanner de dispositivos, mensagem de erro do pipeline de análise e mensagem de erro de schema do SQLite. Todos passaram a declarar UTF-8 explicitamente. As caixas de erro de startup do Windows foram para `MessageBoxW` (a versão `A` interpretava os bytes pela codepage ANSI do sistema).
 
 ### Adicionado
 
 - `tests/test_ui_utf8.cpp`: dois testes de regressão — (1) compara byte a byte os sete cabeçalhos da playlist contra os bytes UTF-8 esperados e rejeita as assinaturas `Ã`/`â€`/`□`; (2) varre todo literal não-ASCII em `Source/*.cpp` e `Source/*.h` e exige codificação explícita (`u8"..."` ou `L"..."`), para impedir que um rótulo novo volte a quebrar.
+- `Source/DeckTransportLayout.h`: geometria pura do slider de posição e da grade de pads, extraída de `DeckComponent::resized()` para poder ser testada sem instanciar o deck inteiro. `tests/test_deck_transport_layout.cpp` verifica área útil, espelhamento, contenção no deck e ausência de sobreposição.
+- `JogWheelComponent::setPlayhead(relative, seconds)` + `getPlatterRevolutions()`/`getPlatterAngle()`: `tests/test_jog_wheel.cpp` cobre a rotação por compasso, o fallback sem BPM e o recálculo quando o BPM muda.
 
 ### Verificação
 
-- Suíte Catch2: **163 casos, 163 aprovados, zero SKIPs, 130.333 asserções**, exit 0.
-- Teste de regressão executado isoladamente antes da correção: 2 casos falharam, reproduzindo `TÃtulo` e `Ãlbum` exatamente como reportado.
+- Suíte Catch2: **172 casos, 172 aprovados, zero SKIPs, 130.375 asserções**, exit 0.
+- Testes de geometria e rotação executados isoladamente: verdes após a implementação; o teste de geometria falhou em compilação antes de `DeckTransportLayout.h` existir (RED).
+- Teste de acentuação executado isoladamente antes da correção: 2 casos falharam, reproduzindo `TÃtulo` e `Ãlbum` exatamente como reportado.
 - Debug e Release compilados com exit 0; `git diff --check` limpo.
 
 ---
@@ -376,6 +386,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.6.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.3
 [0.6.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.2
 [0.6.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.1
 [0.6.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.0

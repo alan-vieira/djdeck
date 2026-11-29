@@ -8,9 +8,12 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 > mixer, EQ, VU meter, jog wheel, knobs, biblioteca) e as armadilhas da API
 > JUCE 9.
 
-> **Release atual:** `v0.6.2` — corrige a abertura do painel de ajuste da
-> grade (botão GRID). A `v0.6.1` trouxe a grade no arraste, o tom Camelot no
-> deck e o BPM efetivo no jog; a `v0.6.0` trouxe a análise offline.
+> **Release atual:** `v0.6.3` — slider de posição e pads de cada deck visíveis,
+> jog wheel redesenhado com anel branco girando na batida, retângulo vermelho
+> marcando o tempo da faixa e anel azul parado. A `v0.6.2` corrigiu a abertura
+> do painel de ajuste da grade (botão GRID); a `v0.6.1` trouxe a grade no
+> arraste, o tom Camelot no deck e o BPM efetivo no jog; a `v0.6.0` trouxe a
+> análise offline.
 
 ---
 
@@ -155,6 +158,13 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correções da v0.6.3:**
+
+- [x] Slider de posição no rodapé de cada deck (seek com compensação de latência; sem STOP nem setas << / >> por decisão do usuário)
+- [x] `BeatJumpComponent` e `HotCuePadsComponent` adicionados à árvore do deck, com bounds espelhados dentro de cada deck
+- [x] Jog wheel redesenhado: anel branco gira com a batida, retângulo vermelho marca o tempo da faixa, anel azul permanece fechado e parado
+- [x] Rótulos acentuados da UI corrigidos (`TÃtulo` / `Ã□bum`) com `juce::String::fromUTF8(u8"...")` e teste de regressão varrendo `Source/`
 
 **Correção da v0.6.2:**
 

@@ -1,4 +1,5 @@
 #include "DeckComponent.h"
+#include "DeckTransportLayout.h"
 #include "LayoutConfig.hpp"
 #include "TagLibReader.h"
 #include "TrackMetadata.h"
@@ -43,6 +44,22 @@ DeckComponent::DeckComponent (int deckId,
     pitchSlider.setDoubleClickReturnValue (true, 0.0);
     pitchSlider.addListener (this);
     addAndMakeVisible (pitchSlider);
+
+    // ---- Posicao na faixa (seek) ----
+    positionSlider.setRange (0.0, 1.0, 0.0001);
+    positionSlider.setValue (0.0);
+    positionSlider.setName ("position");
+    positionSlider.setTooltip (juce::String::fromUTF8 (u8"Posicao na faixa — arraste para seek"));
+    positionSlider.addListener (this);
+    addAndMakeVisible (positionSlider);
+
+    // ---- Grade de pads DENTRO do deck ----
+    // Deck 1 mostra Beat Jump; deck 2 mostra Hot Cue. Antes os dois componentes
+    // existiam como membros mas nunca entraVam na arvore, entao nada aparecia.
+    if (useHotCuePads)
+        addAndMakeVisible (hotCuePads);
+    else
+        addAndMakeVisible (beatJump);
 
     // ---- Jog wheel: scratch desloca a posicao ----
     jogWheel.onScratch = [this] (float deltaRadians)
@@ -260,10 +277,18 @@ void DeckComponent::resized()
     // deslocava a onda em relacao ao cabecalho e ao deck.
     waveformDisplay.setBounds (juce::Rectangle<int> (mwRelX, mwRelY, mwW, mwH));
 
-    // ---- Transport no rodape: altura do nó do Figma ----
-    auto transportArea = juce::Rectangle<int> (0, area.getHeight() - djdeck::layout::deckTransport::heightPx,
-                                               area.getWidth(), djdeck::layout::deckTransport::heightPx);
+    // ---- Slider de posicao e grade de pads no rodape ----
+    // Geometria centralizada em DeckTransportLayout (funcao pura, coberta por
+    // teste), para nao repetir o defeito do retangulo calculado e nunca usado.
+    const auto transport = djdeck::DeckTransportLayout::calculate (
+        area, djdeck::layout::deckTransport::heightPx, mirrored);
 
+    positionSlider.setBounds (transport.position);
+
+    if (useHotCuePads)
+        hotCuePads.setBounds (transport.pads);
+    else
+        beatJump.setBounds (transport.pads);
     // ---- Jog wheel, CUE, Play e pitch (todos a partir dos nos do Figma, relativos ao deck) ----
 
         // Jog wheel: posicao relativa ao deck (jog1 para deck 1, jog2 para deck 2)
@@ -429,6 +454,26 @@ void DeckComponent::sliderValueChanged(juce::Slider* slider)
         // pitch para cima ou para baixo.
         jogWheel.setPitchPercent (slider->getValue());
     }
+    else if (slider == &positionSlider)
+    {
+        // Seek: setAudiblePosition compensa a latencia do transporte, para que
+        // o audio comece EXATAMENTE onde o slider foi solto.
+        const auto length = player->getLengthInSeconds();
+        if (length > 0.0)
+            player->setAudiblePosition (slider->getValue() * length);
+    }
+}
+
+void DeckComponent::sliderDragStarted (juce::Slider* slider)
+{
+    if (slider == &positionSlider)
+        positionSliderDragging = true;
+}
+
+void DeckComponent::sliderDragEnded (juce::Slider* slider)
+{
+    if (slider == &positionSlider)
+        positionSliderDragging = false;
 }
 
 void DeckComponent::setPitchPercent (double percent)
@@ -550,7 +595,14 @@ void DeckComponent::applyPlayheadPosition (double audibleSeconds, double audible
         return;
 
     waveformDisplay.setPositionRelative (audibleRelative);
-    jogWheel.setPositionRelative (audibleRelative);
+
+    // O jog recebe o tempo AUDIVEL em segundos para girar em funcao das
+    // batidas (uma volta por compasso), nao uma volta por faixa inteira.
+    jogWheel.setPlayhead (audibleRelative, audibleSeconds);
+
+    // Enquanto o usuario arrasta, quem manda e ele — nao o timer de 30 fps.
+    if (! positionSliderDragging)
+        positionSlider.setValue (audibleRelative, juce::dontSendNotification);
 
     // O header mostra o tempo DECORRIDO (em segundos de arquivo), nao o
     // read head do transporte: o numero no cabecalho tem de concordar com
