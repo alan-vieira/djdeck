@@ -459,7 +459,7 @@ juce::int64 insertTrack (LibraryDatabase& db, const juce::File& dir, const juce:
 }
 ```
 
-Uso nos testes abaixo: `const auto dir = tempDirForTest ("djdeck_assoc");` e `insertTrack (db, dir, "a.mp3")`. Os IDs são determinísticos porque os arquivos são novos.
+Uso nos testes abaixo: `const auto dir = tempDirForTest ("djdeck_assoc");` e `insertAssocTrack (db, dir, "a.mp3")`. Os IDs são determinísticos porque os arquivos são novos.
 
 ```cpp
 TEST_CASE ("associacao: ordem de inserção, duplicata ignorada, remocao sem renumero")
@@ -469,9 +469,9 @@ TEST_CASE ("associacao: ordem de inserção, duplicata ignorada, remocao sem ren
     REQUIRE (db.open (file));
     const auto pl = db.createPlaylist ("Ordem", 0);
     const auto dir = tempDirForTest ("djdeck_assoc_order");
-    const auto a = insertTrack (db, dir, "a.mp3");
-    const auto b = insertTrack (db, dir, "b.mp3");
-    const auto c = insertTrack (db, dir, "c.mp3");
+    const auto a = insertAssocTrack (db, dir, "a.mp3");
+    const auto b = insertAssocTrack (db, dir, "b.mp3");
+    const auto c = insertAssocTrack (db, dir, "c.mp3");
 
     REQUIRE (db.addTracksToPlaylist (pl, { a, b, c, a }));  // duplicata ignorada
     REQUIRE (db.loadPlaylistTrackIds (pl) == juce::Array<juce::int64> { a, b, c });
@@ -488,7 +488,7 @@ TEST_CASE ("associacao: cascata nos dois sentidos")
     REQUIRE (db.open (file));
     const auto pl = db.createPlaylist ("Cascata", 0);
     const auto dir = tempDirForTest ("djdeck_assoc_cascade");
-    const auto t = insertTrack (db, dir, "t.mp3");
+    const auto t = insertAssocTrack (db, dir, "t.mp3");
     REQUIRE (db.addTracksToPlaylist (pl, { t }));
 
     REQUIRE (db.deletePlaylist (pl));      // playlist -> linha de associacao
@@ -511,8 +511,8 @@ TEST_CASE ("associacao: uniao da pasta deduplica e inclui subpastas")
     const auto p2 = db.createPlaylist ("P2", sub);
     const auto p3 = db.createPlaylist ("Fora", 0);
     const auto dir = tempDirForTest ("djdeck_assoc_union");
-    const auto a = insertTrack (db, dir, "a.mp3");
-    const auto b = insertTrack (db, dir, "b.mp3");
+    const auto a = insertAssocTrack (db, dir, "a.mp3");
+    const auto b = insertAssocTrack (db, dir, "b.mp3");
     REQUIRE (db.addTracksToPlaylist (p1, { a, b }));
     REQUIRE (db.addTracksToPlaylist (p2, { b }));       // b em duas playlists
     REQUIRE (db.addTracksToPlaylist (p3, { a }));       // fora da arvore
