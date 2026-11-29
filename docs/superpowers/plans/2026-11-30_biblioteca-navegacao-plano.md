@@ -688,8 +688,23 @@ CHECKLIST (executar antes do commit):
 
 - [ ] **Step 2: Confirmar o comportamento atual (linha de base)**
 
-Run: buscar em `Source/PlaylistComponent.cpp` todas as ocorrências de `songs[` e `songs.getUnchecked`.
-Expected: pelo menos 8 pontos — `getNumRows`, `paintRowBackground`, `paintCell`, `refreshComponentForCell`, `selectedRowsChanged`, `getSelectedSong`, `loadSongAtRow`, `getDragSourceDescription`, `showVerificationMenu`. Todos passarão pelo mapa.
+Run: buscar em `Source/PlaylistComponent.cpp` todas as ocorrências de `songs[`, `songs.getUnchecked`, `songs.getReference` e `songs.size()`.
+
+Expected — inventário confirmado na execução (13 pontos a migrar):
+
+| Linha | Ponto | O que fazer |
+|---|---|---|
+| 179 | `getNumRows()` → `songs.size()` | devolver `visibleRows.size()` |
+| 196–199 | `paintCell()` → `songs.getReference(rowNumber)` | `songAtRow(rowNumber)` |
+| 450–453 | `getDragSourceDescription()` → `songs.getReference(row)` | **`songAtRow(row)` — é o que quebra o drag se ficar de fora** |
+| 486–489 | `loadSongAtRow(row, deckId)` → `songs.getReference(row)` | `songAtRow(row)` |
+| 505–506 | `indexOfFile()` percorre `songs` | **não migrar**: procura por path, não por linha |
+| 540 | `mouseDoubleClick()` → `row < songs.size()` | `songAtRow(row)` |
+| 555–556 | `getSelectedSong()` → `songs.getReference(selectedRow)` | `songAtRow(selectedRow)` |
+| 578, 590–593 | `mouseDown()` e `submitVerificationFor()` | `songAtRow(row)` |
+| 624–627 | `showVerificationMenu()` → `songs.getReference(row)` | `songAtRow(row)` |
+
+`indexOfFile()` é a única exceção: resolve um **path** para um índice de `songs`, não uma linha visível — fica como está.
 
 - [ ] **Step 3: Implementar**
 
