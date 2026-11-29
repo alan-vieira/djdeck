@@ -4,6 +4,15 @@
 **Classificação:** arquitetural (novo subsistema de persistência + reestruturação da árvore + filtro da tabela)
 **Status:** aprovado em conversa; aguardando revisão do documento escrito
 
+## 1.1 Emenda de 2026-11-29 (decisões fechadas antes do plano)
+
+Duas decisões que estavam em aberto no corpo deste documento foram resolvidas e **substituem** o que estava escrito:
+
+1. **Clique em pasta de playlists**: não mostra mais a biblioteca inteira (enganoso: clicar em "Set de Sábado" e ver 4.000 faixas que não estão lá). Passa a mostrar a **união das faixas das playlists descendentes, deduplicada por `track_id`**. Custa um quarto modo de visão, `playlistFolderUnion(id)`, implementado com CTE recursiva no SQLite. A tabela `5.5` abaixo e a seção `5.6` devem ser lidas com esta substituição.
+2. **`Devices`/`Histories`/`Recordings`**: deixam de ser "clicar e nada acontece" (parece bug). Passam a ser **nós não selecionáveis**, com estilo inerte (texto apagado). Critério uniforme: nó com conteúdo muda a tabela; nó sem implementação não recebe seleção.
+
+Consequência adicional: a migração v2→v3 e a abertura de conexão continuam com `PRAGMA foreign_keys = ON` em **toda** abertura (é por conexão, não persiste no arquivo) e **fora** da transação (é no-op dentro dela). A worker do `AnalysisService` abre uma conexão **separada** para o mesmo arquivo (`AnalysisService.cpp:70`) — não há conexão compartilhada com a GUI, mas há contenção de arquivo: `PRAGMA busy_timeout` não está configurado em nenhum lugar do projeto, então um `BEGIN IMMEDIATE` da GUI pode falhar com `SQLITE_BUSY` enquanto a worker escreve. A T1 do plano acrescenta `PRAGMA busy_timeout = 5000` em `open()`; é uma correção de infraestrutura, não mudança de desenho.
+
 ## 1. Objetivo
 
 Fazer da metade esquerda da biblioteca uma navegação real: `Biblioteca` (todas as faixas), `Playlists` (pastas e playlists persistidas) e `Explorer` (pastas do sistema operacional), com a tabela da direita mostrando as faixas do nó selecionado. Hoje a árvore é decorativa (`Collection › Playlists › Favorites/Imported`, `Explorer › Music`, `Devices`, `Histories`, `Recordings`), `LibraryTreeModel::onSelected` nunca é ligado e a tabela mostra sempre a biblioteca inteira.
@@ -123,6 +132,10 @@ bool removeTrackFromPlaylist (juce::int64 playlistId, juce::int64 trackId);
 
 // Ordem de inserção (ORDER BY position, track_id).
 juce::Array<juce::int64> loadPlaylistTrackIds (juce::int64 playlistId) const;
+
+// União deduplicada de todas as playlists descendentes da pasta (emenda v1.1),
+// incluindo as filhas diretas; CTE recursiva sobre playlist_folders.parent_id.
+juce::Array<juce::int64> loadPlaylistFolderTrackIds (juce::int64 folderId) const;
 ```
 
 `created_at` usa `juce::Time::currentTimeMillis()`. Nomes são validados pelo chamador (não vazios), e a unicidade é garantida pelo índice do banco, não por checagem prévia.
@@ -213,8 +226,8 @@ void onTreeContextMenu (LibraryTreeModel* node, const juce::Point<int>& screenPo
 | `collection` (Biblioteca) | `setView(ViewMode::all)` |
 | `playlist` | `setView(ViewMode::playlist, id)` |
 | `diskFolder` | `setView(ViewMode::path, -1, diretório)` |
-| `playlistFolder` | `setView(ViewMode::all)` — pasta é organizador de navegação, não coleção de faixas |
-| `explorer`, `devices`, `histories`, `recordings` | não altera a tabela |
+| `playlistFolder` | `setView(ViewMode::playlistFolderUnion, id)` — união deduplicada das playlists descendentes (emenda v1.1) |
+| `explorer`, `devices`, `histories`, `recordings` | não altera a tabela; `devices`/`histories`/`recordings` são nós inertes, não selecionáveis (emenda v1.1) |
 
 `onTracksDropped`: se `node->getNodeType() == playlist`, chama `guiDb.addTracksToPlaylist(id, ids)`, emite `DBG` com o erro em falha, e recarrega a tabela se ela estiver no modo `playlist` do mesmo `id`.
 
@@ -231,7 +244,7 @@ Renomear/criar usa `juce::AlertWindow::showAsync` com um `TextEditor` (configura
 Novo estado e API pública:
 
 ```cpp
-enum class ViewMode { all, playlist, path };
+enum class ViewMode { all, playlist, playlistFolderUnion, path };
 
 void setView (ViewMode mode, juce::int64 playlistId = -1,
               const juce::File& directory = {});
@@ -253,9 +266,10 @@ juce::Array<int> visibleRows;            // linha visível → índice em songs
 
 - `all`: índices `0..songs.size()-1`.
 - `playlist`: ids de `loadPlaylistTrackIds(activePlaylistId)`; para cada id, acha o índice correspondente em `songs` por `trackId` e acrescenta; ids sem faixa na biblioteca são ignorados.
-- `path`: normaliza `file.getFullPathName()` com `replaceCharacter('\\','/')` e `toLowerCase()`; inclui a faixa se o path normalizado começa com `pathPrefix` normalizado (que termina com `/`), **ou** se for exatamente o diretório sem a barra. Case-insensitive, cobre subpastas.
+- `playlistFolderUnion`: ids de `loadPlaylistFolderTrackIds(activeFolderId)` — CTE recursiva que desce `playlist_folders.parent_id`, junta as playlists de todos os níveis e devolve os `track_id` distintos em ordem determinística (`ORDER BY track_id`); o mapeamento para `songs` é o mesmo do modo `playlist`.
+- `path`: normaliza `file.getFullPathName()` com `replaceCharacter('\\','/')` e `toLowerCase()`; inclui a faixa se o path normalizado começa com `pathPrefix` normalizado (que termina com `/`), **ou** se for exatamente o diretório sem a barra. Case-insensitive, cobre subpastas. O prefixo exige limite de separador: `D:\Music` não pode casar `D:\Music2`.
 
-`sortOrderChanged()` continua ordenando `songs` em `all`/`path`; em `playlist` não ordena (a ordem de inserção é a da playlist).
+`sortOrderChanged()` continua ordenando `songs` em `all`/`path`; em `playlist` e `playlistFolderUnion` não ordena (a ordem de inserção é a da playlist).
 
 O menu de contexto da linha ganha o submenu "Adicionar à playlist", preenchido com `libraryDb.loadPlaylists()`; a ação chama `libraryDb.addTracksToPlaylist(playlistId, { song.trackId })`. O menu antigo de verificação permanece.
 
