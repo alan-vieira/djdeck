@@ -183,11 +183,13 @@ void JogWheelComponent::drawJogRings (juce::Graphics& g,
 
     // 2) RETÂNGULO VERMELHO na banda preta: marca o TEMPO DA FAIXA. Anda
     //    conforme a agulha movel da mini waveform (posicao relativa).
+    //    O retangulo corre NO ESPACO PRETO entre o anel branco (raio 46) e o
+    //    anel azul (raio 32): centro em raio 39, com 8 px de altura.
     g.saveState();
     g.addTransform (juce::AffineTransform::rotation (static_cast<float> (progressAngle),
                                                     centre.x, centre.y));
     g.setColour (djdeck::layout::colours::Cue);
-    g.fillRect (centre.x - 4.0f, centre.y - outerRadius + 7.0f, 8.0f, 9.0f);
+    g.fillRect (centre.x - 4.0f, centre.y - outerRadius + 3.0f, 8.0f, 8.0f);
     g.restoreState();
 
     // 1) Anel BRANCO com um GAP no topo (o fundo preto aparece cortando o

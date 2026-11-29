@@ -9,6 +9,14 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Corrigido
+
+- **Retângulo vermelho do jog fora da calha preta.** Ele estava sobreposto ao anel azul em vez de correr no espaço preto entre o anel branco e o anel azul. A geometria foi ajustada: o marcador agora fica centrado no raio 39, dentro da banda preta (anel azul em raio 32, anel branco em raio 46).
+
+### Adicionado
+
+- **Testes de pixel das quatro camadas do jog** em `tests/test_jog_wheel.cpp`: conferem o anel branco externo, o anel azul fechado, o espaço preto e a posição do retângulo vermelho em 0% e 25% da faixa, garantindo que ele não invada o anel azul.
+
 ## [0.6.3] — 2026-11-29
 
 Transporte por deck, pads e jog wheel corrigidos conforme a interface usada na prática.

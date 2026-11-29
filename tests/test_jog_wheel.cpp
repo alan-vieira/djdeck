@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "JogWheelComponent.h"
+#include "LayoutConfig.hpp"
 
 //==============================================================================
 // O centro do jog mostra o BPM EFETIVO: o BPM base da faixa multiplicado
@@ -115,4 +116,68 @@ TEST_CASE ("Arco interno nao depende do BPM", "[Jog][rotation]")
 
     jog.setBpm (90.0);
     REQUIRE (jog.getTrackProgressRevolutions() == Catch::Approx (0.4));
+}
+
+//==============================================================================
+// As quatro camadas do jog, conferidas por pixel:
+//   1) anel BRANCO por fora;
+//   2) espaco PRETO entre os aneis, onde corre o retangulo VERMELHO;
+//   3) anel AZUL fechado (parado);
+//   4) fundo PRETO.
+namespace
+{
+    bool nearColour (const juce::Colour& actual, const juce::Colour& expected, int tol = 24)
+    {
+        const auto perto = [tol] (int a, int b)
+        {
+            return a >= b - tol && a <= b + tol;
+        };
+
+        return perto (actual.getRed(),   expected.getRed())
+            && perto (actual.getGreen(), expected.getGreen())
+            && perto (actual.getBlue(),  expected.getBlue());
+    }
+
+    // Renderiza o jog num bitmap de 102 x 102 (mesmo tamanho do componente).
+    juce::Image renderJog (double relative)
+    {
+        juce::Image image (juce::Image::ARGB, 102, 102, true);
+
+        JogWheelComponent jog (false);
+        jog.setBpm (120.0);
+        jog.setPlayhead (relative, relative * 10.0);
+        jog.setSize (102, 102);
+
+        juce::Graphics g (image);
+        jog.paint (g);
+        return image;
+    }
+}
+
+TEST_CASE ("Jog desenha anel branco por fora, espaco preto e anel azul fechado", "[Jog][paint]")
+{
+    const auto img = renderJog (0.0);
+
+    // Anel branco externo, na parte de baixo (raio 46).
+    CHECK (nearColour (img.getPixelAt (51, 97), djdeck::layout::colours::Primary));
+
+    // Anel azul fechado, na direita (raio 32).
+    CHECK (nearColour (img.getPixelAt (83, 51), djdeck::layout::colours::Accent));
+
+    // Espaco preto entre os dois aneis (raio 41), longe do retangulo vermelho.
+    CHECK (nearColour (img.getPixelAt (10, 51), djdeck::layout::colours::Panel));
+}
+
+TEST_CASE ("Retangulo vermelho corre no espaco preto entre os aneis", "[Jog][paint]")
+{
+    // Em 25% da faixa o retangulo esta a direita, no espaco preto.
+    const auto img = renderJog (0.25);
+    CHECK (nearColour (img.getPixelAt (90, 51), djdeck::layout::colours::Cue));
+
+    // E no inicio da faixa ele esta no topo.
+    const auto imgTopo = renderJog (0.0);
+    CHECK (nearColour (imgTopo.getPixelAt (51, 12), djdeck::layout::colours::Cue));
+
+    // O retangulo NAO pode invadir o anel azul.
+    CHECK_FALSE (nearColour (img.getPixelAt (83, 51), djdeck::layout::colours::Cue));
 }
