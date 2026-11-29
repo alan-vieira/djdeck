@@ -228,6 +228,14 @@ public:
     [[nodiscard]] bool deletePlaylist (juce::int64 id);
     [[nodiscard]] bool movePlaylist (juce::int64 id, juce::int64 newFolderId);
 
+    // Associacao faixa <-> playlist.
+
+    [[nodiscard]] bool addTracksToPlaylist (juce::int64 playlistId,
+                                            const juce::Array<juce::int64>& trackIds);
+    [[nodiscard]] bool removeTrackFromPlaylist (juce::int64 playlistId, juce::int64 trackId);
+    [[nodiscard]] juce::Array<juce::int64> loadPlaylistTrackIds (juce::int64 playlistId) const;
+    [[nodiscard]] juce::Array<juce::int64> loadPlaylistFolderTrackIds (juce::int64 folderId) const;
+
     //==============================================================================
     // Versao do esquema suportada por esta build.
     //

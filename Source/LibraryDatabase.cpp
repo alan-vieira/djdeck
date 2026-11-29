@@ -1407,3 +1407,92 @@ bool LibraryDatabase::movePlaylist (juce::int64 id, juce::int64 newFolderId)
         return false;
     return s.stepRaw() == SQLITE_DONE;
 }
+
+
+//==============================================================================
+// Associacao faixa <-> playlist.
+
+bool LibraryDatabase::addTracksToPlaylist (juce::int64 playlistId,
+                                           const juce::Array<juce::int64>& trackIds)
+{
+    if (playlistId <= 0 || trackIds.isEmpty())
+        return false;
+    if (! execute ("BEGIN IMMEDIATE"))
+        return false;
+
+    bool ok = true;
+    Statement s;
+    if (! prepare ("INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) "
+                   "SELECT ?, ?, COALESCE(MAX(position) + 1, 0) "
+                   "FROM playlist_tracks WHERE playlist_id = ?", s))
+        ok = false;
+
+    for (const auto trackId : trackIds)
+    {
+        if (! ok) break;
+        s.reset();
+        ok = s.bindInt64 (1, playlistId)
+          && s.bindInt64 (2, trackId)
+          && s.bindInt64 (3, playlistId)
+          && s.stepRaw() == SQLITE_DONE;
+    }
+
+    if (ok) ok = execute ("COMMIT");
+    else    (void) execute ("ROLLBACK");
+    return ok;
+}
+
+bool LibraryDatabase::removeTrackFromPlaylist (juce::int64 playlistId, juce::int64 trackId)
+{
+    if (playlistId <= 0 || trackId < 0)
+        return false;
+    Statement s;
+    if (! prepare ("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?", s))
+        return false;
+    return s.bindInt64 (1, playlistId)
+        && s.bindInt64 (2, trackId)
+        && s.stepRaw() == SQLITE_DONE;
+}
+
+juce::Array<juce::int64> LibraryDatabase::loadPlaylistTrackIds (juce::int64 playlistId) const
+{
+    juce::Array<juce::int64> out;
+    if (playlistId <= 0)
+        return out;
+    Statement s;
+    if (! prepare ("SELECT track_id FROM playlist_tracks WHERE playlist_id = ? "
+                   "ORDER BY position, track_id", s))
+        return out;
+    if (! s.bindInt64 (1, playlistId))
+        return out;
+    while (s.step())
+        out.add (s.columnInt64 (0));
+    return out;
+}
+
+juce::Array<juce::int64> LibraryDatabase::loadPlaylistFolderTrackIds (juce::int64 folderId) const
+{
+    juce::Array<juce::int64> out;
+    if (folderId <= 0)
+        return out;
+
+    // CTE recursiva: a propria pasta mais todos os descendentes; DISTINCT
+    // deduplica por track_id; ORDER BY torna o resultado deterministico.
+    Statement s;
+    if (! prepare ("WITH RECURSIVE subtree(id) AS ("
+                   "  SELECT ?"
+                   "  UNION ALL"
+                   "  SELECT f.id FROM playlist_folders f JOIN subtree t ON f.parent_id = t.id"
+                   ") "
+                   "SELECT DISTINCT pt.track_id "
+                   "  FROM playlist_tracks pt "
+                   "  JOIN playlists p ON p.id = pt.playlist_id "
+                   " WHERE p.folder_id IN (SELECT id FROM subtree) "
+                   " ORDER BY pt.track_id", s))
+        return out;
+    if (! s.bindInt64 (1, folderId))
+        return out;
+    while (s.step())
+        out.add (s.columnInt64 (0));
+    return out;
+}

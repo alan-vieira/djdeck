@@ -1573,3 +1573,88 @@ TEST_CASE ("playlists: deletePlaylist remove apenas o registro virtual", "[Datab
     db.close();
     file.deleteFile();
 }
+
+
+//==============================================================================
+// Associacao faixa <-> playlist (plano T4).
+
+juce::int64 insertAssocTrack (LibraryDatabase& db, const juce::File& dir, const juce::String& name)
+{
+    auto file = dir.getChildFile (name);
+    if (! file.exists()) file.create();     // upsertTrack le tamanho/mtime do arquivo
+    Song song (file);
+    song.title = name;
+    return db.upsertTrack (song);
+}
+
+
+TEST_CASE ("associacao: ordem de insercao, duplicata ignorada, remocao sem renumero",
+           "[Database][PlaylistTracks]")
+{
+    auto file = tempDbFile ("djdeck_assoc_order.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto pl = db.createPlaylist ("Ordem", 0);
+    const auto dir = tempDirForTest ("djdeck_assoc_order");
+    const auto a = insertAssocTrack (db, dir, "a.mp3");
+    const auto b = insertAssocTrack (db, dir, "b.mp3");
+    const auto c = insertAssocTrack (db, dir, "c.mp3");
+
+    REQUIRE (db.addTracksToPlaylist (pl, { a, b, c, a }));
+    REQUIRE (db.loadPlaylistTrackIds (pl) == juce::Array<juce::int64> { a, b, c });
+
+    REQUIRE (db.removeTrackFromPlaylist (pl, b));
+    REQUIRE (db.addTracksToPlaylist (pl, { b }));
+    REQUIRE (db.loadPlaylistTrackIds (pl) == juce::Array<juce::int64> { a, c, b });
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("associacao: cascata nos dois sentidos", "[Database][PlaylistTracks]")
+{
+    auto file = tempDbFile ("djdeck_assoc_cascade.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto pl = db.createPlaylist ("Cascata", 0);
+    const auto dir = tempDirForTest ("djdeck_assoc_cascade");
+    const auto t = insertAssocTrack (db, dir, "t.mp3");
+    REQUIRE (db.addTracksToPlaylist (pl, { t }));
+
+    REQUIRE (db.deletePlaylist (pl));
+    REQUIRE (db.loadPlaylistTrackIds (pl).isEmpty());
+
+    const auto pl2 = db.createPlaylist ("Outra", 0);
+    REQUIRE (db.addTracksToPlaylist (pl2, { t }));
+    REQUIRE (db.execute ("DELETE FROM tracks WHERE id = " + juce::String (t)));
+    REQUIRE (db.loadPlaylistTrackIds (pl2).isEmpty());
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("associacao: uniao da pasta deduplica e inclui subpastas", "[Database][PlaylistTracks]")
+{
+    auto file = tempDbFile ("djdeck_assoc_union.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+    const auto root = db.createFolder ("Set", 0);
+    const auto sub  = db.createFolder ("Sub", root);
+    const auto p1 = db.createPlaylist ("P1", root);
+    const auto p2 = db.createPlaylist ("P2", sub);
+    const auto p3 = db.createPlaylist ("Fora", 0);
+    const auto dir = tempDirForTest ("djdeck_assoc_union");
+    const auto a = insertAssocTrack (db, dir, "a.mp3");
+    const auto b = insertAssocTrack (db, dir, "b.mp3");
+    REQUIRE (db.addTracksToPlaylist (p1, { a, b }));
+    REQUIRE (db.addTracksToPlaylist (p2, { b }));
+    REQUIRE (db.addTracksToPlaylist (p3, { a }));
+
+    const auto unionIds = db.loadPlaylistFolderTrackIds (root);
+    REQUIRE (unionIds.size() == 2);
+    REQUIRE (unionIds.contains (a));
+    REQUIRE (unionIds.contains (b));
+
+    db.close();
+    file.deleteFile();
+}
