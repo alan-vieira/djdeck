@@ -12,41 +12,74 @@
 // member.
 //
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §8.2.
-class LibraryTreeModel : public juce::TreeViewItem
+class LibraryTreeModel : public juce::TreeViewItem,
+                         public juce::DragAndDropTarget
 {
 public:
     enum class NodeType
     {
         collection,
         playlists,
+        playlistFolder,
+        playlist,
         explorer,
+        diskFolder,
         devices,
         histories,
-        recordings,
-        folder
+        recordings
     };
 
-    LibraryTreeModel (const juce::String& nameToUse, NodeType typeToUse);
+    LibraryTreeModel (const juce::String& nameToUse, NodeType typeToUse,
+                      juce::int64 databaseIdToUse = -1,
+                      const juce::File& directoryToUse = {},
+                      juce::TimeSliceThread* threadToUse = nullptr);
     ~LibraryTreeModel() override;
 
     void paintItem (juce::Graphics& g, int width, int height) override;
     void itemClicked (const juce::MouseEvent& event) override;
-    void itemDoubleClicked (const juce::MouseEvent& event) override;
 
     // TreeViewItem exige esta implementacao: sem ela a classe fica
     // abstrata e nao pode ser instanciada. NAO e const — a assinatura da
     // base e `virtual bool mightContainSubItems() = 0`.
-    bool mightContainSubItems() override { return true; }
+    bool mightContainSubItems() override;
 
     juce::String getTitle() const { return title; }
     NodeType getNodeType() const { return nodeType; }
 
-    // Notificado quando o usuario clica num no.
+    // -1 para nos que nao correspondem a um registro do banco.
+    juce::int64 getDatabaseId() const noexcept { return databaseId; }
+
+    // Valido nos nos do Explorer; vazio nos restantes.
+    juce::File getDirectory() const { return directory; }
+
+    // Devices/Histories/Recordings sao inertes: nao recebem selecao.
+    bool isSelectable() const noexcept;
+
+    // Notificado quando o usuario clica num no selecionavel.
     std::function<void (LibraryTreeModel*)> onSelected;
+
+    // Arrastar faixas da tabela para uma playlist (implementado em T11).
+    std::function<void (LibraryTreeModel*, const juce::Array<juce::int64>&)> onTracksDropped;
+
+    // Botao direito sobre o no (implementado em T10).
+    std::function<void (LibraryTreeModel*, const juce::Point<int>&)> onContextMenu;
+
+    // DragAndDropTarget — corpo em T11.
+    bool isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails& details) override;
+    void itemDropped (const juce::DragAndDropTarget::SourceDetails& details) override;
+    void itemDragEnter (const juce::DragAndDropTarget::SourceDetails&) override;
+    void itemDragExit (const juce::DragAndDropTarget::SourceDetails&) override;
 
 private:
     juce::String title;
     NodeType nodeType;
+    juce::int64 databaseId = -1;
+    juce::File directory;
+    juce::TimeSliceThread* threadToUse = nullptr;
+
+    // O scanner de disco e criado em T8, quando a pasta e aberta.
+    std::unique_ptr<juce::DirectoryContentsList> directoryList;
+    bool dragOver = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryTreeModel)
 };

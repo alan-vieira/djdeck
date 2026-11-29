@@ -56,6 +56,7 @@ private:
     // Declarado antes de trackList porque o construtor da playlist recebe a
     // referencia ao formatManager.
     juce::AudioFormatManager& formatManager;
+    LibraryDatabase& guiDatabase;
 
     std::unique_ptr<PlaylistComponent> trackList;
 

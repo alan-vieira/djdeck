@@ -1,11 +1,52 @@
 #include "LibraryComponent.h"
 #include "LayoutConfig.hpp"
+#include "PlaylistRecords.h"
+
+#include <functional>
+
+namespace
+{
+// Procura a pasta de playlists com o id `id` dentro da subarvore `node`.
+// Funcao livre (e nao lambda) porque a recursao a captura implicitamente —
+// uma lambda que se chama a si propria sem captura nao compila (C3493).
+LibraryTreeModel* findFolderNode (LibraryTreeModel* node, juce::int64 id)
+{
+    if (node == nullptr)
+        return nullptr;
+
+    if (node->getNodeType() == LibraryTreeModel::NodeType::playlistFolder
+        && node->getDatabaseId() == id)
+        return node;
+
+    for (int i = 0; i < node->getNumSubItems(); ++i)
+        if (auto* found = findFolderNode (dynamic_cast<LibraryTreeModel*> (node->getSubItem (i)), id))
+            return found;
+
+    return nullptr;
+}
+// Adiciona recursivamente as pastas cujo pai e' `parentId`.
+void addFolderChildren (LibraryTreeModel* parent, juce::int64 parentId,
+                        const juce::Array<PlaylistFolderRecord>& folders)
+{
+    for (const auto& folder : folders)
+    {
+        if (folder.parentId != parentId)
+            continue;
+        auto* node = new LibraryTreeModel (folder.name,
+                                           LibraryTreeModel::NodeType::playlistFolder,
+                                           folder.id);
+        parent->addSubItem (node);
+        addFolderChildren (node, folder.id, folders);
+    }
+}
+} // namespace
 
 //==============================================================================
 LibraryComponent::LibraryComponent (juce::AudioFormatManager& formatManagerToUse,
-                                    LibraryDatabase& guiDatabase,
+                                    LibraryDatabase& guiDatabaseToUse,
                                     AnalysisService& analysisServiceToUse)
     : formatManager (formatManagerToUse),
+      guiDatabase (guiDatabaseToUse),
       trackList (std::make_unique<PlaylistComponent> (formatManager, guiDatabase,
                                                      analysisServiceToUse))
 {
@@ -18,27 +59,55 @@ LibraryComponent::LibraryComponent (juce::AudioFormatManager& formatManagerToUse
     buildTree();
 }
 
-LibraryComponent::~LibraryComponent() = default;
+LibraryComponent::~LibraryComponent()
+{
+    // Ordem de destruicao (T8): o TreeView tem de soltar os nos ANTES de a
+    // thread de scanner ser parada. Inverter isto e' use-after-free.
+    treeView.setRootItem (nullptr);
+    treeRoot.reset();
+}
 
 //==============================================================================
 void LibraryComponent::buildTree()
 {
     auto root = std::make_unique<LibraryTreeModel> ("Collection", LibraryTreeModel::NodeType::collection);
 
-    // Playlists — expansivel.
-    auto playlists = std::make_unique<LibraryTreeModel> ("Playlists", LibraryTreeModel::NodeType::playlists);
-    playlists->addSubItem (std::make_unique<LibraryTreeModel> ("Favorites", LibraryTreeModel::NodeType::folder).release());
-    playlists->addSubItem (std::make_unique<LibraryTreeModel> ("Imported", LibraryTreeModel::NodeType::folder).release());
+    //--------------------------------------------------------------------------
+    // Playlists — pastas e playlists reais do banco (T7).
+    auto playlists = std::make_unique<LibraryTreeModel> ("Playlists",
+                                                         LibraryTreeModel::NodeType::playlists);
+
+    const auto folders = guiDatabase.loadFolderTree();
+
+    // Monta as pastas recursivamente: um no por registro, ligado ao pai pelo
+    // parentId. parentId == 0 significa filha direta de "Playlists".
+    addFolderChildren (playlists.get(), 0, folders);
+
+    for (const auto& playlist : guiDatabase.loadPlaylists())
+    {
+        LibraryTreeModel* parent = playlists.get();
+        if (playlist.folderId > 0)
+        {
+            // Procura a pasta pelo id (a arvore ja' esta montada).
+            parent = findFolderNode (playlists.get(), playlist.folderId);
+            if (parent == nullptr)
+                parent = playlists.get();
+        }
+        parent->addSubItem (new LibraryTreeModel (playlist.name,
+                                                  LibraryTreeModel::NodeType::playlist,
+                                                  playlist.id));
+    }
+
     root->addSubItem (playlists.release());
 
-    // Explorer — expansivel.
-    auto explorer = std::make_unique<LibraryTreeModel> ("Explorer", LibraryTreeModel::NodeType::explorer);
-    explorer->addSubItem (std::make_unique<LibraryTreeModel> ("Music", LibraryTreeModel::NodeType::folder).release());
-    root->addSubItem (explorer.release());
+    //--------------------------------------------------------------------------
+    // Explorer — o preenchimento assincrono vem em T8; por agora so a raiz.
+    root->addSubItem (new LibraryTreeModel ("Explorer", LibraryTreeModel::NodeType::explorer));
 
-    root->addSubItem (std::make_unique<LibraryTreeModel> ("Devices", LibraryTreeModel::NodeType::devices).release());
-    root->addSubItem (std::make_unique<LibraryTreeModel> ("Histories", LibraryTreeModel::NodeType::histories).release());
-    root->addSubItem (std::make_unique<LibraryTreeModel> ("Recordings", LibraryTreeModel::NodeType::recordings).release());
+    // Nos inertes: nao selecionaveis, texto apagado (decisao v1.1).
+    root->addSubItem (new LibraryTreeModel ("Devices", LibraryTreeModel::NodeType::devices));
+    root->addSubItem (new LibraryTreeModel ("Histories", LibraryTreeModel::NodeType::histories));
+    root->addSubItem (new LibraryTreeModel ("Recordings", LibraryTreeModel::NodeType::recordings));
 
     treeView.setRootItem (root.get());
 

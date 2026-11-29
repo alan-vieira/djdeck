@@ -26,6 +26,7 @@
 - Verificação final de cada tarefa: suíte `djdeck_tests` completa em Debug, `git diff --check`. T13 repete em Release.
 - **`Statement::step()` devolve `true` apenas para `SQLITE_ROW`**. Em `INSERT`/`UPDATE`/`DELETE`, usar `stepRaw() == SQLITE_DONE`; usar `step()` faz a escrita acontecer mas a função devolver `-1`/`false` (bug encontrado em T2).
 - Executável de testes fica em `Builds/Debug/djdeck_tests.exe` (e `Builds/Release/djdeck_tests.exe`), **não** em `Builds/djdeck_artefacts/*`.
+- **JUCE 9 / MSVC, armadilhas encontradas em T7:** `juce::File` não tem `deleteDirectory()` — usar `deleteRecursively()`. Lambda recursiva não se captura implicitamente (C3493) — usar função livre. `TreeViewItem::getSubItem(i)` devolve `TreeViewItem*`, não `LibraryTreeModel*` — fazer `dynamic_cast`.
 
 ---
 
