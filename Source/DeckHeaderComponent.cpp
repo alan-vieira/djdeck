@@ -1,4 +1,5 @@
 #include "DeckHeaderComponent.h"
+#include "DeckHeaderLayout.h"
 #include "LayoutConfig.hpp"
 #include <cmath>
 
@@ -302,23 +303,11 @@ void DeckHeaderComponent::resized()
             djdeck::layout::figmaNodedeck1Timer::heightPx);
     }
 
-    // ---- Botoes SYNC e MASTER, empilhados no canto direito ----
-    // SYNC fica acima e MASTER abaixo. A pilha usa apenas uma coluna,
-    // liberando espaco horizontal para o titulo da faixa.
-    constexpr int rightMargin = 4;
-    constexpr int verticalGap = 2;
-    constexpr int topMargin = 1;
+    // ---- Botoes SYNC e MASTER ----
+    // Usam a MESMA geometria pura do botao GRID (DeckHeaderLayout), para que
+    // o GRID fique sempre a esquerda do MASTER sem sobrepo-lo.
+    const auto buttons = djdeck::headerLayout::calculate (area.getWidth());
 
-    const auto buttonWidth = djdeck::layout::deckHeader::SyncWidthPx;
-    const auto buttonHeight = djdeck::layout::deckHeader::SyncHeightPx;
-    const auto buttonRight = area.getRight() - rightMargin;
-
-    syncButton.setBounds (buttonRight - buttonWidth,
-                          topMargin,
-                          buttonWidth,
-                          buttonHeight);
-    masterButton.setBounds (buttonRight - djdeck::layout::deckHeader::MasterWidthPx,
-                             topMargin + buttonHeight + verticalGap,
-                             djdeck::layout::deckHeader::MasterWidthPx,
-                             djdeck::layout::deckHeader::MasterHeightPx);
+    syncButton.setBounds (buttons.sync);
+    masterButton.setBounds (buttons.master);
 }

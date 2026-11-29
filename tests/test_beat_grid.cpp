@@ -995,3 +995,36 @@ TEST_CASE ("BeatGridEditor: acoes em grade invalida sao no-op sem notificar",
     REQUIRE (downbeatSets == 0);
     REQUIRE_FALSE (editor.getGrid().isValid());
 }
+
+//==============================================================================
+// O painel da grade precisa de um X para fechar,alem do botao GRID que o abre.
+// O teste procura o botao na arvore de filhos e dispara o clique de verdade.
+TEST_CASE("Editor de grade tem botao X que pede o fechamento",
+          "[BeatGrid][Task10][close]")
+{
+    BeatGridEditor editor;
+
+    juce::Button* closeButton = nullptr;
+
+    for (int i = 0; i < editor.getNumChildComponents(); ++i)
+    {
+        if (auto* b = dynamic_cast<juce::Button*> (editor.getChildComponent (i)))
+        {
+            if (b->getName() == "gridEditorClose")
+                closeButton = b;
+        }
+    }
+
+    REQUIRE (closeButton != nullptr);
+    REQUIRE (closeButton->isVisible());
+
+    int closes = 0;
+    editor.onClose = [&closes]() { ++closes; };
+
+    closeButton->triggerClick();
+
+    // Button::triggerClick() posta uma mensagem assincrona no MessageManager.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+
+    REQUIRE (closes == 1);
+}

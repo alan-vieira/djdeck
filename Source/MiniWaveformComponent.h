@@ -19,6 +19,8 @@
 // A faixa completa e estatica (drawChannel de 0 ao total) e a agulha
 // percorre acompanhando a reproducao.
 //
+// A grade de beats NAO e desenhada aqui: fica apenas na big waveform.
+//
 // Ver docs/DOCUMENTACAO_LAYOUT_UI.md §4.2.
 class MiniWaveformComponent : public juce::Component,
                               public juce::ChangeListener
@@ -85,7 +87,6 @@ public:
 private:
     void drawOverview (juce::Graphics& g, const juce::Rectangle<int>& area);
     void drawWaveform (juce::Graphics& g, const juce::Rectangle<int>& area);
-    void drawBeatGrid (juce::Graphics& g, const juce::Rectangle<int>& area);
     void drawCueMarkers (juce::Graphics& g, const juce::Rectangle<int>& area);
     void drawPlayhead (juce::Graphics& g, const juce::Rectangle<int>& area);
 

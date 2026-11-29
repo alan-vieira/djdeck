@@ -14,6 +14,10 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 > do painel de ajuste da grade (botão GRID); a `v0.6.1` trouxe a grade no
 > arraste, o tom Camelot no deck e o BPM efetivo no jog; a `v0.6.0` trouxe a
 > análise offline.
+>
+> **Em `main` (ainda sem release):** grade de beats removida da mini waveform
+> (fica só na big), botão GRID reposicionado à esquerda do MASTER e botão X
+> para fechar o painel da grade.
 
 ---
 

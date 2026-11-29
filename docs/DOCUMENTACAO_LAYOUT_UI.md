@@ -1840,10 +1840,13 @@ fracões de batida (1/8, 1/4, 1/2, 1, 2, 4, 8) em vez de letras.
 | Tempo regressivo | abaixo | 14 px, bold; laranja nos últimos 10 s |
 | SYNC | topo direito | 64×20 px; azul quando ativo |
 | MASTER | abaixo do SYNC, mesma coluna | 64×20 px; laranja quando ativo |
+| GRID | imediatamente à esquerda do MASTER, mesma linha | 52×20 px; abre/fecha o editor de grade |
 
-O botão MASTER não possui um nó equivalente no Figma, mas foi mantido
-empilhado abaixo do SYNC no canto direito, conforme a especificação visual do
-cabeçalho do djdeck.
+As posições de SYNC, MASTER e GRID vêm da função pura
+`djdeck::headerLayout::calculate()` em `Source/DeckHeaderLayout.h`, usada
+tanto por `DeckHeaderComponent::resized()` quanto por `DeckComponent::resized()`.
+O GRID fica a 4 px à esquerda do MASTER, na mesma linha; as coordenadas antigas
+do Figma o colocavam sobreposto a SYNC/MASTER.
 
 ### 7.2 Layout do deck
 
@@ -1854,7 +1857,7 @@ Dentro do deck:
 ┌──────────────────────────────────────────┐
 │  DeckHeaderComponent                     │  ← info da faixa
 ├──────────────────────────────────────────┤
-│  MiniWaveformComponent                   │  ← onda estática, agulha móvel
+│  MiniWaveformComponent                   │  ← onda estática, agulha móvel, sem grade
 ├────────────────────┬─────────────────────┤
 │                    │                     │
 │  BeatJumpComponent │  JogWheelComponent  │  ← deck 1: beat jump à esquerda
@@ -2317,7 +2320,7 @@ Verificado na release `v0.6.3`.
 | Layout raiz | ✅ completo | Big waveforms (137 px), decks+mixer (242 px) e biblioteca (434 px), com medidas do Figma |
 | Fonte de verdade do layout | ✅ centralizada | `Source/layout.json` gera `Source/LayoutConfig.hpp` durante o build |
 | Big waveform | ✅ presente | `BigWaveformComponent` — agulha fixa no centro, onda rolante, janela simétrica de 30 s |
-| Waveform do deck | ✅ presente | `MiniWaveformComponent` — faixa estática, agulha móvel esquerda → direita |
+| Waveform do deck | ✅ presente | `MiniWaveformComponent` — faixa estática, agulha móvel esquerda → direita, **sem grade** (a grade fica só na big waveform) |
 | Carregamento da waveform | ✅ OK | Usa `FileInputSource` (não carrega arquivo inteiro em memória) |
 | Mixer (UI) | ✅ presente | `MixerComponent` + `ChannelStripComponent` × 2 |
 | TRIM | ✅ presente | Knob bipolar ±12 dB |
@@ -2331,7 +2334,7 @@ Verificado na release `v0.6.3`.
 | Jog wheel | ✅ presente | `JogWheelComponent` — modo touch (scratch) e pitch (vertical); anel branco gira com a batida, retângulo vermelho marca o tempo da faixa, anel azul fechado e parado |
 | Pads (hot cue / beat jump) | ✅ visíveis | `HotCuePadsComponent` + `BeatJumpComponent`, adicionados à árvore do deck com bounds espelhados dentro de cada deck |
 | Slider de posição | ✅ presente | `positionSlider` no rodapé de cada deck, ligado a `DeckPlayer::setAudiblePosition()`; sem STOP nem setas << / >> |
-| Cabeçalho do deck | ✅ presente | `DeckHeaderComponent` — capa/arte, número, título, artista, BPM (70%), tom (30%), tempos e SYNC/MASTER empilhados |
+| Cabeçalho do deck | ✅ presente | `DeckHeaderComponent` — capa/arte, número, título, artista, BPM (70%), tom (30%), tempos e SYNC/MASTER empilhados; GRID à esquerda do MASTER |
 | LookAndFeel | ✅ customizado | `RekordboxLookAndFeel` — desenho de knobs, sliders, botões, VU meter |
 | Biblioteca em árvore | ✅ presente | `LibraryComponent` + `LibraryTreeModel`; árvore com largura fixa de 249 px e lista ocupando o restante |
 | Preview com waveform | ❌ ausente | Coluna Preview na biblioteca não tem miniatura de onda |
@@ -2359,11 +2362,17 @@ Verificado na release `v0.6.3`.
 
 ### 11.1 Editor de grade por deck
 
-O botão **GRID** de cada deck abre `BeatGridEditor`, posicionado por
-`Source/layout.json` (`gridEditButton1/2`, `gridEditor1/2`) — nunca por literal
-C++. A geometria atual é `y=137`, `altura=44`: o editor **não pode sobrepor a
+O botão **GRID** de cada deck fica imediatamente à esquerda do MASTER, na
+mesma linha (`Source/DeckHeaderLayout.h`), e abre `BeatGridEditor`. Apenas a
+geometria do editor vem de `Source/layout.json` (`gridEditor1/2`); a do botão
+não. A configuração atual é `y=137`, `altura=44`: o editor **não pode sobrepor a
 mini waveform**, que começa em `y=291`. Um gate geométrico em
 `tests/test_beat_grid.cpp` detecta regressão no JSON sem captura de tela.
+
+O painel tem um botão **X** no canto direito da linha de título: ele dispara
+`BeatGridEditor::onClose`, que esconde o overlay e desmarca o botão GRID
+(`DeckComponent`). O clique é verificado em `tests/test_beat_grid.cpp` com
+`Button::triggerClick()` + bombeamento do `MessageManager`.
 
 **Armadilha da v0.6.2:** o editor é `addChildComponent`, ou seja, nasce
 invisível. `Component::setVisible(true)` **não** dispara `resized()`; se

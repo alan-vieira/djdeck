@@ -6,6 +6,9 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
+#include "BeatGrid.h"
+#include "LayoutConfig.hpp"
+#include "MiniWaveformComponent.h"
 #include "WaveformPeakBuilder.h"
 
 #include <cmath>
@@ -263,4 +266,90 @@ TEST_CASE ("Trocar de arquivo (hash diferente) troca o comprimento", "[Waveform]
     thumbnail.setSource (new juce::FileInputSource (file));
 
     REQUIRE (thumbnail.getTotalLength() > 0.0);
+}
+
+//==============================================================================
+// A grade de beats e SOMENTE da big waveform. Na mini waveform do deck a
+// grade visual polui a leitura da onda — la so ficam onda, markers de cue
+// e a agulha movel. O teste renderiza a mini com uma grade sintetica e
+// procura as cores da grade nas colunas dos beats.
+namespace
+{
+    bool sameColour (const juce::Colour& a, const juce::Colour& b, int tol = 8)
+    {
+        return std::abs (a.getRed()   - b.getRed())   <= tol
+            && std::abs (a.getGreen() - b.getGreen()) <= tol
+            && std::abs (a.getBlue()  - b.getBlue())  <= tol;
+    }
+
+    juce::MemoryBlock makeTwoSecondJatm (int sampleRate)
+    {
+        const juce::int64 totalSamples = sampleRate * 2;
+        WaveformPeakBuilder builder;
+        builder.reset (1024, 1, sampleRate, totalSamples);
+
+        juce::AudioBuffer<float> block (1, static_cast<int> (totalSamples));
+        auto* data = block.getWritePointer (0);
+
+        for (int i = 0; i < static_cast<int> (totalSamples); ++i)
+            data[i] = 0.5f * static_cast<float> (
+                std::sin (2.0 * juce::MathConstants<double>::pi * 200.0 * i / sampleRate));
+
+        builder.addBlock (block, 0);
+        builder.flush();
+        return builder.buildJatmBlock();
+    }
+
+    bool columnHasGridColour (const juce::Image& img, int x)
+    {
+        for (int y = 0; y < img.getHeight(); ++y)
+        {
+            const auto c = img.getPixelAt (x, y);
+
+            if (sameColour (c, djdeck::layout::colours::Beatgrid)
+                || sameColour (c, djdeck::layout::colours::Downbeat))
+                return true;
+        }
+
+        return false;
+    }
+}
+
+
+
+TEST_CASE ("Miniwaveform nao desenha a grade de beats", "[Waveform][Grid]")
+{
+    constexpr int sampleRate = 44100;
+    constexpr int width = 200;
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+    juce::AudioThumbnailCache cache (2);
+
+    MiniWaveformComponent mini (formatManager, cache);
+    mini.loadPeaks (makeTwoSecondJatm (sampleRate));
+
+    REQUIRE (mini.hasPeaks());
+    REQUIRE (mini.getThumbnailTotalLength() == Catch::Approx (2.0).margin (0.01));
+
+    juce::Array<BeatMarker> grid;
+    grid.add (BeatMarker { 0.5, true });   // downbeat
+    grid.add (BeatMarker { 1.0, false });  // beat normal
+    mini.setBeatGrid (grid);
+    mini.setSize (width, 40);
+
+    juce::Image img (juce::Image::ARGB, width, 40, true);
+
+    {
+        juce::Graphics g (img);
+        mini.paint (g);
+    }   // libera o contexto de desenho antes de ler os pixels
+
+    const auto xAt = [width] (double seconds)
+    {
+        return juce::jlimit (0, width - 1, static_cast<int> (seconds / 2.0 * width));
+    };
+
+    CHECK_FALSE (columnHasGridColour (img, xAt (0.5)));
+    CHECK_FALSE (columnHasGridColour (img, xAt (1.0)));
 }

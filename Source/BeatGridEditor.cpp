@@ -9,6 +9,12 @@ BeatGridEditor::BeatGridEditor()
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (titleLabel);
 
+    // Botao X no canto direito do titulo: fecha o painel da grade.
+    closeButton.setName ("gridEditorClose");
+    closeButton.setTooltip (u8"Fechar editor de grade");
+    closeButton.addListener (this);
+    addAndMakeVisible (closeButton);
+
     for (auto* b : { &nudgeBack10, &nudgeBack1, &nudgeFwd1, &nudgeFwd10,
                      &bpmHalf, &bpmDouble, &modeButton })
     {
@@ -25,7 +31,9 @@ juce::String BeatGridEditor::getModeLabel() const
 void BeatGridEditor::resized()
 {
     auto area = getLocalBounds();
-    titleLabel.setBounds (area.removeFromTop (20));
+    auto titleRow = area.removeFromTop (20);
+    closeButton.setBounds (titleRow.removeFromRight (20).reduced (2));
+    titleLabel.setBounds (titleRow);
 
     auto row = area.removeFromTop (24);
     const int n = 7;
@@ -46,6 +54,13 @@ void BeatGridEditor::paint (juce::Graphics& g)
 
 void BeatGridEditor::buttonClicked (juce::Button* button)
 {
+    if (button == &closeButton)
+    {
+        if (onClose)
+            onClose();
+        return;
+    }
+
     if (button == &nudgeBack10) nudge (-10);
     else if (button == &nudgeBack1) nudge (-1);
     else if (button == &nudgeFwd1) nudge (1);

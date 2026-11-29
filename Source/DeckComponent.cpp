@@ -1,4 +1,5 @@
 #include "DeckComponent.h"
+#include "DeckHeaderLayout.h"
 #include "DeckTransportLayout.h"
 #include "LayoutConfig.hpp"
 #include "TagLibReader.h"
@@ -175,6 +176,18 @@ DeckComponent::DeckComponent (int deckId,
     };
     gridEditor->onGridChanged = publishGrid;
 
+    // Botao X dentro do painel: fecha o editor e sincroniza o botao GRID.
+    gridEditor->onClose = [safeThis]
+    {
+        if (safeThis == nullptr)
+            return;
+
+        safeThis->gridEditButton.setToggleState (false, juce::dontSendNotification);
+
+        if (safeThis->gridEditor != nullptr)
+            safeThis->gridEditor->setVisible (false);
+    };
+
     // O BPM e o modo tambem sao espelhados no cabecalho/jog ao editar.
     gridEditor->onBpmChanged = [safeThis] (double bpm)
     {
@@ -344,21 +357,9 @@ void DeckComponent::resized()
     playButton.setBounds (playRelX, playRelY, buttonSize, buttonSize);
     cueButton.setBounds  (cueRelX,  cueRelY,  buttonSize, buttonSize);
 
-    // ---- Task 10: botao GRID e editor (geometria do layout.json) ----
-    // Ambos vem do codegen: a fonte de verdade e o JSON, nao um literal C++.
-    const auto buttonNodeX = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::xPx
-                                         : djdeck::layout::figmaNodegridEditButton2::xPx;
-    const auto buttonNodeY = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::yPx
-                                         : djdeck::layout::figmaNodegridEditButton2::yPx;
-    const auto buttonNodeW = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::widthPx
-                                         : djdeck::layout::figmaNodegridEditButton2::widthPx;
-    const auto buttonNodeH = ! mirrored ? djdeck::layout::figmaNodegridEditButton1::heightPx
-                                         : djdeck::layout::figmaNodegridEditButton2::heightPx;
-
-    gridEditButton.setBounds (static_cast<int> (buttonNodeX - deckAbsX),
-                              static_cast<int> (buttonNodeY - deckAbsY),
-                              static_cast<int> (buttonNodeW),
-                              static_cast<int> (buttonNodeH));
+    // ---- Botao GRID: imediatamente a esquerda do MASTER (geometria pura
+    // compartilhada com DeckHeaderComponent) ----
+    gridEditButton.setBounds (djdeck::headerLayout::calculate (area.getWidth()).grid);
 
     // O editor cobre a faixa definida no JSON, imediatamente acima da mini
     // waveform — nunca a propria onda (Step 4 do brief).

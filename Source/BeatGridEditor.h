@@ -33,6 +33,7 @@ public:
     std::function<void (double)> onBpmChanged;
     std::function<void (BeatGridMode)> onModeChanged;
     std::function<void (double)> onDownbeatSet;
+    std::function<void()> onClose;
 
     // Acoes DJUCED — publicas e testaveis sem GUI (R6 do plano).
     void nudge (int deltaMs);
@@ -54,6 +55,7 @@ private:
     juce::TextButton bpmHalf     { u8"BPM/2" };
     juce::TextButton bpmDouble   { u8"BPMx2" };
     juce::TextButton modeButton  { u8"Linear" };
+    juce::TextButton closeButton { u8"X" };
     juce::Label titleLabel;
 
     BeatGrid activeGrid;

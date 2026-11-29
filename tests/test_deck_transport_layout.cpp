@@ -10,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "DeckHeaderLayout.h"
 #include "DeckTransportLayout.h"
 
 #include <juce_core/juce_core.h>
@@ -75,5 +76,24 @@ TEST_CASE("Pads ficam dentro do deck e no lado oposto ao jog", "[ui][deck][geome
     CHECK (l2.pads.getWidth() >= 140);
     CHECK (l2.pads.getHeight() >= 100);
     CHECK (deck2Bounds.contains (l2.pads));
+}
+
+//==============================================================================
+// O botao GRID tem de ficar ao LADO ESQUERDO do MASTER, na mesma linha,
+// sem sobrepor SYNC/MASTER (o no antigo do Figma ficava em cima deles).
+TEST_CASE("Botao GRID fica a esquerda do MASTER", "[ui][deck][geometry]")
+{
+    for (int width : { 671, 672 })
+    {
+        const auto b = djdeck::headerLayout::calculate (width);
+
+        CHECK (b.grid.getRight() < b.master.getX());
+        CHECK (b.grid.getRight() == b.master.getX() - djdeck::headerLayout::gridGap);
+        CHECK (b.grid.getY() == b.master.getY());
+        CHECK_FALSE (b.grid.intersects (b.master));
+        CHECK_FALSE (b.grid.intersects (b.sync));
+        CHECK (b.grid.getBottom() <= djdeck::layout::deckHeader::heightPx);
+        CHECK (b.grid.getWidth() > 30);
+    }
 }
 

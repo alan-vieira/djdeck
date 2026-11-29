@@ -38,7 +38,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Posição da faixa (seek pelo slider inferior do deck) | ✅ Funcionando |
 | Waveform com playhead em tempo real | ✅ Funcionando |
 | Big waveform (agulha fixa, onda rolante) | ✅ Funcionando |
-| Mini waveform (faixa estática, agulha móvel) | ✅ Funcionando |
+| Mini waveform (faixa estática, agulha móvel, sem grade — a grade fica só na big) | ✅ Funcionando |
 | Detecção de BPM por áudio (TagLib → análise de áudio → `--.--`) | ✅ Funcionando — execução em segundo plano e persistência na biblioteca |
 | Key musical no cabeçalho do deck (clássica e Camelot) | ✅ Funcionando — propagada ao carregar ou arrastar uma faixa |
 | Cabeçalho do deck com capa/arte placeholder, BPM e tom separados | ✅ Funcionando — BPM 70% / tom 30%, SYNC e MASTER empilhados |
@@ -52,9 +52,9 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Diálogo de configuração de áudio (device / sample rate / buffer size) | ✅ Funcionando |
 | Detecção de troca de dispositivo de áudio | ✅ Funcionando (apenas loga) |
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
-| Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo e clique na mini waveform |
+| Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo, clique na mini waveform, botão GRID à esquerda do MASTER e botão X para fechar o painel |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 174 casos, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 177 casos, zero SKIPs |
 
 ### Formatos de áudio suportados
 
