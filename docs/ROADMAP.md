@@ -8,9 +8,11 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 > mixer, EQ, VU meter, jog wheel, knobs, biblioteca) e as armadilhas da API
 > JUCE 9.
 
-> **Entregue (não releaseado): navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
+> **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.6.4` — ajustes de interface sobre a v0.6.3: marcador
+> **Release atual:** `v0.7.0` — navegação real da biblioteca com persistência em SQLite, filtros por nó e arraste multi-faixa para playlists; corrige também os rótulos da árvore e o drop de seleções múltiplas.
+>
+> **Release anterior:** `v0.6.4` — ajustes de interface sobre a v0.6.3: marcador
 > do jog correndo na calha preta, grade de beats apenas na big waveform, botão
 > GRID ao lado do MASTER e botão X para fechar o painel da grade. A `v0.6.3`
 > trouxe slider de posição e pads visíveis, jog wheel redesenhado com anel
@@ -161,6 +163,15 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Entregues da v0.7.0 (navegação da biblioteca):**
+
+- [x] Árvore com `Biblioteca` / `Playlists` / `Explorer` e nós inertes em Devices/Histories/Recordings
+- [x] Schema SQLite v3 (`playlist_folders`, `playlists`, `playlist_tracks`) com migração transacional
+- [x] CRUD virtual de pastas e playlists, com guarda de ciclo no reparenting
+- [x] Quatro modos de visão da tabela (`all`, `playlist`, `playlistFolderUnion`, `path`)
+- [x] Arraste de **todas** as faixas selecionadas para uma playlist e menu de contexto na linha
+- [x] Versão 0.7.0 / `versionNumber = 700` em `CMakeLists.txt` e `Source/Main.cpp`
 
 **Correções da v0.6.4:**
 

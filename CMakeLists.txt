@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.6.4)
+project(djdeck VERSION 0.7.0)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -321,6 +321,8 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_analysis_service.cpp   # fila de analise e persistencia (Task 8)
         tests/test_ui_utf8.cpp             # regressao de acentuacao nos rotulos de UI
         tests/test_deck_transport_layout.cpp  # geometria de transporte e pads
+        tests/test_library_tree.cpp   # regressao do rotulo no paintItem da arvore
+        tests/test_playlist_drag.cpp  # regressao do drop multi-faixa na playlist
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -337,6 +339,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/MiniWaveformComponent.cpp
         Source/LibraryDatabase.cpp
         Source/LibraryStore.cpp
+        Source/LibraryTreeModel.cpp   # paintItem da arvore (teste de regressao)
         Source/BeatGrid.cpp
         # Task 10: editor de grade. Nao arrasta a arvore GUI — o editor so
         # depende de BeatGrid.h e de juce_core (R6 do plano).

@@ -7,7 +7,9 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
-## [Unreleased]
+## [0.7.0] — 2026-11-29
+
+Primeira release com navegação real da biblioteca: árvore persistida, filtros por nó e arraste multi-faixa para playlists.
 
 ### Adicionado
 
@@ -24,12 +26,35 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   renomear, mover e excluir. Excluir remove só o registro do SQLite; nenhum
   arquivo de áudio no disco é apagado ou renomeado.
 - **Arrastar faixas da tabela para uma playlist** com payload tipado; texto
-  externo arrastado para a árvore é ignorado.
-- **Menu de contexto na linha:** "Adicionar à playlist" e "Remover da playlist".
+  externo arrastado para a árvore é ignorado. A seleção inteira é transportada
+  (`PlaylistDragPayload::trackIds`), não apenas a primeira linha.
+- **Menu de contexto na linha:** "Adicionar à playlist" e "Remover da playlist",
+  agora aplicados a todas as faixas selecionadas. Clique direito dentro de uma
+  seleção múltipla preserva a seleção.
 - **Schema SQLite v3** com `playlist_folders`, `playlists` e `playlist_tracks`,
   migração v2→v3, `foreign_keys = ON` e `busy_timeout = 5000` em toda abertura.
 - **Filtro de caminho** com limite de separador (`D:\Music` nunca casa
   `D:\Music2`), normalizando barras e caixa.
+
+### Corrigido
+
+- **Rótulos da árvore invisíveis.** `TreeViewItem::paintItem` passava o valor
+  devolvido por `Rectangle::removeFromLeft()` a `drawText()`: esse valor é a
+  faixa **removida** (~12 px, sobre o ícone), e não o restante. O texto agora é
+  desenhado no restante de `area`. Regressão em `tests/test_library_tree.cpp`
+  conta pixéis claros à direita do ícone (3 antes, 223 depois).
+- **Arraste multi-faixa inseria apenas uma.** `getDragSourceDescription()`
+  usava só `rows.getRange(0).getStart()`. Agora percorre todos os intervalos da
+  `SparseSet`, e `itemDropped()` da árvore repassa a lista completa. Regressão
+  em `tests/test_playlist_drag.cpp`.
+- **Clique direito colapsava seleção múltipla.** `selectRow(row, true, true)`
+  desmarcava as outras linhas; agora só seleciona a linha clicada se ela ainda
+  não estiver selecionada.
+
+### Verificação
+
+- Suíte Catch2: **200 casos / 130.515 asserções**, zero falhas, em Debug e Release.
+- `git diff --check` limpo; build Debug e Release concluídos.
 
 ## [0.6.4] — 2026-11-29
 
@@ -429,6 +454,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.7.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.0
 [0.6.4]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.4
 [0.6.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.3
 [0.6.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.2

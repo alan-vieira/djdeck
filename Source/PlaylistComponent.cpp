@@ -488,20 +488,33 @@ juce::var PlaylistComponent::getDragSourceDescription (const juce::SparseSet<int
     if (rows.isEmpty())
         return {};
 
-    // Assume a primeira linha do conjunto selecionado.
-    if (rows.getNumRanges() <= 0)
+    // T13: uma selecao pode ter varias faixas. Antes so a primeira era
+    // transportada, por isso arrastar 10 faixas para uma playlist inseria
+    // apenas uma. Percorremos todos os intervalos da SparseSet.
+    juce::Array<juce::int64> ids;
+    for (int r = 0; r < rows.getNumRanges(); ++r)
+    {
+        const auto range = rows.getRange (r);
+        for (int row = range.getStart(); row < range.getEnd(); ++row)
+            if (const auto* song = songAtRow (row))
+                if (song->trackId >= 0)
+                    ids.add (song->trackId);
+    }
+
+    if (ids.isEmpty())
         return {};
 
     const auto row = rows.getRange (0).getStart();
-
     const auto* songPtr = songAtRow (row);
     if (songPtr == nullptr)
         return {};
 
     const auto& song = *songPtr;
-    return juce::var (new PlaylistDragPayload (song.file, song.bpm, song.title, song.artist,
-                                              song.key, song.trackId, loadActiveGrid (song.trackId),
-                                              song.keyCamelot));
+    auto* payload = new PlaylistDragPayload (song.file, song.bpm, song.title, song.artist,
+                                             song.key, song.trackId, loadActiveGrid (song.trackId),
+                                             song.keyCamelot);
+    payload->trackIds = ids;
+    return juce::var (payload);
 }
 
 //==============================================================================
@@ -626,7 +639,11 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& event)
     if (songAtRow (row) == nullptr)
         return;
 
-    playlistTable.selectRow (row, true, true);
+    // Mixxx: clicar direito DENTRO de uma selecao multipla nao pode
+    // colapsar a selecao a uma so linha — o "Adicionar a playlist" tem de
+    // levar todas as faixas escolhidas.
+    if (! playlistTable.isRowSelected (row))
+        playlistTable.selectRow (row, true, false);
     selectedRow = row;
 
     showVerificationMenu (row, event.getScreenPosition());
@@ -652,6 +669,19 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
     // trackId POR VALOR — capturar o ponteiro para `songs` seria dangling se
     // a tabela recarregasse enquanto o menu esta aberto.
     const auto trackId = song.trackId;
+
+    // T13: levar TODAS as faixas selecionadas, nao so a linha clicada
+    // (comportamento do Mixxx). Capturamos IDs por valor para sobreviver a
+    // um recarregamento da tabela enquanto o menu esta aberto.
+    juce::Array<juce::int64> selectedTrackIds;
+    const auto selectedRows = playlistTable.getSelectedRows();
+    for (int i = 0; i < selectedRows.size(); ++i)
+        if (const auto* s = songAtRow (selectedRows[i]))
+            if (s->trackId >= 0)
+                selectedTrackIds.add (s->trackId);
+    if (selectedTrackIds.isEmpty() && trackId >= 0)
+        selectedTrackIds.add (trackId);
+
     const auto playlists = libraryDb.loadPlaylists();
     if (trackId >= 0)
     {
@@ -677,21 +707,24 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
                             .withTargetScreenArea (juce::Rectangle<int> (screenPosition.x,
                                                                           screenPosition.y,
                                                                           1, 1)),
-                        [this, row, playlists, trackId, playlistId = activeId] (int result)
+                        [this, row, playlists, trackId, selectedTrackIds,
+                         playlistId = activeId] (int result)
                         {
                             if (result == 1)
                                 submitVerificationFor (row);
-                            else if (result == 2 && trackId >= 0)
+                            else if (result == 2 && ! selectedTrackIds.isEmpty())
                             {
-                                libraryDb.removeTrackFromPlaylist (playlistId, trackId);
+                                for (const auto id : selectedTrackIds)
+                                    libraryDb.removeTrackFromPlaylist (playlistId, id);
                                 refresh();
                             }
-                            else if (result >= 1000 && trackId >= 0)
+                            else if (result >= 1000 && ! selectedTrackIds.isEmpty())
                             {
                                 const auto chosen = result - 1000;
                                 if (chosen > 0 && static_cast<int> (playlists.size()) > chosen - 1)
                                     libraryDb.addTracksToPlaylist (playlists[(size_t) (chosen - 1)].id,
-                                                                  { trackId });
+                                                                  selectedTrackIds);
+                                refresh();
                             }
                         });
 }

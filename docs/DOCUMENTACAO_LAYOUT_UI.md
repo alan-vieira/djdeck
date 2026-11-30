@@ -5,7 +5,7 @@ Rekordbox e para a construção dos componentes que ainda não existem. Big
 waveform, mixer, jog wheel, knobs, VU meter e biblioteca em árvore já estão
 implementados; as lacunas restantes são indicadas nas seções de estado atual.
 
-> **Status:** referência técnica da release `v0.6.4`. As seções "Estado atual"
+> **Status:** referência técnica da release `v0.7.0`. As seções "Estado atual"
 > descrevem o código existente em `Source/` e a fonte de verdade da UI é
 > `Source/layout.json`. As seções "Especificação" descrevem o alvo. Onde os
 > dois divergem, a divergência está explícita.
@@ -2072,7 +2072,7 @@ void TrackPreviewComponent::paint (juce::Graphics& g)
 larguras explícitas, alinhadas ao Figma: a árvore ocupa 249 px e a lista de
 faixas usa o restante da largura. Um divisor redimensionável poderia ser
 adicionado futuramente com `juce::StretchableLayoutManager` +
-`juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.6.4`.
+`juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.7.0`.
 
 A geometria canônica é gerada a partir de `Source/layout.json`; o exemplo
 abaixo documenta a alternativa da JUCE 9, não o código vigente.
@@ -2363,7 +2363,7 @@ Para o djdeck, um formato próprio simplificado em memória é suficiente — o
 
 ## 11. Estado atual vs. alvo
 
-Verificado na release `v0.6.4`.
+Verificado na release `v0.7.0`.
 
 | Área | Estado | Observação |
 |---|---|---|
@@ -2490,6 +2490,35 @@ injetados nos picos.
 - `Scratch/GUI-Components.h` — `SmallKnob`, `OuterKnob`, `BigKnob`,
   `VerticalSlider`
 - `docs/ROADMAP.md` — decisões de arquitetura e pendências
+
+---
+
+## 12. Navegação da biblioteca (v0.7.0)
+
+### 12.1 Árvore
+
+`LibraryComponent` monta a raiz `Collection` com os filhos `Playlists`, `Explorer`, `Devices`, `Histories` e `Recordings`. Pastas e playlists vêm do SQLite (`playlist_folders`, `playlists`); o `Explorer` usa um `DirectoryContentsList` por pasta aberta, alimentado por um `TimeSliceThread` único. `Devices`, `Histories` e `Recordings` são nós inertes (`isSelectable() == false`) com texto a 50% de opacidade.
+
+**Armadilha do `paintItem`:** `juce::Rectangle::removeFromLeft(n)` **encolhe** o retângulo e devolve a **faixa removida**. O texto tem de ser desenhado no `area` restante; usar o valor devolvido desenha o rótulo num rect de ~12 px sobre o ícone e a árvore parece vazia. Regressão em `tests/test_library_tree.cpp`.
+
+### 12.2 Modos de visão da tabela
+
+`LibraryViewMode` (`Source/LibraryVisibleRows.h`): `all`, `playlist`, `playlistFolderUnion` (união deduplicada das playlists descendentes) e `path` (prefixo de diretório com limite de separador). `buildVisibleRows()` devolve índices em `songs` sem alterar a lista — o `visibleRows` é o mapa linha visível → faixa, usado também no arraste para os decks para evitar carregar a faixa errada com filtro ativo.
+
+### 12.3 Arraste e menu
+
+- `PlaylistDragPayload` é um `ReferenceCountedObject` transportado num `juce::var` com token de tipo, o que distingue o arraste interno de um drop de arquivos do sistema. `trackId` identifica a primeira faixa (usada pelos decks); `trackIds` transporta **todas** as faixas selecionadas (usadas pela árvore).
+- `PlaylistComponent::getDragSourceDescription()` percorre todos os intervalos da `SparseSet`; antes usava só `rows.getRange(0).getStart()`, pelo que arrastar várias faixas inseria apenas uma.
+- `LibraryTreeModel::itemDropped()` aceita apenas nós `playlist` e repassa a lista completa via `onTracksDropped`. Arrastar para uma pasta é ignorado por design — pastas organizam playlists, não contêm faixas (mesmo modelo do Rekordbox/Mixxx).
+- O clique direito numa linha preserva seleções múltiplas; "Adicionar à playlist" / "Remover da playlist" aplicam-se a todas as faixas selecionadas. No JUCE 9, `PopupMenu::addSubMenu()` não aceita callback — os itens são numerados `1000+n` e tratados no callback de `showMenuAsync`.
+
+### 12.4 Banco
+
+Schema v3 com `playlist_folders` (auto-referente), `playlists` (com `folder_id`) e `playlist_tracks` (`playlist_id`, `track_id`, `position`, PK composta). A migração é idempotente e transacional. `PRAGMA foreign_keys = ON` e `PRAGMA busy_timeout = 5000` têm de ser reexecutados em **toda** abertura de conexão — não persistem no arquivo. Excluir uma playlist/pasta remove só o registro virtual: nenhum arquivo de áudio é apagado.
+
+### 12.5 Verificação
+
+`tests/test_library_tree.cpp` (rótulo da árvore) e `tests/test_playlist_drag.cpp` (drop multi-faixa, compatibilidade com payload de uma faixa e nós não-playlist). Suíte completa: 200 casos / 130.515 asserções em Debug e Release.
 
 
 

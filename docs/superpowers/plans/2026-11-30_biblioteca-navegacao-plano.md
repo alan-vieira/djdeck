@@ -4,6 +4,8 @@
 
 **Goal:** Transformar a árvore da biblioteca numa navegação real com pastas do sistema operacional (assíncrona) e playlists persistidas em SQLite, com a tabela da direita filtrada pelo nó selecionado.
 
+> **Status final:** plano executado na íntegra; entregue e publicado na `v0.7.0` em 2026-11-29. Verificação: 200 casos / 130.515 asserções em Debug e Release. Correções pós-plano incluídas nesta release: rótulos da árvore (`removeFromLeft`) e arraste de seleção múltipla.
+
 **Architecture:** Schema SQLite v3 acrescenta `playlist_folders` (auto-referente), `playlists` e `playlist_tracks` (com `position`). `LibraryTreeModel` ganha tipos de nó com dados reais e um `DirectoryContentsList` por pasta de disco aberta, alimentado por um `TimeSliceThread` em `LibraryComponent`. `PlaylistComponent` passa a ter quatro modos de visão com um mapa `visibleRows` que não altera a lista `songs`, preservando o drag para os decks e a análise.
 
 **Tech Stack:** JUCE 9.0.5 (juce_core/gui_basics/events), SQLite 3.54.1 (amalgamation project-owned, `SQLITE_THREADSAFE=1`), Catch2 v3.5.2, C++20/MSVC `/utf-8`, Windows x64.
@@ -1280,8 +1282,8 @@ git commit -m "feat: adicionar e remover faixa da playlist pelo menu da linha"
 
 - [x] **Step 1: Atualizar a documentação**
 
-- `CHANGELOG.md`: entrada sob `[Unreleased]` com as quatro capacidades ( Explorer assíncrono, playlists persistidas, filtros, drag/menu ).
-- `docs/ROADMAP.md`: marcar a navegação de pastas/playlists como entregue; atualizar a seção de release se aplicável (sem criar tag — não foi pedido).
+- `CHANGELOG.md`: entrada da `v0.7.0` com as quatro capacidades (Explorer assíncrono, playlists persistidas, filtros, drag/menu) e as correções de rótulos e seleção múltipla.
+- `docs/ROADMAP.md`: marcar a navegação de pastas/playlists como entregue; seção de release atualizada para a `v0.7.0` (tag publicada).
 - `docs/DOCUMENTACAO_LAYOUT_UI.md` §8 e §8.5: documentar as raízes, os quatro modos, o `visibleRows`, o filtro com limite de separador, o drag tipado, e as duas armadilhas: (a) `FileTreeComponent` não foi usado porque é um `TreeView` completo; (b) `TimeSliceThread` deve iniciar antes do `setDirectory()` e a destruição é `setRootItem(nullptr)` → lists → `stopThread`.
 
 - [x] **Step 2: Verificação final**

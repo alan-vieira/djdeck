@@ -2,7 +2,7 @@
 
 **Data:** 2026-11-29
 **Classificação:** arquitetural (novo subsistema de persistência + reestruturação da árvore + filtro da tabela)
-**Status:** aprovado em conversa; aguardando revisão do documento escrito
+**Status:** aprovado em conversa; **implementado e publicado na v0.7.0** (2026-11-29)
 
 ## 1.1 Emenda de 2026-11-29 (decisões fechadas antes do plano)
 
@@ -309,7 +309,7 @@ Verificação final: suíte completa `djdeck_tests` (Debug e Release), `git diff
 
 ## 8. Documentação
 
-- `CHANGELOG.md`: nova entrada sob `[Unreleased]`.
+- `CHANGELOG.md`: entrada da `v0.7.0` (concluída).
 - `docs/ROADMAP.md`: marcar a navegação de pastas/playlists como entregue; atualizar a versão/release atual se aplicável.
 - `docs/DOCUMENTACAO_LAYOUT_UI.md` §8 e §8.5: documentar as três raízes, o comportamento de seleção, o filtro de path, o drag para playlist e a armadilha do `FileTreeComponent` (por que não foi usado) e a do `TimeSliceThread` iniciado antes do `setDirectory`.
 - `README.md`: se houver pendência relacionada à biblioteca, marcar como resolvida.

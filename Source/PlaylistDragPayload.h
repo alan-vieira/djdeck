@@ -62,6 +62,11 @@ public:
     // a faixa ainda nao foi analisada; o badge entao usa a key classica.
     juce::String keyCamelot;
 
+    // T13: todas as faixas da selecao que originou o arraste. O deck usa
+    // `trackId` (primeira faixa); a arvore usa esta lista para adicionar a
+    // playlist inteira de uma vez. Vazia = payload antigo / uma so faixa.
+    juce::Array<juce::int64> trackIds;
+
     static bool isPayload (const juce::var& value)
     {
         if (value.isVoid())

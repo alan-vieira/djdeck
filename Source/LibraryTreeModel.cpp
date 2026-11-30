@@ -92,9 +92,11 @@ void LibraryTreeModel::paintItem (juce::Graphics& g, int width, int height)
         textColour = textColour.withAlpha (0.5f);
     g.setColour (textColour);
 
-    // removeFromLeft devolve um Rectangle<float>; drawText aceita essa forma.
-    g.drawText (title,
-                area.removeFromLeft (iconSize + 6.0f).withTrimmedRight (4.0f),
+    // Rectangle::removeFromLeft devolve a FAIXA REMOVIDA e encolhe `area`.
+    // Usar o valor devolvido desenhava o texto num rect de ~12px sobre o
+    // icone — a arvore parecia vazia. O texto vai no RESTANTE de `area`.
+    area.removeFromLeft (iconSize + 6.0f);
+    g.drawText (title, area.withTrimmedRight (4.0f),
                 juce::Justification::centredLeft, true);
 
     // Realce de drag sobre uma playlist implementado em T11.
@@ -132,8 +134,12 @@ void LibraryTreeModel::itemDropped (const juce::DragAndDropTarget::SourceDetails
 
     juce::Array<juce::int64> ids;
     if (auto* payload = PlaylistDragPayload::getFrom (details.description))
-        if (payload->trackId >= 0)
+    {
+        if (! payload->trackIds.isEmpty())
+            ids = payload->trackIds;
+        else if (payload->trackId >= 0)
             ids.add (payload->trackId);
+    }
 
     if (ids.isEmpty() || onTracksDropped == nullptr)
         return;
