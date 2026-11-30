@@ -49,6 +49,17 @@ void CrossfaderComponent::setPosition (double newPosition)
 }
 
 //==============================================================================
+void CrossfaderComponent::setGainsCallback (std::function<void (float, float)> callback)
+{
+    onGainsChanged = std::move (callback);
+
+    // Publica o estado corrente (centro = 0,707/0,707) para quem acabou de
+    // registar o callback — sem esperar que o usuario mova o fader.
+    if (onGainsChanged != nullptr)
+        onGainsChanged (gainA, gainB);
+}
+
+//==============================================================================
 void CrossfaderComponent::sliderValueChanged (juce::Slider* slider)
 {
     if (slider != &crossfader)

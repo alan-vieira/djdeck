@@ -106,7 +106,7 @@ private:
     // transacao falhou (rollback feito dentro de persistAnalysisResult).
     [[nodiscard]] bool persistResult (juce::int64 trackId,
                                       const AnalysisResult& result,
-                                      const juce::File& audioFile);
+                                      const AnalysisCacheKey& cacheKey);
 
     // Entrega o resultado na message thread.
     void deliverResult (const AnalysisResult& result);

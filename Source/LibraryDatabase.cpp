@@ -1179,8 +1179,10 @@ bool LibraryDatabase::hasReusableAnalysis (juce::int64 trackId,
         return false;
 
     Statement s;
-    if (! prepare ("SELECT analyzer_version, model_version, file_size, file_mtime_ms "
-                   "FROM analysis_results WHERE track_id = ?", s))
+    if (! prepare ("SELECT a.analyzer_version, a.model_version, a.model_id, "
+                   "a.file_size, a.file_mtime_ms, t.content_hash "
+                   "FROM analysis_results a JOIN tracks t ON t.id = a.track_id "
+                   "WHERE a.track_id = ?", s))
         return false;
 
     if (! s.bindInt64 (1, trackId))
@@ -1192,8 +1194,13 @@ bool LibraryDatabase::hasReusableAnalysis (juce::int64 trackId,
     {
         reusable = s.columnInt64 (0) == cacheKey.analyzerVersion
                 && s.columnText (1) == cacheKey.modelVersion
-                && s.columnInt64 (2) == cacheKey.fileSize
-                && s.columnInt64 (3) == cacheKey.fileMtimeMs;
+                && s.columnText (2) == cacheKey.modelId
+                && s.columnInt64 (3) == cacheKey.fileSize
+                && s.columnInt64 (4) == cacheKey.fileMtimeMs
+                // Exige um hash REAL: sem ele voltariamos ao comportamento
+                // antigo (size+mtime), que e exatamente o defeito A5.
+                && cacheKey.contentHash.isNotEmpty()
+                && s.columnText (5) == cacheKey.contentHash;
     }
 
     s.reset();

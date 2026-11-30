@@ -1,12 +1,12 @@
 # djdeck
 
-Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 bandas, filtro, crossfader, playlist e seletor de dispositivo de áudio, escrita em C++17 sobre o framework [JUCE](https://juce.com).
+Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 bandas, crossfader, playlist e seletor de dispositivo de áudio, escrita em C++17 sobre o framework [JUCE](https://juce.com).
 
 > Projeto **independente**, com identidade e roadmap próprios. A estrutura dos decks e da playlist foi inspirada no [TheAudioProgrammer/juceDjApp](https://github.com/TheAudioProgrammer/juceDjApp).
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.7.1` — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2) e o projeto volta a configurar com `-DDJDECK_ENABLE_TESTS=OFF` (A6). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
+> **Status:** `v0.7.2` — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2) e o projeto volta a configurar com `-DDJDECK_ENABLE_TESTS=OFF` (A6). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
@@ -33,7 +33,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Mixer de 2 canais com crossfader | ✅ Funcionando |
 | Gain por deck (0.0 – 1.0) | ✅ Funcionando |
 | Equalizador de 3 bandas (LOW/MID/HIGH) | ✅ Funcionando |
-| Filtro passa-baixa / passa-alta bipolar | ✅ Funcionando |
+| Filtro passa-baixa / passa-alta bipolar | ⚠️ Estágio existe no motor (`DeckPlayer`), **sem controle na UI** — o layout Figma não prevê knob para ele |
 | Velocidade de reprodução (0.5× – 3.0×) | ✅ Funcionando |
 | Posição da faixa (seek pelo slider inferior do deck) | ✅ Funcionando |
 | Waveform com playhead em tempo real | ✅ Funcionando |
@@ -59,7 +59,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo, clique na mini waveform, botão GRID à esquerda do MASTER e botão X para fechar o painel |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 204 casos / 130.535 asserções, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 209 casos / 130.570 asserções, zero SKIPs |
 
 > **Auditoria de código (2026-11-30):** [`reports/auditoria-2026-11-30.md`](reports/auditoria-2026-11-30.md).
 > A `v0.7.1` corrige os achados A1 (perda irreversível de biblioteca), A2 (crosstalk
@@ -83,7 +83,7 @@ O `AudioFormatManager` registra os formatos básicos do JUCE:
 2. **Carregar num deck** — arraste a linha da playlist até o deck desejado (o deck em destaque mostra “Solte para carregar”), ou dê duplo-clique para carregar no Deck 1.
 3. **Reproduzir** — `Play` inicia e pausa (o mesmo botão alterna os dois estados). Não há botão STOP nem setas de seek: a posição é ajustada no slider inferior.
 4. **Ajustar** — o slider esquerdo do mixer é o **gain**, o vertical ao lado do jog é a **velocidade** (±16%) e o slider inferior de cada deck é a **posição** na faixa. O jog tem um anel branco que gira com a batida (com um corte no topo), um retângulo vermelho que marca a posição da faixa e um anel azul parado.
-5. **Mixer** — use os controles de crossfader, TRIM, EQ (LOW/MID/HIGH) e filtro de cada canal.
+5. **Mixer** — use os controles de crossfader, TRIM, EQ (LOW/MID/HIGH) de cada canal.
 6. **Configurar áudio** — o botão `Settings` abre o seletor de dispositivo, sample rate e tamanho do buffer.
 
 ---
@@ -161,7 +161,7 @@ djdeck/
 │   ├── BigWaveformComponent.h/.cpp  # onda rolante, agulha fixa no centro
 │   ├── MiniWaveformComponent.h/.cpp # onda estática, agulha móvel
 │   ├── MixerComponent.h/.cpp   # UI do mixer (strips, crossfader)
-│   ├── ChannelStripComponent.h/.cpp # UI de um canal (VU, TRIM, EQ, filtro, fader)
+│   ├── ChannelStripComponent.h/.cpp # UI de um canal (VU, TRIM, EQ, fader)
 │   ├── LibraryComponent.h/.cpp# biblioteca (árvore + lista de faixas)
 │   ├── LibraryTreeModel.h/.cpp # árvore de navegação da biblioteca
 │   ├── PlaylistComponent.h/.cpp # tabela de faixas, importação e persistência
@@ -224,7 +224,7 @@ arquivo → AudioFormatReader → AudioFormatReaderSource → AudioTransportSour
 
 Alguns pontos que exigem atenção ao mexer no código:
 
-- **Versão:** definida como `0.7.1` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 701`).
+- **Versão:** definida como `0.7.2` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 702`).
 - **`Rectangle::removeFromLeft()` devolve a faixa removida, não o restante.** Em `LibraryTreeModel::paintItem`, desenhar o texto no valor devolvido colocava o rótulo num rect de ~12 px sobre o ícone e a árvore parecia vazia. Usar `getReference()`/`getUnchecked()` no JUCE 9 também devolve por valor — nunca tire `&` desses acessores.
 - **`MainComponent` herda de `juce::DragAndDropContainer`.** Ele é um *mixin* (não deriva de `Component`), então convive com `juce::AudioAppComponent`. É ele que fornece `startDragging()` e roteia os eventos de drop.
 - **`setSize()` vem depois de `addAndMakeVisible()`.** `setSize()` dispara `resized()`, e é `resized()` que distribui os bounds entre os filhos. Chamar `setSize()` antes dos filhos existirem resulta em **tela preta**.

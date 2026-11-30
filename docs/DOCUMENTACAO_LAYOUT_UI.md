@@ -253,7 +253,7 @@ MainComponent (juce::AudioAppComponent + juce::DragAndDropContainer)
 ├── MixerComponent
 │   ├── ChannelStripComponent (deck 1)
 │   │   ├── VUMeterComponent
-│   │   ├── KnobComponent (TRIM/EQ/FILTER)
+│   │   ├── KnobComponent (TRIM/EQ)
 │   │   ├── CUEButton
 │   │   └── volumeFader
 │   ├── CrossfaderComponent
@@ -628,7 +628,7 @@ A ordem vertical dentro de cada canal, de cima para baixo:
 | 3 | HIGH | knob | ±12 dB | centro = flat |
 | 4 | MID | knob | ±12 dB | centro = flat |
 | 5 | LOW | knob | ±12 dB | centro = flat |
-| 6 | FILTER | knob | passa-baixa/alta | centro = neutro |
+| 6 | ~~FILTER~~ | — | **não implementado na UI** — o estágio existe no `DeckPlayer`, mas não há nó Figma nem espaço no mixer | — |
 | 7 | CUE | botão quadrado | PFL | apagado |
 | 8 | Fader de canal | slider vertical | 0 → 1 | topo = volume máximo |
 
@@ -2518,7 +2518,7 @@ Schema v3 com `playlist_folders` (auto-referente), `playlists` (com `folder_id`)
 
 ### 12.5 Verificação
 
-`tests/test_library_tree.cpp` (rótulo da árvore) e `tests/test_playlist_drag.cpp` (drop multi-faixa, compatibilidade com payload de uma faixa e nós não-playlist). Suíte completa: 204 casos / 130.535 asserções em Debug e Release.
+`tests/test_library_tree.cpp` (rótulo da árvore) e `tests/test_playlist_drag.cpp` (drop multi-faixa, compatibilidade com payload de uma faixa e nós não-playlist). Suíte completa: 209 casos / 130.570 asserções em Debug e Release.
 
 
 

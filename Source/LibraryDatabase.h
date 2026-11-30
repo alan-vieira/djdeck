@@ -32,6 +32,10 @@ struct AnalysisCacheKey
     int analyzerVersion = 1;
     juce::String modelId;
     juce::String modelVersion;
+
+    // A5: SHA-256 dos bytes. tamanho + mtime nao bastam: alterar o ficheiro
+    // preservando ambos reaproveitaria um resultado obsoleto.
+    juce::String contentHash;
 };
 
 // Consulta parametrizada preparada. O sqlite3_stmt e finalizado no

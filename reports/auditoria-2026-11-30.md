@@ -11,7 +11,7 @@
 > raiz), os **relatórios por tarefa** em `reports/` (com os achados ainda abertos
 > preservados na seção 11) e as **tags de tarefa legadas** da suíte.
 >
-> A **seção 12** traz o estado de cada achado depois da v0.7.1, re-verificado
+> A **seção 13** traz o estado de cada achado depois da v0.7.1, re-verificado
 > contra o código atual (`69c9b7a`) em vez do snapshot `c038b55` auditado.
 **Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
 
@@ -290,7 +290,20 @@ O terceiro achado do relatório original (o `.onnx` tem `sha256` no manifesto e 
 
 ---
 
-## 12. Estado dos achados após a v0.7.1 (re-verificado em `69c9b7a`)
+## 12. Segundo bloco de correções (v0.7.2)
+
+| Achado | Estado | Evidência |
+|---|---|---|
+| **A4** | ✅ Resolvido | `AnalysisService::runJobFor()` passa a flag partilhada por referência ao pipeline; `cancel()` usa `operator[]` (sem criar entradas). Teste `tests/test_hotfix.cpp`: o pipeline vê o cancelamento. |
+| **A5** | ✅ Resolvido | `hasReusableAnalysis()` consultada antes da análise; `AnalysisCacheKey.contentHash` (SHA-256) e `model_id` comparados; hash calculado uma vez por job. Dois testes: chave por conteúdo e cache hit sem chamar o pipeline. |
+| **M12** | ✅ Resolvido | `CrossfaderComponent::setGainsCallback()` publica os ganhos atuais ao registrar; `MixerComponent` usa o setter. Teste: decks em 0,707/0,707 na partida. |
+| **M16** | ✅ Resolvido | `test_waveform.cpp` gera WAV sintético; `test_analysis_pipeline.cpp` usa `writeClickWav`. Verificado com `DJDECK_TEST_FORCE_SYNTHETIC=1`: 209 casos / 130.570 asserções, zero SKIPs, em Debug e Release. |
+| **A3** | ✅ Resolvido como divergência de documentação | README, ROADMAP, guia de layout e diagrama do `ChannelStripComponent` passam a declarar que o estágio LP/HP do motor não está exposto na UI (o Figma não tem nó nem espaço para um quinto knob). Decisão do usuário em 2026-11-30. |
+
+
+---
+
+## 13. Estado dos achados após a v0.7.1 (re-verificado em `69c9b7a`)
 
 Todos os achados abertos foram **re-verificados contra o código atual** — não contra o
 snapshot `c038b55` auditado — por contagem de call sites e releitura dos trechos citados.

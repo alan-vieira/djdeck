@@ -14,6 +14,7 @@
 #include "AnalysisService.h"
 
 #include "BeatThisDetector.h"
+#include "FileHash.h"
 #include "KeyAnalyzer.h"
 #include "TrackAnalysisPipeline.h"
 
@@ -55,6 +56,12 @@ namespace
         key.analyzerVersion = analyzerVersion;
         key.modelId = modelId;
         key.modelVersion = modelVersion;
+
+        // A5: o conteudo e parte da chave. Se o SHA-256 falhar nao inventamos
+        // um hash: hasReusableAnalysis() recusa reaproveitar sem hash valido.
+        if (! FileHash::sha256File (file, key.contentHash))
+            key.contentHash.clear();
+
         return key;
     }
 }
@@ -107,8 +114,9 @@ void AnalysisService::cancel (juce::int64 trackId)
 
     {
         const juce::ScopedLock scopeLock (jobLock);
-        const auto& entry = cancelFlags.getReference (trackId);
-        flag = entry;
+        // operator[] devolve nullptr (sem inserir) para um trackId que
+        // nunca foi submetido. getReference() criaria uma entrada vazia.
+        flag = cancelFlags[trackId];
     }
 
     if (flag != nullptr)
@@ -162,10 +170,31 @@ void AnalysisService::runJobFor (juce::int64 trackId,
                                  const juce::String& absolutePath,
                                  const std::shared_ptr<std::atomic<bool>>& cancelFlag)
 {
-    std::atomic<bool> shouldCancel (false);
+    // A4: a flag tem de ser lida AO VIVO. Copiá-la uma unica vez aqui fazia
+    // `cancel()` escrever num atomic que o pipeline nunca mais consultava.
+    // `runPipeline` recebe uma referencia; o pipeline chama `load()` em cada
+    // bloco, logo passa a ver a cancelacao imediatamente.
+    std::atomic<bool> uncancellableFallback (false);
+    const std::atomic<bool>& shouldCancel = cancelFlag != nullptr
+                                              ? static_cast<const std::atomic<bool>&> (*cancelFlag)
+                                              : static_cast<const std::atomic<bool>&> (uncancellableFallback);
 
-    if (cancelFlag != nullptr)
-        shouldCancel.store (cancelFlag->load());
+    // A5: consulta o cache ANTES de decodificar qualquer coisa. Uma analise
+    // valida (mesmo analisador, modelo, tamanho, mtime E SHA-256) nao deve
+    // repetir a decodificacao — basta devolver o que ja esta persistido.
+    const auto cacheKey = makeCacheKey (audioFile);   // SHA-256 lido UMA vez
+    if (workerDb.hasReusableAnalysis (trackId, cacheKey))
+    {
+        AnalysisResult cached;
+        if (workerDb.loadAnalysisResult (trackId, cached))
+        {
+            cached.trackId = trackId;
+            (void) workerDb.updateAnalysisStatus (trackId, "done", "");
+            deliverResult (cached);
+            clearCancelFlag (trackId);
+            return;
+        }
+    }
 
     // Estado observavel: a GUI ja gravou 'queued'; a worker marca
     // 'analyzing' ANTES de comecar, para a coluna de BPM poder animar a
@@ -197,7 +226,7 @@ void AnalysisService::runJobFor (juce::int64 trackId,
 
     // 2. Persistencia transacional (Step 3): analysis_results + beat_grids +
     //    waveform_levels + valores efetivos, tudo numa unica transacao.
-    if (! persistResult (trackId, result, audioFile))
+    if (! persistResult (trackId, result, cacheKey))
     {
         result.error = workerDb.getLastError().isNotEmpty()
                            ? workerDb.getLastError()
@@ -283,12 +312,10 @@ AnalysisResult AnalysisService::runPipeline (juce::int64 trackId,
 //==============================================================================
 bool AnalysisService::persistResult (juce::int64 trackId,
                                      const AnalysisResult& result,
-                                     const juce::File& audioFile)
+                                     const AnalysisCacheKey& cacheKey)
 {
     if (! workerDb.isOpen())
         return false;
-
-    const auto cacheKey = makeCacheKey (audioFile);
 
     return workerDb.persistAnalysisResult (trackId, result, cacheKey);
 }

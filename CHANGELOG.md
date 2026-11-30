@@ -7,6 +7,47 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.7.2] — 2026-11-30
+
+Segundo bloco de hotfixes da auditoria de 2026-11-30.
+
+### Corrigido
+
+- **A4 — cancelamento da análise.** `AnalysisService::runJobFor()` copiava a flag de
+  cancelamento uma única vez; `cancel()` escrevia no `atomic` original, que o pipeline
+  nunca mais lia. A flag agora é passada **por referência** e lida a cada bloco.
+  `cancel()` também deixou de criar entradas vazias para `trackId` nunca submetido.
+- **A5 — cache de análise.** `hasReusableAnalysis()` passou a ser consultada antes de
+  decodificar qualquer arquivo; uma análise válida devolve o resultado persistido.
+  A chave agora inclui o **SHA-256 dos bytes** e o `model_id` — antes, alterar o arquivo
+  mantendo tamanho e mtime reaproveitava um resultado obsoleto. O hash é calculado uma
+  única vez por job.
+- **M12 — ganho inicial do crossfader.** `CrossfaderComponent::setGainsCallback()`
+  publica imediatamente os ganhos correntes (0,707/0,707 no centro), e o
+  `MixerComponent` passou a usá-lo. Antes os decks começavam em 1,0/1,0.
+- **M16 — testes que viravam SKIP verde.** `test_waveform.cpp` gera um WAV determinístico
+  quando não há faixa externa; `test_analysis_pipeline.cpp` usa o WAV de clique já
+  existente. `DJDECK_TEST_FORCE_SYNTHETIC=1` força o fallback em qualquer máquina.
+  Os 7 SKIPs ambientais viraram asserções reais.
+- **A3 — contradição na documentação.** O estágio passa-baixa/passa-alta existe no
+  `DeckPlayer`, mas o layout Figma do mixer só prevê TRIM/HIGH/MID/LOW e não sobra espaço
+  para um quinto knob. README, ROADMAP, guia de layout e o diagrama do
+  `ChannelStripComponent` agora declaram que o estágio **não está exposto na UI**.
+
+### Adicionado
+
+- Testes de regressão em `tests/test_hotfix.cpp` para A4, A5 (chave por conteúdo e
+  consulta ao cache) e M12; teste do fixture sintético em `tests/test_waveform.cpp`.
+
+### Verificação
+
+- Suite Catch2: **209 casos / 130.570 asserções**, zero falhas, zero SKIPs, em Debug
+  e Release — tanto com a faixa real presente quanto com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+- `git diff --check` limpo.
+
+---
+
 ## [0.7.1] — 2026-11-30
 
 Hotfixes de integridade de dados, áudio e configuração de build resultantes da auditoria de 2026-11-30.
@@ -507,6 +548,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.7.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.2
 [0.7.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.1
 [0.7.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.0
 [0.6.4]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.4

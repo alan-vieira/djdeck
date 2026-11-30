@@ -47,6 +47,13 @@ public:
     float getGainA() const { return gainA; }
     float getGainB() const { return gainB; }
 
+    // Registra o callback de ganhos E publica imediatamente o estado atual.
+    //
+    // M12: o construtor calcula 0,707/0,707, mas antigamente o MixerComponent
+    // atribuia `onGainsChanged` depois da construccao e nao recebia nada ate
+    // o primeiro movimento do fader — os decks comecavam em 1,0/1,0.
+    void setGainsCallback (std::function<void (float gainA, float gainB)> callback);
+
     // Chamado quando o usuario move o crossfader.
     std::function<void (float gainA, float gainB)> onGainsChanged;
 

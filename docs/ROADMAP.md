@@ -10,7 +10,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.7.1` — hotfixes de integridade resultantes da auditoria de código de 2026-11-30: a biblioteca não é mais apagada quando a leitura inicial do banco falha (A1), o EQ não compartilha estado entre os canais esquerdo e direito (A2) e o projeto volta a configurar e compilar com `-DDJDECK_ENABLE_TESTS=OFF` (A6).
+> **Release atual:** `v0.7.2` — segundo bloco de hotfixes da auditoria: cancelamento de análise (A4), cache por conteúdo (A5), ganho inicial do crossfader (M12) e testes sem SKIP ambiental (M16). A documentação passa a declarar que o filtro LP/HP não está exposto na UI (A3).
+>
+> **Release anterior:** `v0.7.1` — hotfixes de integridade resultantes da auditoria de código de 2026-11-30: a biblioteca não é mais apagada quando a leitura inicial do banco falha (A1), o EQ não compartilha estado entre os canais esquerdo e direito (A2) e o projeto volta a configurar e compilar com `-DDJDECK_ENABLE_TESTS=OFF` (A6).
 >
 > **Release anterior:** `v0.7.0` — navegação real da biblioteca com persistência em SQLite, filtros por nó e arraste multi-faixa para playlists; corrige também os rótulos da árvore e o drop de seleções múltiplas.
 >
@@ -69,7 +71,10 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 ## Mixer
 
-- [x] **Filtro** — passa-baixa / passa-alta.
+- [ ] **Filtro (controle de UI)** — o estágio passa-baixa/passa-alta existe no
+  `DeckPlayer` (`setFilterAmount`), mas o layout Figma do mixer só prevê
+  TRIM/HIGH/MID/LOW e não sobra espaço para um quinto knob por canal.
+  **Não exposto na UI** — ver `reports/auditoria-2026-11-30.md`, achado A3.
 - [x] **Equalizador de 3 bandas** (low / mid / high).
 - [x] **Controle de crossfade** entre os decks.
 - [x] **Gain por player** — o ganho já existe por deck (slider de 0.0 a 1.0); o balanceamento de crossfade entre eles está implementado via `MixerComponent`.
@@ -166,11 +171,20 @@ publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
 
+**Correções da v0.7.2 (hotfixes da auditoria de 2026-11-30):**
+
+- [x] A4 — flag de cancelamento passada por referência e lida a cada bloco do pipeline
+- [x] A5 — `hasReusableAnalysis()` consultada antes da análise; chave com SHA-256 e `model_id`
+- [x] M12 — `setGainsCallback()` publica 0,707/0,707 ao registrar o callback
+- [x] M16 — WAV sintético substitui o SKIP ambiental; `DJDECK_TEST_FORCE_SYNTHETIC=1` força o fallback
+- [x] A3 — documentação corrigida: o estágio LP/HP existe no motor, mas não tem knob na UI
+- [x] Versão 0.7.2 / `versionNumber = 702` em `CMakeLists.txt` e `Source/Main.cpp`
+
 **Correções da v0.7.1 (hotfixes da auditoria de 2026-11-30):**
 
 - [x] A1 — `replaceTracks(allowRemovals)` só executa o `DELETE` quando a leitura inicial da biblioteca completou; `loadTracks(out)` reporta a falha explicitamente
 - [x] A2 — conjunto de `IIRFilter` por canal no `DeckPlayer` (`eqFilters[2]`): o canal direito não herda o estado `v1/v2` do esquerdo
-- [x] A3 (parcial) — o estado do filtro que fica inativo é resetado ao trocar entre passa-baixa e passa-alta
+- [x] A3 — divergência de documentação resolvida: o estágio LP/HP do motor é mantido (com reset do filtro inativo ao trocar de modo), e a documentação passa a declarar que ele não está exposto na UI
 - [x] A6 — o `POST_BUILD` de `djdeck_tests` está dentro de `if(DJDECK_ENABLE_TESTS)`; configurar e compilar com testes desligados funciona
 - [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
 - [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`

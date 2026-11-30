@@ -38,6 +38,46 @@
 
 namespace
 {
+    // M16: sem faixa externa, gera um WAV determinístico. Antes estes testes
+    // viravam SKIP verde em qualquer máquina sem o MP3 de referência — uma
+    // suíte "verde" que não exercitava nada.
+    juce::File syntheticAudioFile()
+    {
+        static juce::File cached;
+
+        if (cached.existsAsFile())
+            return cached;
+
+        cached = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                     .getChildFile ("djdeck_waveform_fixture.wav");
+
+        const double rate = 44100.0;
+        const int n = static_cast<int> (rate * 3.0);
+        juce::AudioBuffer<float> buffer (2, n);
+
+        for (int i = 0; i < n; ++i)
+        {
+            const float v = 0.4f * std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / rate);
+            buffer.setSample (0, i, v);
+            buffer.setSample (1, i, v * 0.8f);
+        }
+
+        juce::WavAudioFormat wav;
+        juce::AudioFormatWriterOptions options;
+        options = options.withSampleRate (rate).withNumChannels (2).withBitsPerSample (16);
+
+        std::unique_ptr<juce::OutputStream> stream { cached.createOutputStream().release() };
+        auto writer = wav.createWriterFor (stream, options);
+
+        if (writer != nullptr)
+        {
+            writer->writeFromAudioSampleBuffer (buffer, 0, n);
+            writer.reset();
+        }
+
+        return cached;
+    }
+
     //==============================================================================
     // Procura uma faixa real SEM usar literal nao-ASCII no codigo.
     //
@@ -47,6 +87,11 @@ namespace
     // encoding sem depender de codepage.
     juce::File findRealAudioFile()
     {
+        // M16: permite exercitar o fallback sintético em QUALQUER máquina,
+        // inclusive numa que tenha o MP3 real instalado.
+        if (getenv ("DJDECK_TEST_FORCE_SYNTHETIC") != nullptr)
+            return syntheticAudioFile();
+
         if (const char* env = getenv ("DJDECK_TEST_AUDIO"))
         {
             const juce::File fromEnv (env);
@@ -57,8 +102,7 @@ namespace
 
         const juce::File musicRoot ("D:/");
 
-        if (! musicRoot.isDirectory())
-            return {};
+        // Sem D:/ ou sem o MP3, cai no gerador sintético no fim da função.
 
         // Procura por profundidade pequena: D:/Musicas/<album>/<faixa>.mp3
         juce::Array<juce::File> candidates;
@@ -89,8 +133,25 @@ namespace
             }
         }
 
-        return candidates.isEmpty() ? juce::File{} : candidates.getReference (0);
+        const auto found = candidates.isEmpty() ? juce::File{} : candidates.getReference (0);
+        return found.existsAsFile() ? found : syntheticAudioFile();
     }
+}
+
+//==============================================================================
+TEST_CASE("M16: fixture sintetica de audio e legivel", "[Waveform]")
+{
+    const auto file = syntheticAudioFile();
+    REQUIRE (file.existsAsFile());
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+    REQUIRE (reader != nullptr);
+    REQUIRE (reader->lengthInSamples > 0);
+    REQUIRE (reader->sampleRate > 0.0);
+    REQUIRE (reader->numChannels == 2);
 }
 
 //==============================================================================
@@ -109,10 +170,7 @@ TEST_CASE("createReaderFor abre um MP3 real", "[Waveform]")
 {
     const auto file = findRealAudioFile();
 
-    if (! file.existsAsFile())
-    {
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
-    }
+    REQUIRE (file.existsAsFile());
 
     juce::AudioFormatManager formatManager;
     formatManager.registerBasicFormats();
@@ -130,10 +188,7 @@ TEST_CASE("AudioThumbnail com FileInputSource expoe o comprimento total", "[Wave
 {
     const auto file = findRealAudioFile();
 
-    if (! file.existsAsFile())
-    {
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
-    }
+    REQUIRE (file.existsAsFile());
 
     // setSource() exige o message manager bloqueado.
     const juce::MessageManagerLock messageLock;
@@ -167,8 +222,7 @@ TEST_CASE ("Cache compartilhado: mini e big do mesmo arquivo nao se corrompem", 
 {
     const auto file = findRealAudioFile();
 
-    if (! file.existsAsFile())
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
+    REQUIRE (file.existsAsFile());
 
     const juce::MessageManagerLock messageLock;
 
@@ -193,8 +247,7 @@ TEST_CASE ("createReaderFor via stream funciona (caminho do thumbnail)", "[Wavef
 {
     const auto file = findRealAudioFile();
 
-    if (! file.existsAsFile())
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
+    REQUIRE (file.existsAsFile());
 
     juce::AudioFormatManager formatManager;
     formatManager.registerBasicFormats();
@@ -217,8 +270,7 @@ TEST_CASE ("Recarregar o mesmo arquivo mantem o comprimento", "[Waveform]")
 {
     const auto file = findRealAudioFile();
 
-    if (! file.existsAsFile())
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
+    REQUIRE (file.existsAsFile());
 
     const juce::MessageManagerLock messageLock;
 
@@ -246,8 +298,7 @@ TEST_CASE ("Trocar de arquivo (hash diferente) troca o comprimento", "[Waveform]
 {
     const auto file = findRealAudioFile();
 
-    if (! file.existsAsFile())
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
+    REQUIRE (file.existsAsFile());
 
     const juce::MessageManagerLock messageLock;
 

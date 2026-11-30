@@ -15,12 +15,15 @@
 //   │ M  │  HIGH    (knob)       │
 //   │ E  │  MID     (knob)       │
 //   │ T  │  LOW     (knob)       │
-//   │ R  │  FILTER  (knob)       │
-//   │    │  [ CUE ] (botao)      │
+//   │ R  │  [ CUE ] (botao)      │
 //   │    │  |volume| (slider)    │
 //   └────────────────────────────┘
 //
 // O VU fica AO LADO dos knobs, numa coluna estreita — nao acima.
+//
+// NOTA: o filtro passa-baixa/passa-alta existe no motor (`DeckPlayer`), mas
+// NAO tem knob neste canal: o layout Figma so prevê TRIM/HIGH/MID/LOW e nao
+// sobra espaco para um quinto knob antes do botao CUE. Ver A3 na auditoria.
 //
 // REGRA: este componente nao toca em audio. Ele so chama setters do
 // DeckPlayer. Ver docs/DOCUMENTACAO_LAYOUT_UI.md §9.2.

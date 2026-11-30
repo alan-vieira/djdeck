@@ -18,13 +18,13 @@ MixerComponent::MixerComponent (DeckPlayer* playerAToUse, DeckPlayer* playerBToU
     // Botões CUE ----
 
     // O crossfader publica os ganhos; aplicamos nos DeckPlayers.
-    crossfader.onGainsChanged = [this] (float gainA, float gainB)
+    crossfader.setGainsCallback ([this] (float gainA, float gainB)
     {
         if (playerA != nullptr)
             playerA->setCrossfadeGain (gainA);
         if (playerB != nullptr)
             playerB->setCrossfadeGain (gainB);
-    };
+    });
 }
 
 MixerComponent::~MixerComponent() = default;

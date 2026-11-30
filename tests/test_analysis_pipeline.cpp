@@ -169,14 +169,15 @@ bool isLowercaseHex64 (const juce::String& s)
 // válido de 4,2 MB, porque o leitor MP3 do JUCE 9 devolve `false` no fim do
 // stream (EOF normal) e o pipeline tratava isso como erro fatal.
 //==============================================================================
-TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Pipeline]")
+TEST_CASE ("TrackAnalysisPipeline: analisa um arquivo de audio ate o fim", "[Pipeline]")
 {
     // Localiza o arquivo real: env var primeiro, depois a varredura da pasta
     // de musica. A varredura e replicada aqui (e nao importada) porque este
     // arquivo de teste nao deve depender do TU de waveform.
     juce::File realFile;
 
-    if (const char* env = std::getenv ("DJDECK_TEST_AUDIO"))
+    if (std::getenv ("DJDECK_TEST_FORCE_SYNTHETIC") == nullptr)
+        if (const char* env = std::getenv ("DJDECK_TEST_AUDIO"))
     {
         const juce::File fromEnv (env);
         if (fromEnv.existsAsFile())
@@ -214,11 +215,13 @@ TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Pipeline]")
         }
     }
 
+    // M16: sem a faixa externa, usa o WAV de clique gerado pelo próprio
+    // helper do arquivo — o mesmo sinal usado pelos outros testes do pipeline.
+    // Nunca mais SKIP verde por causa de arquivo ausente.
     if (! realFile.existsAsFile())
-    {
-        std::cout << "  [Pipeline] nenhum MP3 real encontrado — SKIP ambiental\n";
-        SKIP ("Nenhum arquivo de audio real disponivel para o teste");
-    }
+        realFile = writeClickWav (128.0, 30.0);
+
+    REQUIRE (realFile.existsAsFile());
 
     std::cout << "  [Pipeline] arquivo real: " << realFile.getFullPathName().toStdString() << "\n";
 
