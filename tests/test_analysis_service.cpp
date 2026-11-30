@@ -111,7 +111,7 @@ bool pumpUntil (Predicate predicate, int timeoutMs = 5000)
 } // namespace
 
 //==============================================================================
-TEST_CASE ("AnalysisService: o callback chega na message thread", "[analysis][task8]")
+TEST_CASE ("AnalysisService: o callback chega na message thread", "[analysis]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_callback.sqlite");
     const auto audioFile = tempAudioFile ("djdeck_analysis_service_callback.wav");
@@ -155,7 +155,7 @@ TEST_CASE ("AnalysisService: o callback chega na message thread", "[analysis][ta
 }
 
 //==============================================================================
-TEST_CASE ("AnalysisService: a primeira faixa inicia e a segunda espera", "[analysis][task8]")
+TEST_CASE ("AnalysisService: a primeira faixa inicia e a segunda espera", "[analysis]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_queue.sqlite");
 
@@ -224,7 +224,7 @@ TEST_CASE ("AnalysisService: a primeira faixa inicia e a segunda espera", "[anal
 }
 
 //==============================================================================
-TEST_CASE ("AnalysisService: o resultado e persistido numa transacao", "[analysis][task8]")
+TEST_CASE ("AnalysisService: o resultado e persistido numa transacao", "[analysis]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_persist.sqlite");
     const auto audioFile = tempAudioFile ("djdeck_analysis_service_persist.wav");
@@ -276,7 +276,7 @@ TEST_CASE ("AnalysisService: o resultado e persistido numa transacao", "[analysi
 }
 
 //==============================================================================
-TEST_CASE ("AnalysisService: um job falhado nao persiste blobs parciais", "[analysis][task8]")
+TEST_CASE ("AnalysisService: um job falhado nao persiste blobs parciais", "[analysis]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_failed.sqlite");
     const auto audioFile = tempAudioFile ("djdeck_analysis_service_failed.wav");
@@ -323,7 +323,7 @@ TEST_CASE ("AnalysisService: um job falhado nao persiste blobs parciais", "[anal
 // A GUI precisa distinguir "na fila" de "a analisar" para animar a coluna
 // de BPM. A worker marca 'analyzing' ANTES de entrar no pipeline; o teste
 // segura o duble ate a GUI conseguir ler o status interm-diario.
-TEST_CASE ("AnalysisService: a faixa fica 'analyzing' enquanto o job corre", "[analysis][task12b]")
+TEST_CASE ("AnalysisService: a faixa fica 'analyzing' enquanto o job corre", "[analysis]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_analyzing.sqlite");
     const auto audioFile = tempAudioFile ("djdeck_analysis_service_analyzing.wav");
@@ -361,7 +361,7 @@ TEST_CASE ("AnalysisService: a faixa fica 'analyzing' enquanto o job corre", "[a
         return statusDurante == "analyzing";
     }));
 
-    std::fprintf (stderr, "[Task12b] status durante a analise = \"%s\" (esperado: analyzing)\n",
+    std::fprintf (stderr, "[AnalysisService] status durante a analise = \"%s\" (esperado: analyzing)\n",
                   statusDurante.toRawUTF8());
 
     releasePipeline.store (true);
@@ -377,7 +377,7 @@ TEST_CASE ("AnalysisService: a faixa fica 'analyzing' enquanto o job corre", "[a
 }
 
 //==============================================================================
-TEST_CASE ("AnalysisService: submit recusa um trackId invalido", "[analysis][task8]")
+TEST_CASE ("AnalysisService: submit recusa um trackId invalido", "[analysis]")
 {
     const auto dbFile = tempDbFile ("djdeck_analysis_service_invalid.sqlite");
     const auto audioFile = tempAudioFile ("djdeck_analysis_service_invalid.wav");

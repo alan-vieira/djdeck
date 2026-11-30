@@ -6,6 +6,10 @@
 > contagens de testes citadas aqui valem para aquele commit. Os achados **A1, A2 e A6**
 > foram corrigidos na `v0.7.1` (commit `dd96b1f`) — ver `CHANGELOG.md`. Os demais
 > achados continuam abertos.
+>
+> A `v0.7.1` também removeu a **higiene** apontada na seção 2 (os 26 `.log` da
+> raiz), os **relatórios por tarefa** em `reports/` (com os achados ainda abertos
+> preservados na seção 11) e as **tags de tarefa legadas** da suíte.
 **Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
 
 > Metodologia: o código-fonte e os testes executados valem mais que checklists de plano e
@@ -256,3 +260,20 @@ post-build, e não disparam num build normal.
 **Estado após a verificação:** `git status` mostra apenas `reports/auditoria-2026-11-30.md`
 como novo; `CMakeLists.txt` e `tests/` foram restaurados; a suíte reconstruída voltou a
 **200 casos / 130.515 asserções, exit 0**.
+
+---
+
+## 11. Achados herdados dos relatórios por tarefa (removidos na v0.7.1)
+
+Os relatórios de implementação por tarefa (`reports/task-*.md`) foram removidos na `v0.7.1`
+por serem logs de execução de etapas antigas, já cobertos pelo `CHANGELOG.md`. Antes de
+removê-los, os **achados ainda abertos** neles foram verificados no código atual e
+preservados aqui:
+
+| # | Achado herdado | Verificado em 2026-11-30 | Situação |
+|---|---|---|---|
+| H1 | O docstring de `tools/verify_keynet_parity.py` promete um gate que o código não executa: anuncia "C major → índice 19 (8B)" e "A minor → índice 7 (8A)", mas o script só checa paridade `PT == ONNX` (e a própria referência erra a tônica nesse sinal sintético) | `tools/verify_keynet_parity.py:9-12` — texto do docstring intacto | **Aberto** — corrigir o docstring (o gate real é paridade de implementação, não rótulo) |
+| H2 | Reprodutibilidade do toolchain Python: `tools/export_keynet_onnx.py` exige `torch 2.15.0+cpu`, mas `models/openkeyscan3_manifest.json` declara `torch 2.8.0`; não há `requirements.txt`, lock nem instrução de setup no repositório | `tools/export_keynet_onnx.py:67-72` vs `models/openkeyscan3_manifest.json:104`; nenhum `requirements.txt`/`lock` versionado | **Aberto** — alinhar a versão do torch e versionar o lock do toolchain |
+
+O terceiro achado do relatório original (o `.onnx` tem `sha256` no manifesto e o `.pt` de
+18,8 MB fica fora do git) foi verificado como **conforme** ao desenho atual e não exige ação.

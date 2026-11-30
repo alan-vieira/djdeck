@@ -444,7 +444,7 @@ TEST_CASE ("KeyAnalyzer: agregacao respeita o peso (samples validos) de cada jan
 // de tabela isolada: compara as DUAS tabelas que o produto usa, ponta a ponta.
 //==============================================================================
 TEST_CASE ("Task 11: as 24 keys do analyzer chegam ao badge com o mesmo Camelot",
-           "[Task11][KeyAnalyzer]")
+           "[KeyAnalyzer]")
 {
     int failures = 0;
 
@@ -476,7 +476,7 @@ TEST_CASE ("Task 11: as 24 keys do analyzer chegam ao badge com o mesmo Camelot"
 
 //==============================================================================
 TEST_CASE ("Task 11: badge aceita 1..12 e letra B devolve a tonica MAIOR",
-           "[Task11][KeyAnalyzer]")
+           "[KeyAnalyzer]")
 {
     CamelotKeyComponent badge;
 
@@ -496,7 +496,7 @@ TEST_CASE ("Task 11: badge aceita 1..12 e letra B devolve a tonica MAIOR",
 }
 
 //==============================================================================
-TEST_CASE ("Task 11: aliases enharmonicos e entradas invalidas", "[Task11][KeyAnalyzer]")
+TEST_CASE ("KeyAnalyzer: aliases enharmonicos e entradas invalidas", "[KeyAnalyzer]")
 {
     struct Case { const char* input; const char* expected; };
     const std::array<Case, 10> cases
@@ -534,7 +534,7 @@ TEST_CASE ("Task 11: aliases enharmonicos e entradas invalidas", "[Task11][KeyAn
 
 //==============================================================================
 TEST_CASE ("Task 11: canonicalCamelotCode normaliza e rejeita codigos invalidos",
-           "[Task11][KeyAnalyzer]")
+           "[KeyAnalyzer]")
 {
     REQUIRE (canonicalCamelotCode ("8B") == "8B");
     REQUIRE (canonicalCamelotCode ("8b") == "8B");
@@ -553,7 +553,7 @@ TEST_CASE ("Task 11: canonicalCamelotCode normaliza e rejeita codigos invalidos"
 // Idempotencia badge -> analyzer (findings, item 2): o codigo exibido no badge
 // tem de voltar a exatamente a mesma classe quando reconvertido.
 TEST_CASE ("Task 11: idempotencia classica -> Camelot -> classica nas 24 classes",
-           "[Task11][KeyAnalyzer]")
+           "[KeyAnalyzer]")
 {
     for (int i = 0; i < 24; ++i)
     {
@@ -572,7 +572,7 @@ TEST_CASE ("Task 11: idempotencia classica -> Camelot -> classica nas 24 classes
 // Caminho DIRETO: o badge tambem aceita o codigo ja detectado pelo modelo,
 // sem passar pela conversao classica -> Camelot.
 TEST_CASE ("Task 11: badge aceita o codigo Camelot detectado diretamente",
-           "[Task11][KeyAnalyzer]")
+           "[KeyAnalyzer]")
 {
     CamelotKeyComponent badge;
 

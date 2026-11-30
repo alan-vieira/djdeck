@@ -185,7 +185,7 @@ TEST_CASE("DeckPlayer::setPositionRelative / getPositionRelative", "[DeckPlayer]
 // arquivo DESIGNADO deste modulo de sincronizacao). Aqui ficam apenas as
 // propriedades basicas que nao precisam de um arquivo carregado.
 
-TEST_CASE("DeckPlayer::getEngineLatencySeconds - sem Key Lock e so o lead", "[DeckPlayer][Task9b]")
+TEST_CASE("DeckPlayer::getEngineLatencySeconds - sem Key Lock e so o lead", "[DeckPlayer]")
 {
     DeckPlayer player(formatManager());
 
@@ -198,7 +198,7 @@ TEST_CASE("DeckPlayer::getEngineLatencySeconds - sem Key Lock e so o lead", "[De
     REQUIRE(player.getEngineLatencySeconds() == Approx(player.getTransportLeadSeconds()).margin(1e-9));
 }
 
-TEST_CASE("DeckPlayer::getAudiblePositionInSeconds - posicao audivel atrasada do lead", "[DeckPlayer][Task9b]")
+TEST_CASE("DeckPlayer::getAudiblePositionInSeconds - posicao audivel atrasada do lead", "[DeckPlayer]")
 {
     DeckPlayer player(formatManager());
 
@@ -212,7 +212,7 @@ TEST_CASE("DeckPlayer::getAudiblePositionInSeconds - posicao audivel atrasada do
     REQUIRE(player.getPositionInSeconds() >= player.getAudiblePositionInSeconds());
 }
 
-TEST_CASE("DeckPlayer::getAudiblePositionRelative - mesma base da audivel", "[DeckPlayer][Task9b]")
+TEST_CASE("DeckPlayer::getAudiblePositionRelative - mesma base da audivel", "[DeckPlayer]")
 {
     DeckPlayer player(formatManager());
 

@@ -265,7 +265,7 @@ namespace
 // a posicao e diferente de zero.
 //==============================================================================
 TEST_CASE ("DeckPlayer: posicao audivel = read head - latencia injetada",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -297,7 +297,7 @@ TEST_CASE ("DeckPlayer: posicao audivel = read head - latencia injetada",
 // latencia injetada e exigimos que a posicao audivel MUDE junto.
 //==============================================================================
 TEST_CASE ("DeckPlayer: a latencia injetada altera a posicao audivel (controle negativo)",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -334,7 +334,7 @@ TEST_CASE ("DeckPlayer: a latencia injetada altera a posicao audivel (controle n
 //      vs miniWaveform.getPositionRelative() * length.
 //==============================================================================
 TEST_CASE ("DeckPlayer: posicao relativa e posicao em segundos sao o mesmo instante",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -382,7 +382,7 @@ TEST_CASE ("DeckPlayer: posicao relativa e posicao em segundos sao o mesmo insta
 // lead do transporte.
 //==============================================================================
 TEST_CASE ("DeckPlayer: as DUAS waveforms mostram o mesmo instante",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -439,7 +439,7 @@ TEST_CASE ("DeckPlayer: as DUAS waveforms mostram o mesmo instante",
 // fosse removida, este gate passaria igual — e nao provaria nada.
 //==============================================================================
 TEST_CASE ("DeckPlayer: o VU sobe no mesmo instante em que a posicao audivel aponta o impulso",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -478,7 +478,7 @@ TEST_CASE ("DeckPlayer: o VU sobe no mesmo instante em que a posicao audivel apo
 // um BLOCK, nao 1 sample.
 //==============================================================================
 TEST_CASE ("DeckPlayer: a posicao audivel continua alinhada com velocidades diferentes",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -519,7 +519,7 @@ TEST_CASE ("DeckPlayer: a posicao audivel continua alinhada com velocidades dife
 // segundos de arquivo, reproduz a medicao dentro da tolerancia de 1 bloco.
 //==============================================================================
 TEST_CASE ("DeckPlayer: o modelo do lead reproduz a medicao (tabela medida)",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     struct Case
     {
@@ -657,7 +657,7 @@ TEST_CASE ("DeckPlayer: o modelo do lead reproduz a medicao (tabela medida)",
 // por isso errava por ~170x (23,2 ms em vez de 0,136 ms).
 //==============================================================================
 TEST_CASE ("DeckPlayer: o lead NAO depende do block size do dispositivo",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 
@@ -698,7 +698,7 @@ TEST_CASE ("DeckPlayer: o lead NAO depende do block size do dispositivo",
 // dispositivo.
 //==============================================================================
 TEST_CASE ("DeckPlayer: getSourceSampleRate devolve a taxa do ARQUIVO",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav48 = writeImpulseWav (0.5, 48000.0, 2.0, "t9b_rate48.wav");
 
@@ -724,7 +724,7 @@ TEST_CASE ("DeckPlayer: getSourceSampleRate devolve a taxa do ARQUIVO",
 // compensado importa.
 //==============================================================================
 TEST_CASE ("DeckPlayer: setAudiblePosition compensa a latencia do seek",
-           "[DeckSync][Task9b]")
+           "[DeckSync]")
 {
     const auto wav = writeImpulseWav (0.5);
 

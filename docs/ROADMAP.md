@@ -175,6 +175,8 @@ evita re-inferência de análise válida após reabrir o app.
 - [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
 - [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`
 - [ ] Demais achados da auditoria (A3 completo, A4, A5, M1, M2, M12 e os outros de severidade média) continuam abertos — ver `reports/auditoria-2026-11-30.md`
+- [ ] H1 — docstring de `tools/verify_keynet_parity.py` promete um gate (tônica absoluta) que o script não executa
+- [ ] H2 — toolchain Python sem `requirements.txt`/lock e com divergência de `torch` entre o exportador (2.15.0) e o manifesto (2.8.0)
 
 **Entregues da v0.7.0 (navegação da biblioteca):**
 

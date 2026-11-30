@@ -742,7 +742,7 @@ TEST_CASE ("round-trip DJBG apos cada operacao DJUCED", "[BeatGrid]")
 // Cada caso falha com o editor sem implementacao (fase RED).
 //==============================================================================
 TEST_CASE ("BeatGridEditor: nudge de 1 ms desloca a grade e notifica",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     editor.setGrid (makeReferenceGrid());
@@ -762,7 +762,7 @@ TEST_CASE ("BeatGridEditor: nudge de 1 ms desloca a grade e notifica",
 }
 
 TEST_CASE ("BeatGridEditor: nudge de 10 ms desloca a grade e notifica",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     editor.setGrid (makeReferenceGrid());
@@ -781,7 +781,7 @@ TEST_CASE ("BeatGridEditor: nudge de 10 ms desloca a grade e notifica",
 }
 
 TEST_CASE ("BeatGridEditor: nudge que tornaria tempo negativo e rejeitado",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     auto grid = makeReferenceGrid();
@@ -799,7 +799,7 @@ TEST_CASE ("BeatGridEditor: nudge que tornaria tempo negativo e rejeitado",
 }
 
 TEST_CASE ("BeatGridEditor: doubleBpm atualiza o BPM e notifica ambos",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     editor.setGrid (makeLinearReferenceGrid());
@@ -821,7 +821,7 @@ TEST_CASE ("BeatGridEditor: doubleBpm atualiza o BPM e notifica ambos",
 }
 
 TEST_CASE ("BeatGridEditor: halfBpm atualiza o BPM e notifica ambos",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     editor.setGrid (makeLinearReferenceGrid());
@@ -843,7 +843,7 @@ TEST_CASE ("BeatGridEditor: halfBpm atualiza o BPM e notifica ambos",
 }
 
 TEST_CASE ("BeatGridEditor: alternar modo notifica e preserva os dados",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     // Usa uma grade LINEAR CONSISTENTE (120 BPM, beats exatos a 500 ms).
@@ -898,7 +898,7 @@ TEST_CASE ("BeatGridEditor: alternar modo notifica e preserva os dados",
 // e detectada aqui sem precisar de captura de tela.
 //==============================================================================
 TEST_CASE ("BeatGridEditor: layout nao sobrepoe as waveforms e fica no deck",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     const auto makeRect = [] (int x, int y, int w, int h)
     { return juce::Rectangle<int> (x, y, w, h); };
@@ -949,7 +949,7 @@ TEST_CASE ("BeatGridEditor: layout nao sobrepoe as waveforms e fica no deck",
 }
 
 TEST_CASE ("BeatGridEditor: clique define downbeat no beat mais proximo",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     editor.setGrid (makeReferenceGrid());
@@ -972,7 +972,7 @@ TEST_CASE ("BeatGridEditor: clique define downbeat no beat mais proximo",
 }
 
 TEST_CASE ("BeatGridEditor: acoes em grade invalida sao no-op sem notificar",
-           "[BeatGrid][Task10]")
+           "[BeatGrid]")
 {
     BeatGridEditor editor;
     editor.setGrid (BeatGrid{});   // invalida/vazia
@@ -1000,7 +1000,7 @@ TEST_CASE ("BeatGridEditor: acoes em grade invalida sao no-op sem notificar",
 // O painel da grade precisa de um X para fechar,alem do botao GRID que o abre.
 // O teste procura o botao na arvore de filhos e dispara o clique de verdade.
 TEST_CASE("Editor de grade tem botao X que pede o fechamento",
-          "[BeatGrid][Task10][close]")
+          "[BeatGrid][close]")
 {
     BeatGridEditor editor;
 

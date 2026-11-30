@@ -149,7 +149,7 @@ TEST_CASE ("Deck header paints BPM with pure BPM and Camelot Tom key in separate
 
 // A coluna Tom do cabecalho e sempre Camelot: a chave classica do TagLib
 // e convertida, e o codigo DETECTADO pela analise tem prioridade.
-TEST_CASE ("Deck header mostra a coluna Tom em notacao Camelot", "[DeckHeader][Task11]")
+TEST_CASE ("Deck header mostra a coluna Tom em notacao Camelot", "[DeckHeader]")
 {
     DeckHeaderComponent header (1, false);
 

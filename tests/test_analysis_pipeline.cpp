@@ -169,7 +169,7 @@ bool isLowercaseHex64 (const juce::String& s)
 // válido de 4,2 MB, porque o leitor MP3 do JUCE 9 devolve `false` no fim do
 // stream (EOF normal) e o pipeline tratava isso como erro fatal.
 //==============================================================================
-TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Task12][Pipeline]")
+TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Pipeline]")
 {
     // Localiza o arquivo real: env var primeiro, depois a varredura da pasta
     // de musica. A varredura e replicada aqui (e nao importada) porque este
@@ -216,11 +216,11 @@ TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Task12][Pip
 
     if (! realFile.existsAsFile())
     {
-        std::cout << "  [Task12] nenhum MP3 real encontrado — SKIP ambiental\n";
+        std::cout << "  [Pipeline] nenhum MP3 real encontrado — SKIP ambiental\n";
         SKIP ("Nenhum arquivo de audio real disponivel para o teste");
     }
 
-    std::cout << "  [Task12] arquivo real: " << realFile.getFullPathName().toStdString() << "\n";
+    std::cout << "  [Pipeline] arquivo real: " << realFile.getFullPathName().toStdString() << "\n";
 
     juce::AudioFormatManager formatManager;
     formatManager.registerBasicFormats();
@@ -231,7 +231,7 @@ TEST_CASE ("TrackAnalysisPipeline: analisa um MP3 real ate o fim", "[Task12][Pip
 
     // Imprime o resultado ANTES dos asserts (regra 33): um REQUIRE que aborta
     // cedo esconde o resto do diagnostico.
-    std::cout << "  [Task12] erro=\"" << result.error.toStdString() << "\""
+    std::cout << "  [Pipeline] erro=\"" << result.error.toStdString() << "\""
               << " bpm=" << result.bpm
               << " bpmSource=\"" << result.bpmSource.toStdString() << "\""
               << " beats=" << result.beatGrid.beatTimesMs.size()

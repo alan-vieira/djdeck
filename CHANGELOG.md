@@ -28,6 +28,24 @@ Hotfixes de integridade de dados, áudio e configuração de build resultantes d
   foi movido para dentro de `if(DJDECK_ENABLE_TESTS)`. Configurar com
   `-DDJDECK_ENABLE_TESTS=OFF` falhava com `No TARGET 'djdeck_tests' has been created`.
 
+### Removido
+
+- **Relatórios de implementação por tarefa** (`reports/task-7b-report.md`,
+  `task-7b-review-final.md`, `task-9b-report.md`, `task-10-report.md`,
+  `task-11-report.md`, `task-12-report.md`). Eram logs de etapas antigas, já
+  cobertos pelo `CHANGELOG.md`. Os dois achados **ainda abertos** que vinham
+  deles foram verificados no código atual e preservados na seção 11 de
+  `reports/auditoria-2026-11-30.md` (H1: docstring do
+  `tools/verify_keynet_parity.py` promete um gate que o script não executa;
+  H2: toolchain Python sem `requirements.txt`/lock e com divergência de `torch`
+  entre `tools/export_keynet_onnx.py` e `models/openkeyscan3_manifest.json`).
+- **Tags de tarefa legadas** na suíte (`[Task8]`, `[Task9b]`, `[Task10]`,
+  `[Task11]`, `[Task12]`, `[task12b]`). Todos os casos afetados já tinham uma
+  tag semântica (`[analysis]`, `[DeckSync]`, `[BeatGrid]`, `[KeyAnalyzer]`,
+  `[Pipeline]`, `[DeckHeader]`, `[DeckPlayer]`); as tags de tarefa só faziam
+  sentido junto com os relatórios removidos. Nenhuma cobertura foi alterada —
+  o filtro por tag é o único comportamento afetado.
+
 ### Adicionado
 
 - Testes de regressão em `tests/test_hotfix.cpp`: proteção contra apagar o banco com

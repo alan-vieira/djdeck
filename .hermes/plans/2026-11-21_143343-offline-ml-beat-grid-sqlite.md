@@ -2,7 +2,7 @@
 
 > **Documento histórico — concluído e publicado.** Executado em `main` entre as
 > tags `v0.5.0` e `v0.6.0`. As 12 tarefas foram verificadas (suíte 159/159,
-> zero SKIPs; Release OK); o resultado está em `reports/task-*-report.md` e a
+> zero SKIPs; Release OK); o resultado está no `CHANGELOG.md` (v0.6.0) e na
 > documentação vigente em `README.md`, `docs/ROADMAP.md` e
 > `docs/DOCUMENTACAO_LAYOUT_UI.md`.
 
