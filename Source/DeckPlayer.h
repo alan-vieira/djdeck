@@ -239,14 +239,32 @@ private:
     // dentro do mesmo deck.
     juce::ThreadPool bpmPool { 1 };
 
-    // Filtros do EQ de 3 bandas: low shelf 250 Hz, peak 1 kHz, high shelf 4 kHz.
-    juce::IIRFilter lowFilter;
-    juce::IIRFilter midFilter;
-    juce::IIRFilter highFilter;
+    // A2: juce::IIRFilter guarda estado (v1/v2) DENTRO do objeto. Compartilhar
+    // uma instancia entre os canais faz o canal 1 herdar o historico do canal 0
+    // e corromper o sinal. Cada canal precisa das suas proprias instancias.
+    struct ChannelEq
+    {
+        // EQ de 3 bandas: low shelf 250 Hz, peak 1 kHz, high shelf 4 kHz.
+        juce::IIRFilter low;
+        juce::IIRFilter mid;
+        juce::IIRFilter high;
 
-    // Filtro passa-baixa/alta (bypass no centro).
-    juce::IIRFilter filterLowPass;
-    juce::IIRFilter filterHighPass;
+        // Filtro passa-baixa/alta (bypass no centro).
+        juce::IIRFilter lowPass;
+        juce::IIRFilter highPass;
+
+        void reset()
+        {
+            low.reset();
+            mid.reset();
+            high.reset();
+            lowPass.reset();
+            highPass.reset();
+        }
+    };
+
+    static constexpr int maxEqChannels = 2;
+    ChannelEq eqFilters[maxEqChannels];
 
     // Nivel RMS por canal, publicado ja em dB (a conversao e cara demais para
     // repetir a 30 Hz na thread de GUI).

@@ -50,21 +50,27 @@ void DeckPlayer::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToF
     const auto numSamples = bufferToFill.numSamples;
     const auto startSample = bufferToFill.startSample;
 
-    // EQ de 3 bandas + filtro, in-place, canal a canal.
+    // A2: cada canal usa o SEU proprio conjunto de filtros. O mixer e estereo;
+    // canais extras (se algum dia houver) tomam emprestada a ultima instancia,
+    // mas com o estado zerado para nao herdar o historico do canal direito.
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
     {
+        auto& eq = eqFilters[juce::jmin(ch, maxEqChannels - 1)];
+        if (ch >= maxEqChannels)
+            eq.reset();
+
         auto* samples = buffer.getWritePointer(ch, startSample);
 
-        lowFilter.processSamples(samples, numSamples);
-        midFilter.processSamples(samples, numSamples);
-        highFilter.processSamples(samples, numSamples);
+        eq.low.processSamples(samples, numSamples);
+        eq.mid.processSamples(samples, numSamples);
+        eq.high.processSamples(samples, numSamples);
 
         // O filtro e bipolar: em valores negativos roda passa-alta, em
         // positivos passa-baixa. Perto do zero os dois ficam em bypass.
         if (appliedFilterAmount > 0.001f)
-            filterLowPass.processSamples(samples, numSamples);
+            eq.lowPass.processSamples(samples, numSamples);
         else if (appliedFilterAmount < -0.001f)
-            filterHighPass.processSamples(samples, numSamples);
+            eq.highPass.processSamples(samples, numSamples);
     }
 
     // Task 9b: removido o log de diagnostico POR BLOCO que vivia aqui.
@@ -106,31 +112,51 @@ void DeckPlayer::updateFilterCoefficientsIfNeeded()
 
     const auto rate = currentSampleRate;
 
-    // EQ de 3 bandas. As factories de shelf e peak recebem o ganho como
-    // FATOR LINEAR, nao em dB.
-    lowFilter.setCoefficients(juce::IIRCoefficients::makeLowShelf(
-        rate, 250.0, 0.7f, juce::Decibels::decibelsToGain(lowDb)));
+    // A2: os mesmos coeficientes em TODAS as instancias de canal. As factories
+    // de shelf e peak recebem o ganho como FATOR LINEAR, nao em dB.
+    for (int ch = 0; ch < maxEqChannels; ++ch)
+    {
+        auto& eq = eqFilters[ch];
 
-    midFilter.setCoefficients(juce::IIRCoefficients::makePeakFilter(
-        rate, 1000.0, 1.0f, juce::Decibels::decibelsToGain(midDb)));
+        eq.low.setCoefficients(juce::IIRCoefficients::makeLowShelf(
+            rate, 250.0, 0.7f, juce::Decibels::decibelsToGain(lowDb)));
 
-    highFilter.setCoefficients(juce::IIRCoefficients::makeHighShelf(
-        rate, 4000.0, 0.7f, juce::Decibels::decibelsToGain(highDb)));
+        eq.mid.setCoefficients(juce::IIRCoefficients::makePeakFilter(
+            rate, 1000.0, 1.0f, juce::Decibels::decibelsToGain(midDb)));
+
+        eq.high.setCoefficients(juce::IIRCoefficients::makeHighShelf(
+            rate, 4000.0, 0.7f, juce::Decibels::decibelsToGain(highDb)));
+    }
 
     // Filtro bipolar: passa-baixa quando o knob sobe, passa-alta quando desce.
-    if (filter > 0.001f)
-    {
-        const auto cutoff = juce::jlimit(20.0f, 20000.0f,
-                            juce::jmap(filter, 0.0f, 1.0f, 20000.0f, 20.0f));
+    const bool useLowPass  = filter >  0.001f;
+    const bool useHighPass = filter < -0.001f;
 
-        filterLowPass.setCoefficients(juce::IIRCoefficients::makeLowPass(rate, cutoff, 0.7f));
-    }
-    else if (filter < -0.001f)
+    for (int ch = 0; ch < maxEqChannels; ++ch)
     {
-        const auto cutoff = juce::jlimit(20.0f, 20000.0f,
-                            juce::jmap(filter, -1.0f, 0.0f, 20.0f, 20000.0f));
+        auto& eq = eqFilters[ch];
 
-        filterHighPass.setCoefficients(juce::IIRCoefficients::makeHighPass(rate, cutoff, 0.7f));
+        // Ao trocar de modo (ou entrar em bypass), zera o estado do filtro que
+        // ficou inativo para nao soltar um pulo quando ele voltar a atuar.
+        if (! useLowPass)
+            eq.lowPass.reset();
+        if (! useHighPass)
+            eq.highPass.reset();
+
+        if (useLowPass)
+        {
+            const auto cutoff = juce::jlimit(20.0f, 20000.0f,
+                                juce::jmap(filter, 0.0f, 1.0f, 20000.0f, 20.0f));
+
+            eq.lowPass.setCoefficients(juce::IIRCoefficients::makeLowPass(rate, cutoff, 0.7f));
+        }
+        else if (useHighPass)
+        {
+            const auto cutoff = juce::jlimit(20.0f, 20000.0f,
+                                juce::jmap(filter, -1.0f, 0.0f, 20.0f, 20000.0f));
+
+            eq.highPass.setCoefficients(juce::IIRCoefficients::makeHighPass(rate, cutoff, 0.7f));
+        }
     }
 
     appliedEqLowDb  = lowDb;

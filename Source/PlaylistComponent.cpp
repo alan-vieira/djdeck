@@ -91,7 +91,9 @@ PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToU
     }
     catch (...)
     {
-        // Se a leitura falhar, iniciamos com biblioteca vazia.
+        // Se a leitura falhar, iniciamos com biblioteca vazia — mas o guard
+        // `libraryReadSucceeded` impedira que esse estado vazio apague o banco.
+        libraryReadSucceeded = false;
     }
 }
 
@@ -122,7 +124,7 @@ void PlaylistComponent::loadLibrary()
             }
         }
 
-        songs = libraryDb.loadTracks();
+        libraryReadSucceeded = libraryDb.loadTracks (songs);
         rebuildVisibleRows();
     }
     catch (...)
@@ -187,8 +189,12 @@ void PlaylistComponent::saveLibrary()
 
     // Toda a substituicao da playlist roda numa transacao com rollback em
     // qualquer falha (ver LibraryDatabase::replaceTracks).
-    const bool replaced = libraryDb.replaceTracks (songs);
-    juce::ignoreUnused (replaced);
+    // A1: nunca deixe a persistencia de shutdown apagar o banco quando a
+    // leitura inicial falhou (neste caso `songs` pode estar vazio).
+    const bool replaced = libraryDb.replaceTracks (songs, libraryReadSucceeded);
+
+    if (! replaced)
+        DBG ("djdeck: falha ao persistir biblioteca SQLite");
 }
 
 //==============================================================================

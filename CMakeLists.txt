@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.7.0)
+project(djdeck VERSION 0.7.1)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -323,6 +323,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_deck_transport_layout.cpp  # geometria de transporte e pads
         tests/test_library_tree.cpp   # regressao do rotulo no paintItem da arvore
         tests/test_playlist_drag.cpp  # regressao do drop multi-faixa na playlist
+        tests/test_hotfix.cpp         # regressoes A1/A2 da auditoria 2026-11-30
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -418,16 +419,20 @@ if (DJDECK_ENABLE_TESTS)
     set_target_properties(djdeck_tests PROPERTIES
         WIN32_EXECUTABLE FALSE
     )
-endif()
 
-# Copia a DLL do ONNX Runtime, o modelo e o manifesto ao lado do exe de testes
-# (os testes localizam os ficheiros ao lado do proprio executavel).
-add_custom_command(TARGET djdeck_tests POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${ONNXRUNTIME_DLL}"           "$<TARGET_FILE_DIR:djdeck_tests>"
-        "${CMAKE_CURRENT_SOURCE_DIR}/models/beat_this_small0.onnx"  "$<TARGET_FILE_DIR:djdeck_tests>"
-        "${CMAKE_CURRENT_SOURCE_DIR}/models/manifest.json"          "$<TARGET_FILE_DIR:djdeck_tests>"
-        "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3.onnx"      "$<TARGET_FILE_DIR:djdeck_tests>"
-        "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3_manifest.json" "$<TARGET_FILE_DIR:djdeck_tests>"
-    COMMENT "Copiando onnxruntime.dll, modelos e manifestos ao lado do djdeck_tests.exe"
-    VERBATIM)
+    # A6: este POST_BUILD referencia o target djdeck_tests, por isso TEM que
+    # ficar dentro do if(DJDECK_ENABLE_TESTS). Fora dele, configurar com testes
+    # desligados falhava com "No TARGET 'djdeck_tests' has been created".
+    #
+    # Copia a DLL do ONNX Runtime, o modelo e o manifesto ao lado do exe de
+    # testes (os testes localizam os ficheiros ao lado do proprio executavel).
+    add_custom_command(TARGET djdeck_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${ONNXRUNTIME_DLL}"           "$<TARGET_FILE_DIR:djdeck_tests>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/models/beat_this_small0.onnx"  "$<TARGET_FILE_DIR:djdeck_tests>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/models/manifest.json"          "$<TARGET_FILE_DIR:djdeck_tests>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3.onnx"      "$<TARGET_FILE_DIR:djdeck_tests>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3_manifest.json" "$<TARGET_FILE_DIR:djdeck_tests>"
+        COMMENT "Copiando onnxruntime.dll, modelos e manifestos ao lado do djdeck_tests.exe"
+        VERBATIM)
+endif()

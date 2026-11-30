@@ -127,6 +127,12 @@ public:
     // analysisStatus de cada uma. Usada na reabertura (cache de metadados).
     [[nodiscard]] juce::Array<Song> loadTracks();
 
+    // Mesma leitura, mas com resultado explicito: devolve false se a consulta
+    // falhar (banco fechado, tabela ausente, erro de SQL). Usada por quem
+    // precisa distinguir "biblioteca vazia" de "leitura falhou" antes de
+    // persistir — ver A1 na auditoria de 2026-11-30.
+    [[nodiscard]] bool loadTracks (juce::Array<Song>& out);
+
     // Insere uma faixa nova ou atualiza os metadados de um path existente
     // (ON CONFLICT(path)). Nao toca em analysis_status, analysis_error nem em
     // linhas de analise/grade/onda. Retorna o trackId estavel da faixa.
@@ -159,7 +165,14 @@ public:
     // analise/grade/onda das faixas que permanecem sao preservadas (cascade
     // apenas remove as das faixas excluidas). Retorna false e faz rollback
     // se qualquer operacao falhar.
-    [[nodiscard]] bool replaceTracks (const juce::Array<Song>& songs);
+    // Sincroniza a tabela `tracks` com `songs`.
+    //
+    // ATENCAO (A1): allowRemovals=false desliga a clausula DELETE. Chamadores
+    // que podem estar com uma lista vazia por FALHA DE LEITURA (e nao por
+    // acao do usuario) devem passar false — caso contrario uma leitura
+    // mal-sucedida apaga permanentemente todas as faixas e suas analises.
+    [[nodiscard]] bool replaceTracks (const juce::Array<Song>& songs,
+                                      bool allowRemovals = true);
 
     // Migracao transacional e idempotente do XML legado. Retorna o numero de
     // faixas importadas; retorna 0 e não importa nada se o banco ja contiver

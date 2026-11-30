@@ -431,17 +431,15 @@ void LibraryDatabase::recordError (int resultCode) const
 }
 
 //==============================================================================
-juce::Array<Song> LibraryDatabase::loadTracks()
+bool LibraryDatabase::loadTracks (juce::Array<Song>& out)
 {
-    juce::Array<Song> result;
-
     Statement s;
     if (! prepare (
             "SELECT id, path, content_hash, title, artist, album, genre, year, "
             "track_number, tagged_bpm, tagged_key, rating, duration_seconds, "
             "analysis_status, analysis_error FROM tracks",
             s))
-        return result;
+        return false;
 
     while (s.step())
     {
@@ -461,10 +459,18 @@ juce::Array<Song> LibraryDatabase::loadTracks()
         song.lengthInSeconds = s.columnDouble (12);
         song.analysisStatus = s.columnText (13);
         song.analysisError = s.columnText (14);
-        result.add (song);
+        out.add (song);
     }
 
     s.reset();
+    return true;
+}
+
+juce::Array<Song> LibraryDatabase::loadTracks()
+{
+    juce::Array<Song> result;
+    const bool ok = loadTracks (result);
+    juce::ignoreUnused (ok);
     return result;
 }
 
@@ -754,7 +760,7 @@ bool LibraryDatabase::replaceDetectedBeatGrid (juce::int64 trackId, const BeatGr
 }
 
 //==============================================================================
-bool LibraryDatabase::replaceTracks (const juce::Array<Song>& songs)
+bool LibraryDatabase::replaceTracks (const juce::Array<Song>& songs, bool allowRemovals)
 {
     if (! execute ("BEGIN"))
         return false;
@@ -768,7 +774,11 @@ bool LibraryDatabase::replaceTracks (const juce::Array<Song>& songs)
     // Remove do banco as faixas que sairam da playlist. As linhas de
     // analise/grade/onda delas caem pelo cascade da chave estrangeira; faixas
     // que permanecem na lista nao perdem suas linhas de analise.
-    if (ok)
+    //
+    // A1: esta e a unica parte destrutiva. E pulada quando o chamador diz que
+    // a lista pode ser vazia por falha de leitura — nunca apague o banco por
+    // causa de um SELECT que nao completou.
+    if (ok && allowRemovals)
     {
         Statement allPaths;
         if (! prepare ("SELECT path FROM tracks", allPaths))

@@ -1,0 +1,253 @@
+# Auditoria completa — djdeck
+
+**Data:** 2026-11-30 (Brasília) · **Revisão:** `main` @ `c038b55` · **Tag/release:** `v0.7.0`
+**Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
+
+> Metodologia: o código-fonte e os testes executados valem mais que checklists de plano e
+> texto de README. Todo item abaixo foi verificado contra o working tree; onde a
+> documentação diverge do código, o código prevalece e a divergência é registrada.
+
+---
+
+## 1. Resumo executivo
+
+O projeto está **funcionalmente estruturado e publicado**: `v0.7.0` com tag e Release no
+GitHub, árvore limpa, `main` sincronizada com `origin/main`, build de produção e suíte de
+200 testes verdes em Debug e Release. A base de código (≈16,2 mil linhas em 40 `.cpp` +
+52 headers) cobre dois decks, mixer, análise offline com ONNX, SQLite v3 e navegação de
+biblioteca — um escopo grande entregue em ~1 mês de commits.
+
+A auditoria encontrou, porém, um conjunto de defeitos que a documentação e os testes não
+revelam:
+
+- **1 caminho de perda irreversível de dados** (falha transitória de leitura do banco →
+  biblioteca inteira apagada no fechamento do app).
+- **1 defeito de áudio que afeta toda reprodução com EQ** (filtros IIR com estado
+  compartilhado entre os canais esquerdo e direito).
+- **3 controles anunciados como funcionais que não funcionam**: filtro passa-baixa/alta,
+  botão MASTER e PFL/CUE.
+- **2 recursos centrais desligados na prática**: cancelamento de análise e cache de análise.
+- **1 opção de build documentada que quebra a configuração** (`DJDECK_ENABLE_TESTS=OFF`).
+- **Cobertura ilusória**: 16 dos 40 `.cpp` do produto não são compilados no target de
+  testes — justamente a camada de integração (UI, TagLib, mixer) onde estão vários dos
+  defeitos acima — e 7 testes viram `SKIP` verde quando a faixa de áudio externa não
+  existe na máquina.
+
+A prioridade não é a próxima feature do roadmap: é fechar os buracos de correção e
+alinhar a documentação com o que o binário realmente faz.
+
+---
+
+## 2. Estado do repositório
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Branch / sincronia | ✅ `main` = `origin/main` = `c038b55` | `git rev-parse` e `git ls-remote origin refs/heads/main` |
+| Tag / Release | ✅ `v0.7.0` anotada em `c038b55`; Release publicado em 2026-11-30, sem assets binários | `git show v0.7.0`, GitHub API `releases/tags/v0.7.0` (id 462832792) |
+| Versão no código | ✅ `0.7.0` consistente | `CMakeLists.txt:3`, `Source/Main.cpp:24-25` (`versionNumber = 700`) |
+| Árvore de trabalho | ✅ limpa, `git diff --check` limpo | `git status --short` vazio |
+| Histórico | 106 commits, todos em 2026-11 | `git log --format=%ad` |
+| Higiene | ⚠️ 26 arquivos `.log` soltos na raiz (ignorados pelo git, mas poluem o checkout) | `ls *.log \| wc -l` |
+| Documentação | ⚠️ README diz CMake ≥ 3.22 e "Windows, macOS ou Linux"; o projeto exige CMake 3.25 e falha em `FATAL_ERROR` fora do Windows | `README.md:90,93` vs `CMakeLists.txt:1,89-94` |
+
+---
+
+## 3. Gates executados nesta auditoria
+
+| Gate | Comando | Resultado |
+|---|---|---|
+| Build do produto (Release) | `cmake --build Builds --config Release --target djdeck` | ✅ exit 0, `djdeck.exe` 11.223.040 bytes |
+| Build da suíte (Debug) | `cmake --build Builds --config Debug --target djdeck_tests` | ✅ exit 0 |
+| Suíte Debug | `Builds/Debug/djdeck_tests.exe` | ✅ exit 0 — **200 casos / 130.515 asserções**, zero SKIP |
+| Suíte Release | `Builds/Release/djdeck_tests.exe` | ✅ exit 0 — **200 casos / 130.515 asserções**, zero SKIP |
+| Configuração com testes desligados | `cmake -U DJDECK_ENABLE_TESTS -D DJDECK_ENABLE_TESTS=OFF ...` | ❌ exit 1 — `No TARGET 'djdeck_tests' has been created` (ver §6.1, A6) |
+| `git diff --check` | — | ✅ limpo |
+
+**Avisos de compilação do produto (não bloqueiam, mas merecem limpeza):**
+
+| Aviso | Local |
+|---|---|
+| `C4458` — declaração de `id` oculta membro da classe | `Source/DeckComponent.h:115` vs `:191` |
+| `C4834` — retorno `[[nodiscard]]` descartado | `Source/PlaylistComponent.cpp:718` e `:725` |
+| `C4189` — variável local `playlistId` nunca usada | `Source/PlaylistComponent.cpp:699` |
+
+> **Ressalva sobre "zero SKIPs":** o resultado acima vale nesta máquina, onde a faixa
+> externa `D:\Músicas\Dance 90\1. Freed From Desire (full vocals mixx).mp3` existe. Em
+> outro ambiente, 7 casos viram `SKIP` e a suíte continua reportando sucesso (ver M16).
+>
+> O aviso `C4834` não é apenas cosmético: `removeTrackFromPlaylist` e
+> `addTracksToPlaylist` devolvem `bool`, e o menu de contexto descarta o resultado —
+> uma falha de escrita no banco passa despercebida ao usuário.
+
+---
+
+## 4. Planos de record × código real
+
+| Plano | Checkboxes | Situação real |
+|---|---|---|
+| `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md` | 56/56 ✔ | **Entregue** na v0.7.0; código e testes confirmam |
+| `.hermes/plans/2026-11-10-layout-reformulation.md` | 52/52 ✔ | **Entregue**; `layout.json` → `LayoutConfig.hpp` no build |
+| `.hermes/plans/2026-11-21_143343-offline-ml-beat-grid-sqlite.md` | 7 marcados / 65 vazios | **Enganoso**: as caixas nunca foram atualizadas, mas Beat This!, SQLite, BeatGrid e AnalysisService existem e têm testes. O plano está **desatualizado**, não a implementação |
+| `.hermes/plans/2026-11-21_201500-key-lock-and-deck-sync.md` | 0/42 | **Não iniciado**: nenhum `TimeStretchAudioSource`, nenhum `DeckSyncController`, nenhum `signalsmith` no CMake ou no código |
+| `.hermes/plans/2026-11-21-lightweight-analysis.md` | sem checkboxes | Documento de análise, não plano executável |
+
+**Lição de auditoria:** os checkboxes do plano offline-ml mentem; o inventário foi feito
+por presença de símbolos e call sites, não por marcação.
+
+---
+
+## 5. O que já foi implantado
+
+| Item | Estado | Verificação |
+|---|---|---|
+| Dois decks independentes (Play/Pause + seek) | ✅ | `DeckPlayer.cpp`, slider de posição em `DeckComponent.cpp:50` |
+| Mixer, crossfade, gain, EQ de 3 bandas | ✅ | `MixerComponent.cpp`, `ChannelStripComponent.cpp:16-36`, `DeckPlayer.cpp:103-140` |
+| Pitch ±16% com resampling | ✅ (com ressalva) | `DeckComponent.cpp:39,444-457`; pitch altera a duração — ver §7 |
+| Waveforms mini e big com playhead sincronizado ao áudio audível | ✅ | `test_deck_sync.cpp`, `getAudiblePositionInSeconds()` |
+| Jog wheel com anel girando na batida, marcador vermelho e anel azul | ✅ | `JogWheelComponent.cpp`, `test_jog_wheel.cpp` |
+| Detecção de BPM (TagLib → DSP → `--.--`) e grade Linear/Dynamic editável | ✅ | `BpmDetector.cpp`, `BeatGrid.cpp`, `BeatGridEditor.cpp`, `test_beat_grid.cpp` |
+| Análise offline: Beat This! `small0`, tonalidade KeyNet, picos, persistência transacional | ✅ | `AnalysisService.cpp`, `TrackAnalysisPipeline.cpp`, `KeyAnalyzer.cpp`; 200 testes verdes |
+| Tabela Camelot canônica | ✅ | `MusicalKey.cpp`, `CamelotKeyComponent.cpp`, `test_key_analyzer.cpp` |
+| Biblioteca SQLite v3 com pastas/playlists, migração e CRUD virtual | ✅ | `LibraryDatabase.cpp` (1498 linhas), `test_library_database.cpp` |
+| Árvore Biblioteca/Playlists/Explorer com varredura assíncrona | ✅ | `LibraryTreeModel.cpp`, `TimeSliceThread` em `LibraryComponent.cpp` |
+| Filtro por nó (4 modos) e arraste multi-faixa | ✅ | `LibraryVisibleRows.h`, `test_view_mode.cpp`, `test_playlist_drag.cpp` |
+| Metadados via TagLib + adaptador Unicode no Windows | ✅ (Unicode não validado com faixa acentuada) | `TagLibReader.cpp`, `TagLibFileStream.cpp`; pendência em `ROADMAP.md:134` |
+| Regressão de acentuação da UI | ✅ | `test_ui_utf8.cpp` varre literais não-ASCII em `Source/` |
+| Config centralizada por JSON com codegen no build | ✅ | `tools/layout_codegen.py`, `cmake/LayoutCodegen.cmake` |
+| Release pública com screenshot atualizada | ✅ | GitHub API, `docs/screenshots/main-window.png` commitado em `c038b55` |
+
+---
+
+## 6. O que falta ou está quebrado
+
+### 6.1 Alto impacto
+
+| # | Achado | Evidência |
+|---|---|---|
+| A1 | **Risco de apagar toda a biblioteca.** Se `loadLibrary()` lança, o `catch(...)` faz `songs.clear()` (`PlaylistComponent.cpp:128-134`); o destrutor chama `saveLibrary()` (`:98-102`) → `replaceTracks(songs)` (`:190`) → `DELETE FROM tracks WHERE path = ?` para cada caminho do banco (`LibraryDatabase.cpp:783-805`). Um erro transitório de leitura na inicialização vira perda permanente das faixas ao fechar o app. | `PlaylistComponent.cpp:88-95,98-102,128-134,190`; `LibraryDatabase.cpp:771-819` |
+| A2 | **Crosstalk estéreo no EQ/filtro.** As mesmas instâncias `lowFilter`/`midFilter`/`highFilter`/`filterLowPass`/`filterHighPass` processam o canal 0 e depois o canal 1 dentro do mesmo bloco. `juce::IIRFilter` guarda `v1`/`v2` no objeto, então o canal direito herda o estado final do esquerdo. | `DeckPlayer.cpp:54-68`; JUCE `juce_IIRFilter.h:217` e `juce_IIRFilter.cpp:323-350` |
+| A3 | **Filtro passa-baixa/passa-alta não existe na UI.** `ChannelStripComponent.cpp:15-36` cria só TRIM, HIGH, MID e LOW; nenhum knob chama `DeckPlayer::setFilterAmount()`. O estágio LP/HP é código morto. README (`README.md:36`) e ROADMAP (`docs/ROADMAP.md:70`) afirmam que está funcionando. O diagrama no próprio header (`ChannelStripComponent.h:18`) desenha um knob FILTER que não é instanciado. | `ChannelStripComponent.cpp:15-36`; `DeckPlayer.cpp:259-262`; `README.md:3,36,81` |
+| A4 | **Cancelamento da análise não funciona.** `runJobFor()` copia o flag compartilhado para um `std::atomic` **local uma única vez** (`:165-168`) e passa essa cópia ao pipeline. `cancel()` escreve no flag compartilhado (`:114-115`), que ninguém volta a ler. Além disso `cancel()` não tem nenhum chamador no produto e nenhum teste o cobre. | `AnalysisService.cpp:104-116,165-177`; `TrackAnalysisPipeline.cpp:145,193,307` |
+| A5 | **Cache de análise nunca é consultado.** `LibraryDatabase::hasReusableAnalysis()` existe mas não tem call sites; toda verificação repetida redecodifica o arquivo. O ROADMAP afirma que "reabrir o app não repete análise válida" — o código não faz isso. A própria chave também está incompleta: `AnalysisCacheKey` guarda `modelId`, mas a comparação só checa `analyzer_version`, `model_version`, `file_size` e `file_mtime_ms` — **`content_hash` não participa**, apesar da decisão de arquitetura "Cache por conteúdo" (`ROADMAP.md:37`), então trocar o modelo ou alterar o arquivo mantendo tamanho/mtime reaproveita um resultado velho. | `LibraryDatabase.cpp:1165-1191`, `.h:28-35,186-189`; `AnalysisService.cpp:284-294`; `ROADMAP.md:37` |
+| A6 | **`-DJDECK_ENABLE_TESTS=OFF` quebra a configuração.** O `add_custom_command(TARGET djdeck_tests POST_BUILD ...)` está fora do `if (DJDECK_ENABLE_TESTS)` (que fecha na linha 421). **Reproduzido no projeto real:** `cmake -U DJDECK_ENABLE_TESTS -D DJDECK_ENABLE_TESTS=OFF` → `CMake Error at CMakeLists.txt:425 (add_custom_command): No TARGET 'djdeck_tests' has been created in this directory.` / `Configuring incomplete` / exit 1. O mesmo padrão reproduz em projeto mínimo independente. | `CMakeLists.txt:284,293,421,425` |
+
+### 6.2 Impacto médio
+
+| # | Achado | Evidência |
+|---|---|---|
+| M1 | **Botão MASTER é decorativo.** `onMasterToggled` é disparado pelo header, mas nunca recebe handler; nenhum código lê `isMasterActive()`. O SYNC usa sempre o outro deck como referência, sem noção de master. | `DeckHeaderComponent.cpp:97-101`, `.h:56-61`; `MainComponent.cpp:164-193` (só liga `onSyncToggled`) |
+| M2 | **PFL/CUE não roteia áudio.** No mixer, `cueButton` nunca recebe `addListener` e `setCueActive()` não tem chamadores; no deck, `setCue()` só escreve `cueActive`, que `getNextAudioBlock()` nunca lê. Não há segunda saída de áudio. | `ChannelStripComponent.cpp:38-44,63-66`; `DeckPlayer.cpp:229-231`, `:37-81`; `DeckPlayer.h:200` |
+| M3 | **Falhas de abertura do banco da worker são ignoradas**; todos os `updateAnalysisStatus` são descartados com `(void)`. Se a conexão falhar, a faixa fica presa em `queued`/`analyzing` sem erro na UI. | `AnalysisService.cpp:63-71,173,183,192,205` |
+| M4 | **Falha de abertura do banco da GUI só vai para o log**: a aplicação continua com `libraryDb` fechado e a biblioteca aparece vazia, sem aviso. | `MainComponent.cpp:44-50`; `LibraryDatabase.cpp:150-196,434-444` |
+| M5 | **`key_camelot` gravado mas nunca lido de volta.** `loadTracks()` seleciona `tagged_key`, não `analysis_results.key_camelot`; após reabrir, `Song::keyCamelot` fica vazio e a coluna Tonalidade cai no fallback. | `LibraryDatabase.cpp:439-443` vs `:978-1003`; `PlaylistColumns.cpp:42-43` |
+| M6 | **Importação não atualiza `visibleRows`.** Os caminhos do botão e do drag chamam `playlistTable.updateContent()` mas não `rebuildVisibleRows()`; como `getNumRows()` retorna `visibleRows.size()`, faixas novas não aparecem até troca de vista/refresh. | `PlaylistComponent.cpp:433-449,461-474,223-225,152-172` |
+| M7 | **Grades vazias persistidas no fallback DSP.** `persistAnalysisResult` grava `MemoryBlock`s de tamanho zero em `detected_grid`/`active_grid` quando não há beats; a linha existe mas é indecodificável. | `LibraryDatabase.cpp:1024-1026,1049-1060`; `:302-303`; `:588-616` |
+| M8 | **`sortOrderChanged()` é inerte:** ignora coluna e direção e só redesenha. As colunas são criadas com flags de ordenação, então o usuário vê o indicador mas a ordem nunca muda. | `PlaylistComponent.cpp:410-413`; `PlaylistColumns.cpp:9-16` |
+| M9 | **Resultados de escrita do banco descartados no menu de contexto**, além dos `catch(...)` vazios em carregamento/salvamento. | `PlaylistComponent.cpp:88-95,128-134,190-191`; avisos `C4834` |
+| M10 | **Plataformas anunciadas não funcionam.** `CMakeLists.txt:89-94` emite `FATAL_ERROR` fora de Windows x64/MSVC, mas o README ensina a compilar no Linux/macOS e lista `libasound2-dev` etc. | `README.md:93,116-140` vs `CMakeLists.txt:89-94` |
+| M11 | **Aviso `C4458`** em `DeckComponent.h:115` (parâmetro `id` sombreia o membro `DeckComponent::id` em `:191`). | Build Release |
+| M12 | **Curva constant-power do crossfader não vale na partida.** O construtor de `CrossfaderComponent` calcula os ganhos (`:21`) mas não dispara `onGainsChanged`; `MixerComponent` registra o callback só depois (`:21-27`). Até o primeiro movimento do fader, os dois decks ficam com `crossfadeGain = 1.0` em vez de ≈0,707 no centro — risco de clipping na saída. | `CrossfaderComponent.cpp:21,38-49`; `MixerComponent.cpp:21-27`; `DeckPlayer.h:206` |
+| M13 | **Data race no ganho:** `applyGain()` escreve `transportSource.setGain()` na thread da GUI; no JUCE 9 `setGain` faz `gain = newGain;` **sem lock**, e a thread de áudio lê esse mesmo float a cada bloco. | `DeckPlayer.cpp:144-155`; JUCE `juce_AudioTransportSource.cpp` (`setGain` sem `ScopedLock` vs. leitura em `applyGainRamp`) |
+| M14 | **O target de testes não depende do codegen.** `djdeck_layout_codegen()` é chamada em `CMakeLists.txt:191`, antes de `djdeck_tests` existir (`:301`); o `if (TARGET djdeck_tests)` em `LayoutCodegen.cmake:55` avalia falso — a dependência pretendida pelo comentário das linhas 50-54 nunca é criada. Testes podem compilar contra `LayoutConfig.hpp` obsoleto. | `CMakeLists.txt:191,301`; `cmake/LayoutCodegen.cmake:50-57` |
+| M15 | **16 `.cpp` do produto não entram no target de testes** — `PlaylistComponent`, `MainComponent`, `DeckComponent`, `MixerComponent`, `ChannelStripComponent`, `LibraryComponent`, `TagLibReader`, `TagLibFileStream`, `VUMeterComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `BigWaveformsComponent`, `GlobalHeaderComponent`, `KnobComponent`, `RekordboxLookAndFeel`, `Main`. É exatamente a camada de integração que concentra os defeitos acima. | Comparação `Source/*.cpp` × `CMakeLists.txt:301-365` |
+| M16 | **Testes degradam para SKIP verde fora desta máquina.** `test_waveform.cpp` tem 6 pontos de `SKIP(...)` quando não encontra a faixa real em `D:/Músicas/...`; `test_analysis_pipeline.cpp` tem mais um. Numa máquina sem esse arquivo a suíte continua "verde" com 7 casos sem cobertura real. | `tests/test_waveform.cpp:114,135,171,197,221,250`; `tests/test_analysis_pipeline.cpp:181-220` |
+| M17 | **Arquivos de teste são listados à mão** (20 entradas), enquanto os fontes do produto usam glob: um `tests/test_*.cpp` novo entra no repositório e nunca na suíte, sem aviso. | `CMakeLists.txt:193-196` (glob) vs `:301-365` (lista manual) |
+
+### 6.3 Baixo impacto / dívida técnica
+
+- `BpmDetector::detectAsync()` roda a FFT dentro de `MessageManager::callAsync` — bloqueia a UI apesar do nome; além disso não tem chamadores no produto (`BpmDetector.cpp:413-429`).
+- **VU mede pico, mas o código e os comentários dizem RMS**: a leitura em dB usa `buffer.getMagnitude()`, não RMS (`DeckPlayer.cpp:74-80` vs `:74` e `DeckPlayer.h:251`).
+- **Ao alternar passa-baixa ↔ passa-alta**, só o filtro ativo recebe coeficientes novos; o inativo retém `v1`/`v2` antigos e pode estalar ao ser reativado (`DeckPlayer.cpp:121-134`, `:64-67`).
+- **SYNC é one-shot e limitado a ±16%**: não acompanha mudanças posteriores de tempo e falha quando a diferença de BPM exige pitch acima de 16%, embora o motor aceite até 2.0× (`MainComponent.cpp:171-189`; `DeckComponent.cpp:480-484`; `DeckPlayer.cpp:272-277`).
+- **O header gerado vive na árvore de fontes e é versionado** (`Source/LayoutConfig.hpp`): qualquer mudança em `layout.json` suja um arquivo rastreado (`cmake/LayoutCodegen.cmake:27`).
+- **26 `.log` na raiz** com resultado defasado (`final_tests.log` registra 197 casos/130.505 asserções; o verificado hoje é 200/130.515) — e `.gitignore:52` ignora `*.log`, então o git nunca sinaliza a limpeza.
+- **A versão é duplicada manualmente em 4 lugares** (`CMakeLists.txt:3`, `Source/Main.cpp:24-25`, `README.md:222`, `CHANGELOG.md:10`) — coerentes hoje, sem fonte única.
+- APIs sem uso no produto: `updateTrackMetadata`, `loadAnalysisResult`, `drawRating`, `addFolderChildren`, `moveFolder`, `AnalysisService::cancel`, `hasReusableAnalysis`, `setFilterAmount`, `getFilterAmount`, `getCrossfadeGain`, entre outras.
+- Handlers vazios: `MainComponent::buttonClicked()` (`MainComponent.cpp:430-433`) e `MixerComponent::sliderValueChanged()` (`MixerComponent.cpp:39-42`).
+- `absolutePath` percorre `submit → runJobFor → runPipeline` sem ser usado pelo pipeline.
+- Runner de testes escreve marcadores de estágio no `stderr` a cada execução (`tests/main.cpp:42,48,53`).
+- 26 arquivos `.log` de diagnóstico na raiz do checkout.
+
+---
+
+## 7. Funcionalidades ausentes (fora do que está quebrado)
+
+| Item | Situação | Origem |
+|---|---|---|
+| **Key Lock / Master Tempo** (tempo muda, tom preservado) | ❌ Ausente. Plano completo (42 passos) sem execução; nenhum `signalsmith` no build | `.hermes/plans/2026-11-21_201500-key-lock-and-deck-sync.md` |
+| **Sincronização de fase e sync contínuo** | ❌ Ausente. O SYNC atual só iguala o tempo uma vez, no clique; `getEffectiveBpm()` não tem listener para reagir a mudanças no outro deck | `MainComponent.cpp:164-193`; nenhum `DeckSyncController` |
+| **Interpolação de pitch com duração constante** | ❌ Ausente — hoje é resampling simples | `ROADMAP.md:54-56` |
+| **Fonte customizada (open source)** | ❌ Ausente. Código pede "Inter" pelo nome, mas nenhum `.ttf`/`.otf` é distribuído | `DeckHeaderComponent.cpp:108` etc.; `ROADMAP.md:53` |
+| **Espectro / power spectrum em tempo real** | ❌ Ausente | `ROADMAP.md:83-84` |
+| **Segunda saída de áudio (PFL/fone)** | ❌ Ausente | `README.md:267`; `ROADMAP.md:63-64` (DVS fora de escopo) |
+| **Hot cue persistente** | ❌ Ausente — posições vivem só em memória | `ROADMAP.md:138-140` |
+| **Colunas BPM e Tom na tabela da playlist** | ❌ Ausentes — BPM/Key aparecem só no deck e no payload de drag | `ROADMAP.md:130-133`; `PlaylistColumns.cpp:9-16` |
+| **Validação de caminhos Unicode no Windows** | ⚠️ Adaptador `_wfopen` existe, mas não há teste com faixa em caminho acentuado | `ROADMAP.md:134-137` |
+| **DVS / vinyl control / timecode** | ⛔ Decisão explícita de fora do escopo | `ROADMAP.md:39-45,218-220` |
+
+---
+
+## 8. Próximo incremento recomendado (um item)
+
+**Corrigir o caminho de perda de biblioteca (A1).** Antes de qualquer feature nova: evitar
+que `~PlaylistComponent()` chame `saveLibrary()`/ `replaceTracks()` quando a carga falhou
+(ou quando `songs` está vazia por erro). É a única falha capaz de destruir irrecuperavelmente
+o dado do usuário; a correção é local, tem baixo risco e pode ser protegida por um teste de
+regressão que simule exceção em `loadLibrary()` e verifique que o banco continua com as
+faixas. Depois disso, o par A2+A3 (estéreo + filtro) é o próximo bloco natural, pois afeta
+toda reprodução com EQ e hoje contradiz a documentação.
+
+---
+
+## 9. O que NÃO foi verificado
+
+- **Confirmação visual na tela.** Não houve inspeção da janela em execução nesta sessão;
+  a verificação foi em nível de código, build, testes e bytes entregues à UI. Itens como o
+  botão FILTER e o MASTER foram classificados por ausência de call sites, não por captura
+  de tela.
+- **Comportamento de áudio ao ouvido.** O crosstalk (A2) foi medido numericamente num probe
+  (§10), mas não ouvido em alto-falantes/fones — a diferença L–R de 0,357 é na amplitude do
+  sinal processado, não uma medição acústica.
+- **Licença dos dados de treino** dos modelos, assinalada como pendente no ROADMAP.
+
+---
+
+## 10. Verificação independente por execução (probes)
+
+Para responder "o código está realmente com esses problemas?", os achados verificáveis em
+runtime foram **reprovados com um arquivo temporário de testes** ligado ao target
+`djdeck_tests`. Os probes rodaram, imprimiram medições e foram removidos em seguida —
+o repositório foi restaurado ao estado original (apenas este relatório permanece novo).
+
+| Achado | Método | Resultado executado | Veredito |
+|---|---|---|---|
+| **A1** | Banco com 3 faixas → `replaceTracks({})`, exatamente o que o destrutor faz | `replaceTracks(vazio) -> true \| tracks antes=3 depois=0` | ✅ **Confirmado** — a lista vazia apaga as faixas |
+| **A2** | Mesmo sinal em L e R, EQ `-6 dB`, coeficientes e loop copiados de `DeckPlayer.cpp:54-68,111-118` | instância compartilhada: **diff L–R = 0,357169**; uma instância por canal: **0**; controle com EQ 0 dB: **0** | ✅ **Confirmado e quantificado** — o defeito só aparece com EQ ativo |
+| **A4** | Pipeline de teste faz polling do `shouldCancel`; `cancel()` chamado com o job já rodando | `polls antes=37 depois=92`; pipeline **NUNCA** viu o cancelamento | ✅ **Confirmado** |
+| **M12** | Dois `DeckPlayer` + `CrossfaderComponent`, callback registrado como em `MixerComponent`, sem mover o fader | componente = **0,707107 / 0,707107**; decks = **1,0 / 1,0** | ✅ **Confirmado** |
+| **A6** | Configure real com `-U DJDECK_ENABLE_TESTS -D DJDECK_ENABLE_TESTS=OFF` | exit 1, `No TARGET 'djdeck_tests' has been created` | ✅ **Confirmado** |
+| **A3** | Todas as ocorrências de `setFilterAmount` | 2 (declaração + definição), **zero chamadas** | ✅ Confirmado |
+| **A5** | Todas as ocorrências de `hasReusableAnalysis` | 2 (declaração + definição), **zero chamadas** | ✅ Confirmado |
+| **M1** | Todas as ocorrências de `onMasterToggled` | 3 (declaração + disparo protegido); **zero atribuições de handler** | ✅ Confirmado |
+| **M2** | Leituras de `cueActive` | 1 (`isCue()`), usado só em `test_deckplayer.cpp`; **zero no caminho de áudio** | ✅ Confirmado |
+| **M6** | Call sites de `rebuildVisibleRows()` | só `loadLibrary`, `catch`, `setView` e `refresh`; **nenhum na importação** | ✅ Confirmado |
+| **M8** | Corpo de `sortOrderChanged()` | parâmetros descartados, só `updateContent()` | ✅ Confirmado |
+| — | Suspeita levantada durante a verificação: as factories de shelf/peak esperariam dB | `IIRCoefficients::makeLowShelf` recebe `gainFactor` **linear**; `decibelsToGain()` do `DeckPlayer` está **correto** | ❌ **Falso positivo descartado** |
+
+**Ressalva importante sobre o A1 (precisão do gatilho):** o *mecanismo* destrutivo está provado,
+mas o gatilho é mais estreito do que a frase original do relatório sugeria. O JUCE raramente
+lança exceções, então o `catch(...)` de `loadLibrary()` dificilmente dispara; o caminho
+realista é `LibraryDatabase::loadTracks()` devolver um array vazio porque o `SELECT` falhou
+em uma conexão já aberta (sem lançar), seguido de `saveLibrary()` no destrutor. Quando a
+abertura do banco falha, `saveLibrary()` sai cedo (`isOpen() == false`) e **não** apaga nada.
+A severidade alta se mantém pela consequência irreversível, mas a descrição correta é
+"falha de leitura em banco aberto", não "qualquer exceção".
+
+**Correção de contagem (M16):** existem **12** pontos de `SKIP` na suíte; **7** dependem da
+faixa de áudio externa (6 em `test_waveform.cpp` + 1 em `test_analysis_pipeline.cpp`) —
+que é o número que o relatório cita. Os outros 5 dependem de modelos ONNX, copiados pelo
+post-build, e não disparam num build normal.
+
+**Estado após a verificação:** `git status` mostra apenas `reports/auditoria-2026-11-30.md`
+como novo; `CMakeLists.txt` e `tests/` foram restaurados; a suíte reconstruída voltou a
+**200 casos / 130.515 asserções, exit 0**.

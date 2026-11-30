@@ -118,6 +118,11 @@ private:
     // Conexao GUI do banco (propriedade do MainComponent).
     LibraryDatabase& libraryDb;
 
+    // A1: so e seguro deixar `replaceTracks` remover linhas do banco quando
+    // a leitura anterior realmente completou. Uma leitura falha devolve um
+    // array vazio que, sem este guard, apagaria toda a biblioteca no fechamento.
+    bool libraryReadSucceeded = false;
+
     // Servico de analise offline (Task 8).
     AnalysisService& analysisService;
 

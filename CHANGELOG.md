@@ -7,6 +7,35 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.7.1] — 2026-11-30
+
+Hotfixes de integridade de dados, áudio e configuração de build resultantes da auditoria de 2026-11-30.
+
+### Corrigido
+
+- **A1 — risco de perda irreversível da biblioteca.** `LibraryDatabase::replaceTracks` agora
+  aceita `allowRemovals`; quando é `false` a cláusula `DELETE` é pulada. O
+  `PlaylistComponent` só permite remoções quando `loadTracks(out)` reportou leitura
+  bem-sucedida (`libraryReadSucceeded`). Antes, uma leitura falha devolvia um array vazio
+  e o `saveLibrary()` do destrutor apagava todas as faixas e, por cascata, suas análises.
+- **A2 — crosstalk estéreo no EQ/filtro.** `DeckPlayer` passou a ter um conjunto de
+  `IIRFilter` por canal (`eqFilters[2]`). `juce::IIRFilter` mantém estado `v1/v2` no
+  objeto; reutilizar a mesma instância em L e R fazia o canal direito herdar o
+  histórico do esquerdo. Com sinal idêntico em L/R e EQ em −6 dB, a diferença entre
+  canais caiu de `0.01616` para `< 1e-5`. A troca LP/HP também reseta o estado do
+  filtro que ficou inativo.
+- **A6 — build com testes desligados.** O `add_custom_command(TARGET djdeck_tests ...)`
+  foi movido para dentro de `if(DJDECK_ENABLE_TESTS)`. Configurar com
+  `-DDJDECK_ENABLE_TESTS=OFF` falhava com `No TARGET 'djdeck_tests' has been created`.
+
+### Adicionado
+
+- Testes de regressão em `tests/test_hotfix.cpp`: proteção contra apagar o banco com
+  lista vazia, remoção explícita ainda funcional, falha de leitura reportada e
+  isolamento estéreo do EQ com sinal idêntico em L/R.
+
+---
+
 ## [0.7.0] — 2026-11-29
 
 Primeira release com navegação real da biblioteca: árvore persistida, filtros por nó e arraste multi-faixa para playlists.
@@ -454,6 +483,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.7.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.1
 [0.7.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.0
 [0.6.4]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.4
 [0.6.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.6.3
