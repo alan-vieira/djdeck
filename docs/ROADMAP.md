@@ -10,7 +10,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.7.0` — navegação real da biblioteca com persistência em SQLite, filtros por nó e arraste multi-faixa para playlists; corrige também os rótulos da árvore e o drop de seleções múltiplas.
+> **Release atual:** `v0.7.1` — hotfixes de integridade resultantes da auditoria de código de 2026-11-30: a biblioteca não é mais apagada quando a leitura inicial do banco falha (A1), o EQ não compartilha estado entre os canais esquerdo e direito (A2) e o projeto volta a configurar e compilar com `-DDJDECK_ENABLE_TESTS=OFF` (A6).
+>
+> **Release anterior:** `v0.7.0` — navegação real da biblioteca com persistência em SQLite, filtros por nó e arraste multi-faixa para playlists; corrige também os rótulos da árvore e o drop de seleções múltiplas.
 >
 > **Release anterior:** `v0.6.4` — ajustes de interface sobre a v0.6.3: marcador
 > do jog correndo na calha preta, grade de beats apenas na big waveform, botão
@@ -163,6 +165,16 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correções da v0.7.1 (hotfixes da auditoria de 2026-11-30):**
+
+- [x] A1 — `replaceTracks(allowRemovals)` só executa o `DELETE` quando a leitura inicial da biblioteca completou; `loadTracks(out)` reporta a falha explicitamente
+- [x] A2 — conjunto de `IIRFilter` por canal no `DeckPlayer` (`eqFilters[2]`): o canal direito não herda o estado `v1/v2` do esquerdo
+- [x] A3 (parcial) — o estado do filtro que fica inativo é resetado ao trocar entre passa-baixa e passa-alta
+- [x] A6 — o `POST_BUILD` de `djdeck_tests` está dentro de `if(DJDECK_ENABLE_TESTS)`; configurar e compilar com testes desligados funciona
+- [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
+- [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`
+- [ ] Demais achados da auditoria (A3 completo, A4, A5, M1, M2, M12 e os outros de severidade média) continuam abertos — ver `reports/auditoria-2026-11-30.md`
 
 **Entregues da v0.7.0 (navegação da biblioteca):**
 

@@ -34,6 +34,12 @@ Hotfixes de integridade de dados, áudio e configuração de build resultantes d
   lista vazia, remoção explícita ainda funcional, falha de leitura reportada e
   isolamento estéreo do EQ com sinal idêntico em L/R.
 
+### Verificação
+
+- Suíte Catch2: **204 casos / 130.535 asserções**, zero falhas, zero SKIPs, em Debug e Release.
+- Configure e build do produto com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0.
+- `git diff --check` limpo; árvore de trabalho limpa.
+
 ---
 
 ## [0.7.0] — 2026-11-29

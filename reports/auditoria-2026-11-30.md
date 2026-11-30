@@ -1,6 +1,11 @@
 # Auditoria completa — djdeck
 
 **Data:** 2026-11-30 (Brasília) · **Revisão:** `main` @ `c038b55` · **Tag/release:** `v0.7.0`
+
+> **Nota de estado:** este relatório é a fotografia de `c038b55` (`v0.7.0`); as
+> contagens de testes citadas aqui valem para aquele commit. Os achados **A1, A2 e A6**
+> foram corrigidos na `v0.7.1` (commit `dd96b1f`) — ver `CHANGELOG.md`. Os demais
+> achados continuam abertos.
 **Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
 
 > Metodologia: o código-fonte e os testes executados valem mais que checklists de plano e
