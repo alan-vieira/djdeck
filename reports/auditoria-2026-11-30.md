@@ -10,6 +10,9 @@
 > A `v0.7.1` também removeu a **higiene** apontada na seção 2 (os 26 `.log` da
 > raiz), os **relatórios por tarefa** em `reports/` (com os achados ainda abertos
 > preservados na seção 11) e as **tags de tarefa legadas** da suíte.
+>
+> A **seção 12** traz o estado de cada achado depois da v0.7.1, re-verificado
+> contra o código atual (`69c9b7a`) em vez do snapshot `c038b55` auditado.
 **Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
 
 > Metodologia: o código-fonte e os testes executados valem mais que checklists de plano e
@@ -152,7 +155,7 @@ por presença de símbolos e call sites, não por marcação.
 | M6 | **Importação não atualiza `visibleRows`.** Os caminhos do botão e do drag chamam `playlistTable.updateContent()` mas não `rebuildVisibleRows()`; como `getNumRows()` retorna `visibleRows.size()`, faixas novas não aparecem até troca de vista/refresh. | `PlaylistComponent.cpp:433-449,461-474,223-225,152-172` |
 | M7 | **Grades vazias persistidas no fallback DSP.** `persistAnalysisResult` grava `MemoryBlock`s de tamanho zero em `detected_grid`/`active_grid` quando não há beats; a linha existe mas é indecodificável. | `LibraryDatabase.cpp:1024-1026,1049-1060`; `:302-303`; `:588-616` |
 | M8 | **`sortOrderChanged()` é inerte:** ignora coluna e direção e só redesenha. As colunas são criadas com flags de ordenação, então o usuário vê o indicador mas a ordem nunca muda. | `PlaylistComponent.cpp:410-413`; `PlaylistColumns.cpp:9-16` |
-| M9 | **Resultados de escrita do banco descartados no menu de contexto**, além dos `catch(...)` vazios em carregamento/salvamento. | `PlaylistComponent.cpp:88-95,128-134,190-191`; avisos `C4834` |
+| M9 | **Resultados de escrita do banco descartados no menu de contexto**, além dos `catch(...)` vazios em carregamento/salvamento. **Parcialmente resolvido na v0.7.1**: `saveLibrary()` agora loga a falha (`DBG`) em vez de `ignoreUnused(replaced)`; o `catch(...)` do construtor e o descarte no menu de contexto continuam. | `PlaylistComponent.cpp:88-95,130-136,190-197`; avisos `C4834` |
 | M10 | **Plataformas anunciadas não funcionam.** `CMakeLists.txt:89-94` emite `FATAL_ERROR` fora de Windows x64/MSVC, mas o README ensina a compilar no Linux/macOS e lista `libasound2-dev` etc. | `README.md:93,116-140` vs `CMakeLists.txt:89-94` |
 | M11 | **Aviso `C4458`** em `DeckComponent.h:115` (parâmetro `id` sombreia o membro `DeckComponent::id` em `:191`). | Build Release |
 | M12 | **Curva constant-power do crossfader não vale na partida.** O construtor de `CrossfaderComponent` calcula os ganhos (`:21`) mas não dispara `onGainsChanged`; `MixerComponent` registra o callback só depois (`:21-27`). Até o primeiro movimento do fader, os dois decks ficam com `crossfadeGain = 1.0` em vez de ≈0,707 no centro — risco de clipping na saída. | `CrossfaderComponent.cpp:21,38-49`; `MixerComponent.cpp:21-27`; `DeckPlayer.h:206` |
@@ -166,16 +169,15 @@ por presença de símbolos e call sites, não por marcação.
 
 - `BpmDetector::detectAsync()` roda a FFT dentro de `MessageManager::callAsync` — bloqueia a UI apesar do nome; além disso não tem chamadores no produto (`BpmDetector.cpp:413-429`).
 - **VU mede pico, mas o código e os comentários dizem RMS**: a leitura em dB usa `buffer.getMagnitude()`, não RMS (`DeckPlayer.cpp:74-80` vs `:74` e `DeckPlayer.h:251`).
-- **Ao alternar passa-baixa ↔ passa-alta**, só o filtro ativo recebe coeficientes novos; o inativo retém `v1`/`v2` antigos e pode estalar ao ser reativado (`DeckPlayer.cpp:121-134`, `:64-67`).
+- ✅ **Resolvido na v0.7.1** — ao alternar passa-baixa ↔ passa-alta, o estado do filtro que fica inativo é resetado (`DeckPlayer.cpp`, `updateFilterCoefficientsIfNeeded`).
 - **SYNC é one-shot e limitado a ±16%**: não acompanha mudanças posteriores de tempo e falha quando a diferença de BPM exige pitch acima de 16%, embora o motor aceite até 2.0× (`MainComponent.cpp:171-189`; `DeckComponent.cpp:480-484`; `DeckPlayer.cpp:272-277`).
 - **O header gerado vive na árvore de fontes e é versionado** (`Source/LayoutConfig.hpp`): qualquer mudança em `layout.json` suja um arquivo rastreado (`cmake/LayoutCodegen.cmake:27`).
-- **26 `.log` na raiz** com resultado defasado (`final_tests.log` registra 197 casos/130.505 asserções; o verificado hoje é 200/130.515) — e `.gitignore:52` ignora `*.log`, então o git nunca sinaliza a limpeza.
+- ✅ **Resolvido na v0.7.1** — os 26 `.log` da raiz foram apagados (artefatos de execuções antigas, já ignorados por `.gitignore:52`).
 - **A versão é duplicada manualmente em 4 lugares** (`CMakeLists.txt:3`, `Source/Main.cpp:24-25`, `README.md:222`, `CHANGELOG.md:10`) — coerentes hoje, sem fonte única.
 - APIs sem uso no produto: `updateTrackMetadata`, `loadAnalysisResult`, `drawRating`, `addFolderChildren`, `moveFolder`, `AnalysisService::cancel`, `hasReusableAnalysis`, `setFilterAmount`, `getFilterAmount`, `getCrossfadeGain`, entre outras.
 - Handlers vazios: `MainComponent::buttonClicked()` (`MainComponent.cpp:430-433`) e `MixerComponent::sliderValueChanged()` (`MixerComponent.cpp:39-42`).
 - `absolutePath` percorre `submit → runJobFor → runPipeline` sem ser usado pelo pipeline.
 - Runner de testes escreve marcadores de estágio no `stderr` a cada execução (`tests/main.cpp:42,48,53`).
-- 26 arquivos `.log` de diagnóstico na raiz do checkout.
 
 ---
 
@@ -198,13 +200,22 @@ por presença de símbolos e call sites, não por marcação.
 
 ## 8. Próximo incremento recomendado (um item)
 
-**Corrigir o caminho de perda de biblioteca (A1).** Antes de qualquer feature nova: evitar
-que `~PlaylistComponent()` chame `saveLibrary()`/ `replaceTracks()` quando a carga falhou
-(ou quando `songs` está vazia por erro). É a única falha capaz de destruir irrecuperavelmente
-o dado do usuário; a correção é local, tem baixo risco e pode ser protegida por um teste de
-regressão que simule exceção em `loadLibrary()` e verifique que o banco continua com as
-faixas. Depois disso, o par A2+A3 (estéreo + filtro) é o próximo bloco natural, pois afeta
-toda reprodução com EQ e hoje contradiz a documentação.
+**A1 foi corrigido na v0.7.1** (`LibraryDatabase::replaceTracks(allowRemovals)` +
+`loadTracks(out)` + guard `libraryReadSucceeded` no `PlaylistComponent`, com teste de
+regressão em `tests/test_hotfix.cpp`).
+
+**Próximo bloco recomendado: A3 + A4 + A5.** São os três que ainda contradizem
+diretamente o README/ROADMAP e afetam comportamento visível ao usuário:
+
+1. **A3** — criar o knob de filtro passa-baixa/alta na UI (o estágio LP/HP já existe no
+   `DeckPlayer` e está pronto para ser conectado) ou remover as promessas da documentação.
+2. **A4** — fazer `cancel()` chegar ao pipeline (o flag precisa ser lido no loop, não
+   copiado uma vez) e ligar o cancelamento a um caminho do produto.
+3. **A5** — consultar `hasReusableAnalysis()` antes de reprocessar e completar a chave de
+   cache com `content_hash`.
+
+**Depois:** M12 (disparar `onGainsChanged` na inicialização do crossfader — correção de uma
+linha) e M16 (os 7 testes que viram SKIP verde sem o MP3 externo).
 
 ---
 
@@ -260,7 +271,6 @@ post-build, e não disparam num build normal.
 **Estado após a verificação:** `git status` mostra apenas `reports/auditoria-2026-11-30.md`
 como novo; `CMakeLists.txt` e `tests/` foram restaurados; a suíte reconstruída voltou a
 **200 casos / 130.515 asserções, exit 0**.
-
 ---
 
 ## 11. Achados herdados dos relatórios por tarefa (removidos na v0.7.1)
@@ -277,3 +287,52 @@ preservados aqui:
 
 O terceiro achado do relatório original (o `.onnx` tem `sha256` no manifesto e o `.pt` de
 18,8 MB fica fora do git) foi verificado como **conforme** ao desenho atual e não exige ação.
+
+---
+
+## 12. Estado dos achados após a v0.7.1 (re-verificado em `69c9b7a`)
+
+Todos os achados abertos foram **re-verificados contra o código atual** — não contra o
+snapshot `c038b55` auditado — por contagem de call sites e releitura dos trechos citados.
+
+### Resolvidos
+
+| Achado | Como | Verificação |
+|---|---|---|
+| **A1** | `replaceTracks(allowRemovals)` + `loadTracks(out)` + guard `libraryReadSucceeded` | `tests/test_hotfix.cpp` — banco com 3 faixas sobrevive à lista vazia |
+| **A2** | `ChannelEq eqFilters[2]` — um conjunto de `IIRFilter` por canal | diff L–R com sinal idêntico: **0,01616 → < 1e-5** |
+| **A6** | `POST_BUILD` movido para dentro de `if(DJDECK_ENABLE_TESTS)` | configure **e** build com testes OFF: exit 0 |
+| Estado `v1/v2` do filtro inativo (§6.3) | reset ao trocar LP↔HP | `DeckPlayer.cpp`, `updateFilterCoefficientsIfNeeded()` |
+| 26 `.log` na raiz (§6.3) | apagados | `ls *.log` → 0 |
+| Tags de tarefa legadas na suíte | removidas (42 substituições) | `--list-tags` → nenhuma tag `Task*` |
+
+### Parcialmente resolvido
+
+- **M9** — `saveLibrary()` agora loga a falha (`DBG`) em vez de `ignoreUnused(replaced)`;
+  o `catch(...)` do construtor e o descarte no menu de contexto continuam.
+
+### Confirmados ainda abertos (evidência atual)
+
+| Achado | Evidência em `69c9b7a` |
+|---|---|
+| **A3** | `setFilterAmount` → só `DeckPlayer.cpp:285` (definição) e `DeckPlayer.h:73` (declaração). **Zero chamadas.** |
+| **A4** | `AnalysisService::cancel` → só `AnalysisService.cpp:104` e `.h:45`. **Zero chamadores**; o flag ainda é copiado uma única vez. |
+| **A5** | `hasReusableAnalysis` → só `LibraryDatabase.cpp:1175` e `.h:201`. **Zero chamadas**; `content_hash` segue fora da chave. |
+| **M1** | `onMasterToggled` → disparado em `DeckHeaderComponent.cpp:99-100`, declarado em `.h:61`. **Nunca recebe handler.** |
+| **M2** | `cueActive` escrito em `DeckPlayer.cpp:255` e lido só por `isCue()`; `setCueActive` (`ChannelStripComponent.cpp:63`) **sem chamadores**. |
+| **M3** | `workerDb.open (databaseFile);` (`AnalysisService.cpp:70`) — **retorno ignorado**. |
+| **M4** | `MainComponent.cpp:44-46` — falha de abertura **só vai para o log**, o app segue com a biblioteca vazia. |
+| **M5** | `loadTracks` seleciona `tagged_key` (`LibraryDatabase.cpp:439`), nunca `analysis_results.key_camelot`. |
+| **M6** | `rebuildVisibleRows()` em 128, 135, 146, 151 — **nenhum** nos caminhos de importação (450, 476 só chamam `updateContent()`). |
+| **M7** | `detected_grid`/`active_grid` continuam `BLOB NOT NULL` com escrita de bloco vazio. |
+| **M8** | `PlaylistComponent.cpp:416-419` — `sortOrderChanged` ignora coluna e direção. |
+| **M10** | `CMakeLists.txt:89-94` = `FATAL_ERROR` fora de Windows; `README.md:98,121,139-142` ainda ensina Linux/macOS. |
+| **M11** | `warning C4458` em `DeckComponent.h:115` continua no build Release. |
+| **M12** | `setCrossfaderPosition` (`MixerComponent.cpp:33`) **sem chamadores**; o construtor do `CrossfaderComponent` calcula os ganhos (`:21`) sem disparar `onGainsChanged`. |
+| **M13** | `applyGain()` → `transportSource.setGain()` na thread da GUI; o JUCE 9 escreve o float sem lock. |
+| **M14** | `djdeck_layout_codegen()` em `CMakeLists.txt:191`, `djdeck_tests` criado em `:301`; o `if (TARGET djdeck_tests)` em `LayoutCodegen.cmake:55` nunca é verdadeiro. |
+| **M15** | Comparação `Source/*.cpp` × target: **40 fontes, 16 fora** (`PlaylistComponent`, `MainComponent`, `DeckComponent`, `MixerComponent`, `ChannelStripComponent`, `LibraryComponent`, `TagLibReader`, `TagLibFileStream`, `VUMeterComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `BigWaveformsComponent`, `GlobalHeaderComponent`, `KnobComponent`, `RekordboxLookAndFeel`, `Main`). |
+| **M16** | 12 pontos de `SKIP`, dos quais **7** dependem do MP3 externo (`test_waveform.cpp` ×6, `test_analysis_pipeline.cpp` ×1). |
+| **M17** | 21 entradas manuais em `tests/test_*.cpp` (o glob `file(GLOB_RECURSE ...)` da linha 193 é só para `Source/`). |
+| **H1** | `tools/verify_keynet_parity.py:9-12` — docstring ainda promete `C major → 8B` / `A minor → 8A`. |
+| **H2** | `tools/export_keynet_onnx.py:67-72` (torch 2.15.0) vs `models/openkeyscan3_manifest.json:104` (torch 2.8.0); sem `requirements.txt`/lock versionado. |
