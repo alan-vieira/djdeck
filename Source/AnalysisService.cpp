@@ -74,7 +74,11 @@ AnalysisService::AnalysisService (const juce::File& databaseFileIn)
     // A conexao da worker e SEPARADA da conexao da GUI. Aberta aqui, mas so
     // e USADA na worker: uma transacao do worker fica invisivel para a GUI
     // ate ao COMMIT (Step 5).
-    workerDb.open (databaseFile);
+    //
+    // M3: a falha de abertura NAO pode ser ignorada. Sem banco, nenhum
+    // resultado de analise pode ser gravado e cada job falharia em silencio.
+    if (! workerDb.open (databaseFile))
+        databaseUnavailable = true;
 }
 
 AnalysisService::~AnalysisService()
@@ -91,6 +95,11 @@ bool AnalysisService::submit (juce::int64 trackId,
                               const juce::String& absolutePath)
 {
     if (trackId < 0)
+        return false;
+
+    // M3: sem a conexao da worker nao ha onde persistir o resultado. Recusar
+    // aqui e melhor do que aceitar um job que vai falhar em silencio.
+    if (databaseUnavailable || ! workerDb.isOpen())
         return false;
 
     // Flag de cancelamento partilhada entre o Job e o chamador: o Job

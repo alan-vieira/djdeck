@@ -251,28 +251,30 @@ bool KeyModelSession::detect (const juce::AudioBuffer<float>& cqt,
         return false;
     }
 
-    const int nBins = cqt.getNumChannels();
+    // M11: a local chamava-se `nBins` e ocultava o membro estatico `nBins`
+    // (warning C4458 no build Release).
+    const int channels = cqt.getNumChannels();
     const int nFrames = cqt.getNumSamples();
 
-    if (nBins != KeyModelSession::nBins || nFrames <= 0)
+    if (channels != KeyModelSession::nBins || nFrames <= 0)
     {
         lastError = "CQT com dimensoes inesperadas: "
-                    + juce::String (nBins) + " canais x "
+                    + juce::String (channels) + " canais x "
                     + juce::String (nFrames) + " frames (esperado "
                     + juce::String (KeyModelSession::nBins) + " canais)";
         return false;
     }
 
-    // Aplanar [nBins, nFrames] -> layout ONNX [1, 1, nBins, nFrames] (NCHW:
+    // Aplanar [canais, nFrames] -> layout ONNX [1, 1, canais, nFrames] (NCHW:
     // o ultimo eixo, o tempo, e o mais rapido/contiguo). Offset = bin * nFrames + frame.
-    std::vector<float> input ((size_t) nBins * (size_t) nFrames);
-    for (int b = 0; b < nBins; ++b)
+    std::vector<float> input ((size_t) channels * (size_t) nFrames);
+    for (int b = 0; b < channels; ++b)
         for (int f = 0; f < nFrames; ++f)
             input[(size_t) b * (size_t) nFrames + (size_t) f]
                 = cqt.getSample (b, f);
 
     std::vector<float> logits (numClasses_);
-    if (ort_bridge_run_key (session, input.data(), nBins, nFrames,
+    if (ort_bridge_run_key (session, input.data(), channels, nFrames,
                             logits.data(), numClasses_) != 0)
     {
         lastError = "falha na inferencia ONNX do KeyNet";

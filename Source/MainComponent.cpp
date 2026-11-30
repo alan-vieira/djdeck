@@ -192,6 +192,24 @@ MainComponent::MainComponent()
     wireSync (deck1.get(), deck2.get());
     wireSync (deck2.get(), deck1.get());
 
+    // M1: MASTER define quem e o master (ver o plano de Key Lock/sync).
+    // O botao existia e disparava `onMasterToggled`, mas NINGUEM recebia o
+    // callback: o MASTER nao fazia nada.
+    auto wireMaster = [this] (DeckComponent* deck, int deckId)
+    {
+        if (deck == nullptr)
+            return;
+
+        deck->getHeader().onMasterToggled = [this, deckId] (bool enabled)
+        {
+            masterState.setMaster (deckId, enabled);
+            applyMasterState();
+        };
+    };
+
+    wireMaster (deck1.get(), 1);
+    wireMaster (deck2.get(), 2);
+
     // Task 9, Step 5: resultado TARDIO da analise.
     //
     // Se a analise terminar enquanto a faixa ja esta carregada num deck,
@@ -312,6 +330,64 @@ MainComponent::~MainComponent()
 // timer so acrescentaria atraso — o que se corrige e o waveform se
 // aproximar do instante que o VU representa, nao o contrario.
 //==============================================================================
+//==============================================================================
+// M1: aplica o estado master/escravo aos decks.
+//
+// O deck master e a referencia de tempo; o escravo passa a seguir o seu
+// tempo (SYNC ligado + pitch ajustado) e o MASTER dos dois cabecalhos
+// fica coerente com o estado real — so um deck e master.
+void MainComponent::applyMasterState()
+{
+    const int masterId = masterState.getMasterDeck();
+
+    for (int i = 0; i < 2; ++i)
+    {
+        auto* deck  = (i == 0) ? deck1.get() : deck2.get();
+        auto* other = (i == 0) ? deck2.get() : deck1.get();
+
+        if (deck == nullptr || other == nullptr)
+            continue;
+
+        const auto deckId = i + 1;
+        const bool isMaster = (deckId == masterId);
+
+        // O cabecalho mostra quem e o master.
+        deck->getHeader().setMasterActive (isMaster);
+
+        if (masterId == 0)
+        {
+            // Sem master, nenhum deck esta a seguir o outro.
+            deck->getHeader().setSyncActive (false);
+            continue;
+        }
+
+        if (isMaster)
+        {
+            // O master nao segue ninguem.
+            deck->getHeader().setSyncActive (false);
+            continue;
+        }
+
+        // O escravo segue o master: SYNC ligado (estado visivel) e o tempo
+        // igualado ao do master.
+        deck->getHeader().setSyncActive (true);
+
+        auto* ownPlayer   = deck->getPlayer();
+        auto* otherPlayer = other->getPlayer();
+
+        if (ownPlayer == nullptr || otherPlayer == nullptr)
+            continue;
+
+        const double base   = ownPlayer->getBpm();
+        const double target = other->getEffectiveBpm();
+
+        if (base <= 0.0 || target <= 0.0)
+            continue;
+
+        deck->setPitchPercent ((target / base - 1.0) * 100.0);
+    }
+}
+
 void MainComponent::timerCallback()
 {
     const auto updateDeck = [this] (int deckId,

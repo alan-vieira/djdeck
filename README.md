@@ -6,7 +6,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.7.2` — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2) e o projeto volta a configurar com `-DDJDECK_ENABLE_TESTS=OFF` (A6). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
+> **Status:** `v0.7.3` — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2) e o projeto volta a configurar com `-DDJDECK_ENABLE_TESTS=OFF` (A6). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
@@ -41,7 +41,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Mini waveform (faixa estática, agulha móvel, sem grade — a grade fica só na big) | ✅ Funcionando |
 | Detecção de BPM por áudio (TagLib → análise de áudio → `--.--`) | ✅ Funcionando — execução em segundo plano e persistência na biblioteca |
 | Key musical no cabeçalho do deck (clássica e Camelot) | ✅ Funcionando — propagada ao carregar ou arrastar uma faixa |
-| Cabeçalho do deck com capa/arte placeholder, BPM e tom separados | ✅ Funcionando — BPM 70% / tom 30%, SYNC e MASTER empilhados |
+| Cabeçalho do deck com capa/arte placeholder, BPM e tom separados | ✅ Funcionando — BPM 70% / tom 30%, SYNC e MASTER empilhados (MASTER define quem é o master: o escravo segue o tempo do master) |
 | Layout centralizado em JSON com codegen C++ | ✅ Funcionando — `Source/layout.json` → `Source/LayoutConfig.hpp` |
 | Carregamento via FileInputSource (sem ler arquivo inteiro em memória) | ✅ Funcionando |
 | Playlist com título / artista, álbum, gênero, rating e duração | ✅ Funcionando (via TagLib) — metadados extraídos e persistidos em `library.sqlite` |
@@ -59,7 +59,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo, clique na mini waveform, botão GRID à esquerda do MASTER e botão X para fechar o painel |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 209 casos / 130.570 asserções, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 220 casos / 130.646 asserções, zero SKIPs |
 
 > **Auditoria de código (2026-11-30):** [`reports/auditoria-2026-11-30.md`](reports/auditoria-2026-11-30.md).
 > A `v0.7.1` corrige os achados A1 (perda irreversível de biblioteca), A2 (crosstalk
@@ -224,7 +224,7 @@ arquivo → AudioFormatReader → AudioFormatReaderSource → AudioTransportSour
 
 Alguns pontos que exigem atenção ao mexer no código:
 
-- **Versão:** definida como `0.7.2` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 702`).
+- **Versão:** definida como `0.7.3` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 703`).
 - **`Rectangle::removeFromLeft()` devolve a faixa removida, não o restante.** Em `LibraryTreeModel::paintItem`, desenhar o texto no valor devolvido colocava o rótulo num rect de ~12 px sobre o ícone e a árvore parecia vazia. Usar `getReference()`/`getUnchecked()` no JUCE 9 também devolve por valor — nunca tire `&` desses acessores.
 - **`MainComponent` herda de `juce::DragAndDropContainer`.** Ele é um *mixin* (não deriva de `Component`), então convive com `juce::AudioAppComponent`. É ele que fornece `startDragging()` e roteia os eventos de drop.
 - **`setSize()` vem depois de `addAndMakeVisible()`.** `setSize()` dispara `resized()`, e é `resized()` que distribui os bounds entre os filhos. Chamar `setSize()` antes dos filhos existirem resulta em **tela preta**.

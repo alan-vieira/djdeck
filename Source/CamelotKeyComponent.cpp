@@ -43,8 +43,10 @@ void CamelotKeyComponent::setCamelotCode (const juce::String& code)
         return;
     }
 
+    // `getLastCharacter()` devolve juce_wchar: a conversao para char e
+    // explicita (warning C4244).
     setCamelotNumber (canonical.substring (0, canonical.length() - 1).getIntValue(),
-                      canonical.getLastCharacter());
+                      static_cast<char> (canonical.getLastCharacter()));
 }
 
 //==============================================================================

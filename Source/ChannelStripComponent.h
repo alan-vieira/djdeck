@@ -28,7 +28,8 @@
 // REGRA: este componente nao toca em audio. Ele so chama setters do
 // DeckPlayer. Ver docs/DOCUMENTACAO_LAYOUT_UI.md §9.2.
 class ChannelStripComponent : public juce::Component,
-                              public juce::Slider::Listener
+                              public juce::Slider::Listener,
+                              public juce::Button::Listener
 {
 public:
     // `mirrored` inverte a posicao dos rotulos: a direita no deck 1, a
@@ -45,6 +46,12 @@ public:
 
     // Slider::Listener
     void sliderValueChanged (juce::Slider* slider) override;
+
+    // Button::Listener
+    //
+    // M2: o botao CUE nao tinha NENHUM listener — o clique nao chegava ao
+    // deck e o estado de PFL ficava sempre desligado.
+    void buttonClicked (juce::Button* button) override;
 
     // Estado do botao CUE (PFL). A implementacao real de PFL exige uma
     // segunda saida de audio — ver §5.8. Por enquanto o estado e publicado

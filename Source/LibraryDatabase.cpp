@@ -434,10 +434,16 @@ void LibraryDatabase::recordError (int resultCode) const
 bool LibraryDatabase::loadTracks (juce::Array<Song>& out)
 {
     Statement s;
+    // M5: o LEFT JOIN traz o resultado da analise (BPM e tonalidade). Sem ele,
+    // a biblioteca mostrava sempre a tag do ficheiro e a analise so aparecia
+    // na sessao em que tinha sido feita — depois de reabrir a aplicacao o
+    // BPM e o tom voltavam aos valores da tag.
     if (! prepare (
-            "SELECT id, path, content_hash, title, artist, album, genre, year, "
-            "track_number, tagged_bpm, tagged_key, rating, duration_seconds, "
-            "analysis_status, analysis_error FROM tracks",
+            "SELECT t.id, t.path, t.content_hash, t.title, t.artist, t.album, t.genre, t.year, "
+            "t.track_number, t.tagged_bpm, t.tagged_key, t.rating, t.duration_seconds, "
+            "t.analysis_status, t.analysis_error, "
+            "a.bpm, a.key_classical, a.key_camelot "
+            "FROM tracks t LEFT JOIN analysis_results a ON a.track_id = t.id",
             s))
         return false;
 
@@ -459,6 +465,19 @@ bool LibraryDatabase::loadTracks (juce::Array<Song>& out)
         song.lengthInSeconds = s.columnDouble (12);
         song.analysisStatus = s.columnText (13);
         song.analysisError = s.columnText (14);
+
+        // O resultado da analise tem prioridade sobre a tag — e o que o
+        // callback de conclusao ja fazia em memoria (ver PlaylistComponent).
+        const double analysedBpm = s.columnDouble (15);
+        if (analysedBpm > 0.0)
+            song.bpm = analysedBpm;
+
+        const juce::String analysedKey = s.columnText (16);
+        if (analysedKey.isNotEmpty())
+            song.key = analysedKey;
+
+        song.keyCamelot = s.columnText (17);
+
         out.add (song);
     }
 
@@ -496,8 +515,12 @@ juce::int64 LibraryDatabase::upsertTrack (const Song& song)
             "genre = excluded.genre, "
             "year = excluded.year, "
             "track_number = excluded.track_number, "
-            "tagged_bpm = excluded.tagged_bpm, "
-            "tagged_key = excluded.tagged_key, "
+            // M5: `tagged_bpm`/`tagged_key` sao a TAG DO FICHEIRO. O valor
+            // analisado vive em `analysis_results` e nao pode escrever por
+            // cima da tag — senao, ao gravar a biblioteca, o BPM detetado
+            // passava a ser a tag do ficheiro.
+            "tagged_bpm = tracks.tagged_bpm, "
+            "tagged_key = tracks.tagged_key, "
             "rating = excluded.rating, "
             "duration_seconds = excluded.duration_seconds, "
             "updated_at = excluded.updated_at",
@@ -547,7 +570,9 @@ bool LibraryDatabase::updateTrackMetadata (const Song& song)
             "UPDATE tracks SET path = ?, content_hash = CASE WHEN ? <> '' THEN ? ELSE content_hash END, "
             "file_size = ?, file_mtime_ms = ?, "
             "title = ?, artist = ?, album = ?, genre = ?, year = ?, track_number = ?, "
-            "tagged_bpm = ?, tagged_key = ?, rating = ?, duration_seconds = ?, updated_at = ? "
+            // M5: as colunas da tag do ficheiro nao sao reescritas aqui — o
+            // valor carregado em `song` pode ser o resultado da analise.
+            "rating = ?, duration_seconds = ?, updated_at = ? "
             "WHERE id = ?",
             s))
         return false;
@@ -561,9 +586,8 @@ bool LibraryDatabase::updateTrackMetadata (const Song& song)
         ! s.bindText (6, song.title)                            || ! s.bindText (7, song.artist) ||
         ! s.bindText (8, song.album)                            || ! s.bindText (9, song.genre) ||
         ! s.bindText (10, song.year)                            || ! s.bindText (11, song.trackNumber) ||
-        ! s.bindDouble (12, song.bpm)                           || ! s.bindText (13, song.key) ||
-        ! s.bindInt64 (14, song.rating)                         || ! s.bindDouble (15, song.lengthInSeconds) ||
-        ! s.bindInt64 (16, now)                                 || ! s.bindInt64 (17, song.trackId))
+        ! s.bindInt64 (12, song.rating)                         || ! s.bindDouble (13, song.lengthInSeconds) ||
+        ! s.bindInt64 (14, now)                                 || ! s.bindInt64 (15, song.trackId))
         return false;
 
     const bool ok = s.stepRaw() == SQLITE_DONE && sqlite3_changes (dbHandle) > 0;

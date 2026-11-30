@@ -112,7 +112,9 @@ public:
                   const BeatGrid& grid, const juce::MemoryBlock& peaks);
 
     // Task 10: informa o id da faixa carregada, para persistir edicoes de grade.
-    void setCurrentTrackId (juce::int64 id) { currentTrackId = id; }
+    // M11: o parametro chamava-se `id` e ocultava o membro `id` da classe
+    // (warning C4458 no build Release).
+    void setCurrentTrackId (juce::int64 newId) { currentTrackId = newId; }
 
     // Task 11: exibe o codigo Camelot DETECTADO (sem conversao). Chamar DEPOIS
     // de loadFile(); vazio = manter a conversao da notacao classica.

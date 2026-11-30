@@ -7,6 +7,61 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.7.3] — 2026-11-30
+
+Terceiro bloco de hotfixes da auditoria de 2026-11-30: dados da playlist,
+botões MASTER/CUE, integridade das tags e thread-safety do ganho.
+
+### Corrigido
+
+- **M1 — botão MASTER.** `onMasterToggled` era disparado pelo cabeçalho do deck
+  e **ninguém** recebia o callback: o botão não fazia nada. Agora o MASTER define
+  quem é o master (regra isolada em `DeckMasterState`, testada sem GUI) e o
+  escravo passa a seguir o tempo do master.
+- **M2 — botão CUE.** O botão CUE do canal do mixer não tinha listener: o clique
+  não chegava ao deck. O estado de PFL vai para o `DeckPlayer` e é refletido
+  na UI (`setCueActive` também propaga ao deck).
+- **M3 — base de dados.** O `AnalysisService` ignorava a falha de abertura do
+  banco e aceitava jobs que falhavam em silêncio. Agora recusa as submissões.
+- **M5 — resultado da análise na biblioteca.** `loadTracks` lia só a tag do
+  ficheiro: depois de reabrir a aplicação o BPM e a tonalidade analisados
+  sumiam. Passa a ler `analysis_results` (LEFT JOIN). Como o valor em memória
+  passou a ser o analisado, as colunas `tagged_bpm`/`tagged_key` deixaram de ser
+  reescritas — a tag do ficheiro não é corrompida ao gravar a biblioteca.
+- **M6 — faixa importada invisível.** Os caminhos de importação acrescentavam a
+  faixa a `songs` mas só chamavam `updateContent()`, sem reconstruir o mapa
+  "linha visível → índice": a faixa não aparecia na tabela.
+- **M8 — ordenação.** `sortOrderChanged` ignorava a coluna e a direção: clicar
+  num cabeçalho não ordenava nada. A ordenação passa a ser aplicada às linhas
+  visíveis (a ordem persistida da playlist não é destruída).
+- **M11 — warnings.** Eliminados os C4458 (`DeckComponent.h`, `KeyModelSession.cpp`)
+  e os C4244 (`CamelotKeyComponent.cpp`, `DeckPlayer.cpp`) do build Release.
+- **M13 — corrida no ganho.** O ganho era escrito no transporte a partir da
+  thread da GUI enquanto a thread de áudio o lia sem lock. Passa a ser
+  publicado num atómico e aplicado na thread de áudio.
+- **M15 (parcial) — testabilidade.** `PlaylistComponent`, `ChannelStripComponent`,
+  `KnobComponent`, `VUMeterComponent` e `TagLibReader` passam a ser compilados no
+  target de testes.
+
+### Adicionado
+
+- `tests/test_playlist_component.cpp` (M6/M8), `tests/test_channel_strip.cpp` (M2),
+  `tests/test_deck_master_state.cpp` (M1) e novos casos em `tests/test_hotfix.cpp`
+  (M3/M5/M13).
+- `Source/DeckMasterState.{h,cpp}` — regra master/escravo isolada da GUI.
+
+### Verificação
+
+- Suite Catch2: **220 casos / 130.646 asserções**, zero falhas, zero SKIPs, em Debug
+  e Release — tanto com a faixa real presente quanto com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+- Build Debug e Release: **0 warnings, 0 erros** (os C4458/C4244/C4390/C4189/C4834/C4702
+  que ainda existiam foram eliminados).
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0.
+- `git diff --check` limpo.
+
+---
+
 ## [0.7.2] — 2026-11-30
 
 Segundo bloco de hotfixes da auditoria de 2026-11-30.
@@ -548,6 +603,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.7.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.3
 [0.7.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.2
 [0.7.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.1
 [0.7.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.0

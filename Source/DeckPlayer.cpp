@@ -41,6 +41,11 @@ void DeckPlayer::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToF
     // de processar: trocar no meio do bloco produz um clique audivel.
     updateFilterCoefficientsIfNeeded();
 
+    // M13: o ganho e aplicado aqui, na thread de audio. A thread de GUI
+    // publica o valor pedido num atomico; o transporte e lido aqui, sem
+    // corrida com a GUI.
+    transportSource.setGain (pendingGain.get());
+
     resampleSource.getNextAudioBlock(bufferToFill);
 
     if (bufferToFill.buffer == nullptr || bufferToFill.numSamples <= 0)
@@ -177,7 +182,11 @@ void DeckPlayer::applyGain()
     // Task 9b: removido o log de diagnostico por chamada. `applyGain()` e
     // chamado a cada movimento de fader/trim — em uso interativo isso e
     // centenas de linhas por segundo no log, e nao ajuda nada.
-    transportSource.setGain(linear);
+    //
+    // M13: publica o ganho; a thread de audio aplica-o no inicio do bloco.
+    // Escrever o float do transporte a partir da GUI era uma corrida de
+    // dados — o JUCE le `gain` sem lock na thread de audio.
+    pendingGain.set (static_cast<float> (linear));
 }
 
 //==============================================================================

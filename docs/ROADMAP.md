@@ -10,7 +10,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.7.2` — segundo bloco de hotfixes da auditoria: cancelamento de análise (A4), cache por conteúdo (A5), ganho inicial do crossfader (M12) e testes sem SKIP ambiental (M16). A documentação passa a declarar que o filtro LP/HP não está exposto na UI (A3).
+> **Release atual:** `v0.7.3` — terceiro bloco de hotfixes da auditoria: MASTER e CUE ligados, dados da playlist (M5/M6/M8), integridade das tags e thread-safety do ganho (M13).
+>
+> **Release anterior:** `v0.7.2` — segundo bloco de hotfixes da auditoria: cancelamento de análise (A4), cache por conteúdo (A5), ganho inicial do crossfader (M12) e testes sem SKIP ambiental (M16). A documentação passa a declarar que o filtro LP/HP não está exposto na UI (A3).
 >
 > **Release anterior:** `v0.7.1` — hotfixes de integridade resultantes da auditoria de código de 2026-11-30: a biblioteca não é mais apagada quando a leitura inicial do banco falha (A1), o EQ não compartilha estado entre os canais esquerdo e direito (A2) e o projeto volta a configurar e compilar com `-DDJDECK_ENABLE_TESTS=OFF` (A6).
 >
@@ -170,6 +172,18 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correções da v0.7.3 (terceiro bloco de hotfixes da auditoria):**
+
+- [x] M1 — botão **MASTER** ligado: define qual deck é o master; o escravo segue o tempo do master
+- [x] M2 — botão **CUE** ligado: o clique chega ao `DeckPlayer` (`setCue`) e o estado é refletido na UI
+- [x] M3 — `AnalysisService` recusa submissões quando a base de dados não abre
+- [x] M5 — a biblioteca mostra o BPM e a tonalidade **analisados**; a tag do ficheiro deixa de ser sobrescrita
+- [x] M6 — a faixa importada aparece na tabela (o mapa de linhas visíveis era reconstruído)
+- [x] M8 — ordenar por uma coluna passa a ordenar a tabela
+- [x] M11 — warnings C4458/C4244 eliminados no build Release
+- [x] M13 — o ganho é publicado num atómico e aplicado na thread de áudio (sem corrida de dados)
+- [x] M15 (parcial) — `PlaylistComponent` e `ChannelStripComponent` passam a ter testes de regressão
 
 **Correções da v0.7.2 (hotfixes da auditoria de 2026-11-30):**
 

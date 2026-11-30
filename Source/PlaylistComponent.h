@@ -82,6 +82,11 @@ public:
     // Retorna a faixa atualmente selecionada (ou nenhuma)
     const Song* getSelectedSong() const;
 
+    // Faixa na linha visivel `row` (nullptr se fora do intervalo).
+    // Publico porque e a leitura da tabela que o utilizador ve: o numero da
+    // linha, o titulo e a ordem dependem deste mapa.
+    const Song* songAtRow (int row) const;
+
     // Callback chamado quando o usuário seleciona uma faixa para carregar em um deck.
     //
     // Parâmetros: URL, BPM, título, artista, tom musical, ID do deck alvo
@@ -162,10 +167,19 @@ private:
     // Reconstrói o mapa linha visível -> índice em `songs` conforme a vista.
     void rebuildVisibleRows();
 
-    // Faixa na linha visível `row` (nullptr se fora do intervalo).
-    // Todos os pontos que hoje indexam `songs` direto passam por aqui —
-    // sobretudo o drag para os decks, que senão carregaria a faixa errada.
-    const Song* songAtRow (int row) const;
+    // M8: ordenacao ativa. A ordenacao e aplicada sobre `visibleRows` (a
+    // ordem que o utilizador ve), nao sobre `songs` (a ordem persistida) —
+    // assim a ordem guardada de uma playlist nao e destruida por um clique
+    // num cabecalho.
+    int activeSortColumn = -1;
+    bool activeSortAscending = true;
+
+    // Aplica a ordenacao ativa a `visibleRows`. E chamado no fim de
+    // `rebuildVisibleRows()`, para a ordenacao sobreviver a uma atualizacao
+    // da lista.
+    void applySortToVisibleRows();
+
+    // (declarado como publico acima: `songAtRow`)
 
     // Grava a biblioteca no disco.
     void saveLibrary();

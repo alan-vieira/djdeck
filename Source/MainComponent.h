@@ -7,6 +7,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_graphics/juce_graphics.h>
 #include "DeckPlayer.h"
+#include "DeckMasterState.h"
 #include "DeckComponent.h"
 #include "BigWaveformsComponent.h"
 #include "LibraryComponent.h"
@@ -56,6 +57,12 @@ public:
     void timerCallback() override;
 
 private:
+    // M1: qual deck e o master na relacao master/escravo.
+    DeckMasterState masterState;
+
+    // Aplica o estado master/escravo aos decks: o escravo segue o tempo do
+    // master e o SYNC fica ligado.
+    void applyMasterState();
     // Áudio.
     // NOTA: juce::AudioAppComponent já possui um member `AudioDeviceManager& deviceManager`
     // (protected) que é o manager realmente usado por setAudioChannels(). Declarar outro

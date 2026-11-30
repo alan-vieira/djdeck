@@ -2518,7 +2518,7 @@ Schema v3 com `playlist_folders` (auto-referente), `playlists` (com `folder_id`)
 
 ### 12.5 Verificação
 
-`tests/test_library_tree.cpp` (rótulo da árvore) e `tests/test_playlist_drag.cpp` (drop multi-faixa, compatibilidade com payload de uma faixa e nós não-playlist). Suíte completa: 209 casos / 130.570 asserções em Debug e Release.
+`tests/test_library_tree.cpp` (rótulo da árvore) e `tests/test_playlist_drag.cpp` (drop multi-faixa, compatibilidade com payload de uma faixa e nós não-playlist). Suíte completa: 220 casos / 130.646 asserções em Debug e Release.
 
 
 

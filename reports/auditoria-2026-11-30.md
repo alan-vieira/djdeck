@@ -11,7 +11,7 @@
 > raiz), os **relatórios por tarefa** em `reports/` (com os achados ainda abertos
 > preservados na seção 11) e as **tags de tarefa legadas** da suíte.
 >
-> A **seção 13** traz o estado de cada achado depois da v0.7.1, re-verificado
+> A **seção 14** traz o estado de cada achado depois da v0.7.1, re-verificado
 > contra o código atual (`69c9b7a`) em vez do snapshot `c038b55` auditado.
 **Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
 
@@ -301,9 +301,26 @@ O terceiro achado do relatório original (o `.onnx` tem `sha256` no manifesto e 
 | **A3** | ✅ Resolvido como divergência de documentação | README, ROADMAP, guia de layout e diagrama do `ChannelStripComponent` passam a declarar que o estágio LP/HP do motor não está exposto na UI (o Figma não tem nó nem espaço para um quinto knob). Decisão do usuário em 2026-11-30. |
 
 
+
 ---
 
-## 13. Estado dos achados após a v0.7.1 (re-verificado em `69c9b7a`)
+## 13. Terceiro bloco de correções (v0.7.3)
+
+| Achado | Estado | Evidência |
+|---|---|---|
+| **M1** | ✅ Resolvido | `onMasterToggled` agora tem handler: `DeckMasterState` (regra testada sem GUI) + `MainComponent::applyMasterState()`. O escravo segue o tempo do master. |
+| **M2** | ✅ Resolvido | `ChannelStripComponent` implementa `Button::Listener`: o clique no CUE chega ao `DeckPlayer::setCue()`. `setCueActive()` também propaga. |
+| **M3** | ✅ Resolvido | `AnalysisService` guarda a falha de abertura e `submit()` recusa os jobs. Teste com um caminho de banco impossibility. |
+| **M5** | ✅ Resolvido | `loadTracks` faz LEFT JOIN a `analysis_results` e prefere BPM/tonalidade analisados. `tagged_bpm`/`tagged_key` deixaram de ser reescritos (RED provado: sem o fix, 128.0 sobrepunha a tag 100.0). |
+| **M6** | ✅ Resolvido | Os caminhos de importação reconstroem o mapa de linhas visíveis (`rebuildVisibleRows()`). |
+| **M8** | ✅ Resolvido | `sortOrderChanged` ordena as linhas visíveis por coluna e direção; desconhecidos (BPM/duração) no fim. A ordem persistida não é alterada. |
+| **M11** | ✅ Resolvido | C4458 (`DeckComponent.h`, `KeyModelSession.cpp`) e C4244 (`CamelotKeyComponent.cpp`, `DeckPlayer.cpp`) eliminados. |
+| **M13** | ✅ Resolvido | O ganho é publicado em `juce::Atomic<float>` e aplicado na thread de áudio (`getNextAudioBlock`). A escrita no transporte a partir da GUI deixou de existir. |
+| **M15** | 🟡 Parcial | `PlaylistComponent`, `ChannelStripComponent`, `KnobComponent`, `VUMeterComponent` e `TagLibReader` agora são compilados no target de testes. Continuam fora: `MainComponent`, `DeckComponent`, `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`, `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `TagLibReader` (restante), `VUMeterComponent` (restante) e outros. |
+
+---
+
+## 14. Estado dos achados após a v0.7.1 (re-verificado em `69c9b7a`)
 
 Todos os achados abertos foram **re-verificados contra o código atual** — não contra o
 snapshot `c038b55` auditado — por contagem de call sites e releitura dos trechos citados.

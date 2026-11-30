@@ -41,6 +41,7 @@ ChannelStripComponent::ChannelStripComponent (DeckPlayer* playerToUse,
     cueButton.setColour (juce::TextButton::buttonColourId, djdeck::layout::colours::CueColor);
     cueButton.setColour (juce::TextButton::textColourOffId, djdeck::layout::colours::TextPrimary);
     cueButton.setColour (juce::TextButton::textColourOnId, djdeck::layout::colours::TextPrimary);
+    cueButton.addListener (this);
     addAndMakeVisible (cueButton);
 
     // ---- Slider de volume ----
@@ -62,7 +63,27 @@ ChannelStripComponent::~ChannelStripComponent() = default;
 //==============================================================================
 void ChannelStripComponent::setCueActive (bool shouldBeActive)
 {
+    // M2: o estado do botao e o estado de PFL do deck. Antes so o botao
+    // mudava e o deck nunca ficava em PFL.
     cueButton.setToggleState (shouldBeActive, juce::dontSendNotification);
+
+    if (player != nullptr)
+        player->setCue (shouldBeActive);
+}
+
+//==============================================================================
+void ChannelStripComponent::buttonClicked (juce::Button* button)
+{
+    if (button != &cueButton)
+        return;
+
+    const auto active = cueButton.getToggleState();
+
+    if (player != nullptr)
+        player->setCue (active);
+
+    if (onCueToggled != nullptr)
+        onCueToggled (active);
 }
 
 //==============================================================================

@@ -56,6 +56,18 @@ public:
     bool isSyncActive() const { return syncButton.getToggleState(); }
     bool isMasterActive() const { return masterButton.getToggleState(); }
 
+    // M1: publica o estado dos botoes SEM disparar os callbacks — quem
+    // decide o que o MASTER significa e o MainComponent.
+    void setSyncActive (bool shouldBeActive)
+    {
+        syncButton.setToggleState (shouldBeActive, juce::dontSendNotification);
+    }
+
+    void setMasterActive (bool shouldBeActive)
+    {
+        masterButton.setToggleState (shouldBeActive, juce::dontSendNotification);
+    }
+
     // Chamado quando o usuario alterna SYNC ou MASTER.
     std::function<void (bool isSync)> onSyncToggled;
     std::function<void (bool isMaster)> onMasterToggled;

@@ -113,6 +113,10 @@ private:
 
     juce::File databaseFile;
 
+    // M3: true quando a conexao da worker nao pode ser aberta. Nesse caso
+    // `submit()` recusa os jobs em vez de os deixar falhar em silencio.
+    bool databaseUnavailable = false;
+
     // Conexao da worker: separada da GUI, mesmo ficheiro.
     LibraryDatabase workerDb;
 

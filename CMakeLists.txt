@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.7.2)
+project(djdeck VERSION 0.7.3)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -324,6 +324,9 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_library_tree.cpp   # regressao do rotulo no paintItem da arvore
         tests/test_playlist_drag.cpp  # regressao do drop multi-faixa na playlist
         tests/test_hotfix.cpp         # regressoes A1/A2 da auditoria 2026-11-30
+        tests/test_playlist_component.cpp  # regressoes M6/M8 (playlist)
+        tests/test_channel_strip.cpp       # regressao M2 (botao CUE)
+        tests/test_deck_master_state.cpp    # regressao M1 (botao MASTER)
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -350,10 +353,24 @@ if (DJDECK_ENABLE_TESTS)
         Source/ort_bridge.c           # ponte C para o ONNX Runtime (compilado como C)
 
         # Task 8: servico de analise offline e colunas da playlist.
-        # O PlaylistComponent/MainComponent NAO entram aqui: dependem do
-        # TagLib e de toda a arvore de componentes GUI.
         Source/AnalysisService.cpp
         Source/PlaylistColumns.cpp
+
+        # M15 (parcial): o PlaylistComponent passa a ser testado. Antes ele
+        # ficava de fora por causa do TagLib — mas o TagLib e um target
+        # FetchContent disponivel aqui, entao nao ha motivo para deixar a
+        # playlist sem regressao automatizada.
+        Source/PlaylistComponent.cpp
+        Source/TagLibReader.cpp
+        Source/TagLibFileStream.cpp
+
+        # M15 (parcial): o canal do mixer passa a ser testado (botao CUE).
+        Source/ChannelStripComponent.cpp
+        Source/KnobComponent.cpp
+        Source/VUMeterComponent.cpp
+
+        # M1: regra master/escravo, isolada da GUI para poder ser testada.
+        Source/DeckMasterState.cpp
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
@@ -369,6 +386,7 @@ if (DJDECK_ENABLE_TESTS)
     target_link_libraries(djdeck_tests PRIVATE
         Catch2::Catch2
         djdeck_sqlite
+        tag                      # TagLib: leitura de metadados (PlaylistComponent)
         ${ONNXRUNTIME_LIB}
         juce::juce_core
         juce::juce_events
@@ -387,6 +405,15 @@ if (DJDECK_ENABLE_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/Source
         ${ONNXRUNTIME_SANITIZED_INCLUDE_DIR}
         ${ONNXRUNTIME_INCLUDE_DIR}
+
+        # TagLib: os headers incluem-se uns aos outros pelo nome curto
+        # ("tfile.h", "taglib_export.h"), entao todos os subdiretorios
+        # precisam estar no include path (ver TAGLIB_INCLUDE_DIRS acima).
+        ${taglib_SOURCE_DIR}
+        ${taglib_SOURCE_DIR}/taglib
+        ${taglib_BINARY_DIR}
+        ${utf8cpp_SOURCE_DIR}/source
+        ${TAGLIB_INCLUDE_DIRS}
     )
 
     target_compile_definitions(djdeck_tests PRIVATE

@@ -206,6 +206,11 @@ private:
     double crossfadeGain = 1.0;
 
     // Valores pedidos pela GUI, consumidos pela thread de audio.
+    // M13: ganho linear total publicado pela thread de GUI e aplicado pela
+    // thread de audio. Escrever direto no transporte a partir da GUI era uma
+    // corrida de dados (o JUCE le o float do ganho sem lock).
+    juce::Atomic<float> pendingGain{ 1.0f };
+
     juce::Atomic<float> pendingEqLowDb{ 0.0f };
     juce::Atomic<float> pendingEqMidDb{ 0.0f };
     juce::Atomic<float> pendingEqHighDb{ 0.0f };

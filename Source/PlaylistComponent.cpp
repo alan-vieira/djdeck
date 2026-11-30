@@ -5,6 +5,7 @@
 #include "PlaylistColumns.h"
 #include "TagLibReader.h"
 
+#include <algorithm>
 #include <functional>
 
 // IDs das colunas da tabela.
@@ -170,7 +171,101 @@ void PlaylistComponent::rebuildVisibleRows()
         allowedIds = libraryDb.loadPlaylistFolderTrackIds (activeId);
 
     visibleRows = buildVisibleRows (ids, files, viewMode, allowedIds, activeDirectory);
+    applySortToVisibleRows();
     playlistTable.updateContent();
+}
+
+//==============================================================================
+// M8: ordena as linhas visiveis pela coluna pedida.
+//
+// A ordenacao vive em `visibleRows`, nao em `songs`: `songs` mantem a ordem de
+// insercao (a que vai para o banco e para o payload de arraste), enquanto
+// `visibleRows` e a ordem mostrada na tabela. Assim, ordenar por um
+// cabecalho nao embaralha a ordem salva de uma playlist.
+void PlaylistComponent::applySortToVisibleRows()
+{
+    if (activeSortColumn < 0 || visibleRows.isEmpty())
+        return;
+
+    const auto ascending = activeSortAscending;
+
+    // Texto: comparacao sem distincao de maiusculas.
+    auto lessText = [ascending] (const juce::String& a, const juce::String& b)
+    {
+        const int comparison = a.toLowerCase().compare (b.toLowerCase());
+        return ascending ? comparison < 0 : comparison > 0;
+    };
+
+    // Numero: valor desconhecido (0) sempre no fim, qualquer que seja a
+    // direcao — e o que se espera de uma coluna de BPM ou duracao.
+    auto lessNumber = [ascending] (double a, double b)
+    {
+        const bool aUnknown = a <= 0.0;
+        const bool bUnknown = b <= 0.0;
+
+        if (aUnknown != bUnknown)
+            return ! aUnknown;
+
+        if (aUnknown)
+            return false;
+
+        return ascending ? a < b : a > b;
+    };
+
+    switch (activeSortColumn)
+    {
+        case titleColumn:
+            std::stable_sort (visibleRows.begin(), visibleRows.end(), [&] (int rowA, int rowB)
+            {
+                return lessText (songs.getReference (rowA).title,
+                                 songs.getReference (rowB).title);
+            });
+            break;
+
+        case artistColumn:
+            std::stable_sort (visibleRows.begin(), visibleRows.end(), [&] (int rowA, int rowB)
+            {
+                return lessText (songs.getReference (rowA).artist,
+                                 songs.getReference (rowB).artist);
+            });
+            break;
+
+        case albumColumn:
+            std::stable_sort (visibleRows.begin(), visibleRows.end(), [&] (int rowA, int rowB)
+            {
+                return lessText (songs.getReference (rowA).album,
+                                 songs.getReference (rowB).album);
+            });
+            break;
+
+        case bpmColumn:
+            std::stable_sort (visibleRows.begin(), visibleRows.end(), [&] (int rowA, int rowB)
+            {
+                return lessNumber (songs.getReference (rowA).bpm,
+                                   songs.getReference (rowB).bpm);
+            });
+            break;
+
+        case tempoColumn:
+            std::stable_sort (visibleRows.begin(), visibleRows.end(), [&] (int rowA, int rowB)
+            {
+                return lessNumber (songs.getReference (rowA).lengthInSeconds,
+                                   songs.getReference (rowB).lengthInSeconds);
+            });
+            break;
+
+        case tonalityColumn:
+            std::stable_sort (visibleRows.begin(), visibleRows.end(), [&] (int rowA, int rowB)
+            {
+                return lessText (formatKey (songs.getReference (rowA)),
+                                 formatKey (songs.getReference (rowB)));
+            });
+            break;
+
+        default:
+            // A coluna "#" e o numero da linha: nao ha o que ordenar.
+            break;
+    }
 }
 
 //==============================================================================
@@ -193,8 +288,10 @@ void PlaylistComponent::saveLibrary()
     // leitura inicial falhou (neste caso `songs` pode estar vazio).
     const bool replaced = libraryDb.replaceTracks (songs, libraryReadSucceeded);
 
+    // O aviso vai para o LOG (e nao para `DBG`): `DBG` desaparece no build
+    // Release e a falha de persistencia ficava invisivel.
     if (! replaced)
-        DBG ("djdeck: falha ao persistir biblioteca SQLite");
+        juce::Logger::writeToLog ("[djdeck] falha ao persistir a biblioteca SQLite");
 }
 
 //==============================================================================
@@ -413,8 +510,14 @@ void PlaylistComponent::selectedRowsChanged(int lastRowSelected)
     selectedRow = playlistTable.getSelectedRow();
 }
 
-void PlaylistComponent::sortOrderChanged(int /*newSortColumnId*/, bool /*isForwards*/)
+void PlaylistComponent::sortOrderChanged(int newSortColumnId, bool isForwards)
 {
+    // M8: antes isto ignorava a coluna e a direcao — clicar num cabecalho
+    // apenas redesenava a tabela, sem ordenar nada.
+    activeSortColumn = newSortColumnId;
+    activeSortAscending = isForwards;
+
+    applySortToVisibleRows();
     playlistTable.updateContent();
 }
 
@@ -447,7 +550,13 @@ void PlaylistComponent::buttonClicked(juce::Button* button)
                                         song.trackId = libraryDb.upsertTrack (song);
                                         songs.add (song);
                                     }
-                                    playlistTable.updateContent();
+
+                                    // M6: `songs` mudou, logo o mapa
+                                    // "linha visivel -> indice" esta
+                                    // desatualizado. `updateContent()` sozinho
+                                    // redesenha o que ja estava em cache: a
+                                    // faixa importada nao aparecia.
+                                    rebuildVisibleRows();
 
                                     // Persiste a biblioteca: uma queda do app nao
                                     // deve custar a lista montada.
@@ -473,7 +582,10 @@ void PlaylistComponent::filesDropped(const juce::StringArray& files, int /*x*/, 
         song.trackId = libraryDb.upsertTrack (song);
         songs.add(song);
     }
-    playlistTable.updateContent();
+
+    // M6: ver `buttonClicked` acima — e preciso reconstruir o mapa das
+    // linhas visiveis, nao apenas redesenhar a tabela.
+    rebuildVisibleRows();
 
     // Persiste a biblioteca no SQLite.
     saveLibrary();
@@ -621,8 +733,6 @@ const Song* PlaylistComponent::getSelectedSong() const
     // elemento POR VALOR. Pegar o endereço de um deles devolveria o endereço de
     // um temporário (dangling pointer). getReference() devolve a referência real.
     return songAtRow (selectedRow);
-
-    return nullptr;
 }
 
 //==============================================================================
@@ -702,7 +812,6 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
 
     if (viewMode == ViewMode::playlist && trackId >= 0)
     {
-        const auto playlistId = activeId;
         menu.addItem (2, juce::String::fromUTF8 (u8"Remover da playlist"));
     }
 
@@ -721,15 +830,23 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
                             else if (result == 2 && ! selectedTrackIds.isEmpty())
                             {
                                 for (const auto id : selectedTrackIds)
-                                    libraryDb.removeTrackFromPlaylist (playlistId, id);
+                                {
+                                    if (! libraryDb.removeTrackFromPlaylist (playlistId, id))
+                                        juce::Logger::writeToLog ("[djdeck] falha ao remover a faixa da playlist");
+                                }
+
                                 refresh();
                             }
                             else if (result >= 1000 && ! selectedTrackIds.isEmpty())
                             {
                                 const auto chosen = result - 1000;
                                 if (chosen > 0 && static_cast<int> (playlists.size()) > chosen - 1)
-                                    libraryDb.addTracksToPlaylist (playlists[(size_t) (chosen - 1)].id,
-                                                                  selectedTrackIds);
+                                {
+                                    if (! libraryDb.addTracksToPlaylist (playlists[(size_t) (chosen - 1)].id,
+                                                                       selectedTrackIds))
+                                        juce::Logger::writeToLog ("[djdeck] falha ao adicionar as faixas a playlist");
+                                }
+
                                 refresh();
                             }
                         });

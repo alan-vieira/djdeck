@@ -377,3 +377,142 @@ TEST_CASE ("M12: registrar o callback publica os ganhos iniciais nos decks",
     REQUIRE (deckA.getCrossfadeGain() == Approx (0.0f).margin (1.0e-4));
     REQUIRE (deckB.getCrossfadeGain() == Approx (1.0f).margin (1.0e-4));
 }
+
+
+//==============================================================================
+// M5 — a biblioteca tinha de mostrar o resultado da analise, nao so as tags
+//==============================================================================
+TEST_CASE ("M5: loadTracks prefere a tonalidade e o BPM analisados", "[hotfix][M5]")
+{
+    auto file = tempFile ("djdeck_hotfix_m5.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    Song song { juce::File ("C:/musicas/m5.wav") };
+    song.title = "Faixa M5";
+    song.key = "C#m";          // tag do ficheiro
+    song.bpm = 100.0;          // tag do ficheiro
+    const auto trackId = db.upsertTrack (song);
+    REQUIRE (trackId > 0);
+
+    AnalysisCacheKey key;
+    key.fileSize = 1024;
+    key.fileMtimeMs = 1000;
+    key.analyzerVersion = 1;
+    key.modelId = "beat_this_small0";
+    key.modelVersion = "1";
+    key.contentHash = "m5hash";
+
+    REQUIRE (db.persistAnalysisResult (trackId, cachedResult (trackId, "m5hash"), key));
+
+    juce::Array<Song> loaded;
+    REQUIRE (db.loadTracks (loaded));
+    REQUIRE (loaded.size() == 1);
+
+    const auto& s = loaded.getReference (0);
+
+    // O que o utilizador ve na tabela tem de ser o resultado da analise,
+    // como ja acontecia em memoria (callback de conclusao) — tambem depois
+    // de reabrir a aplicacao.
+    REQUIRE (s.keyCamelot == "8B");     // <- RED: hoje vem ""
+    REQUIRE (s.key == "C major");      // <- RED: hoje vem "C#m" (a tag)
+    REQUIRE (s.bpm == 128.0);          // <- RED: hoje vem 100 (a tag)
+}
+
+
+TEST_CASE ("M5: o BPM analisado nao vira a tag do ficheiro", "[hotfix][M5]")
+{
+    auto file = tempFile ("djdeck_hotfix_m5_tag.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    Song song { juce::File ("C:/musicas/m5b.wav") };
+    song.title = "Faixa M5b";
+    song.key = "C#m";          // tag do ficheiro
+    song.bpm = 100.0;          // tag do ficheiro
+    const auto trackId = db.upsertTrack (song);
+    REQUIRE (trackId > 0);
+
+    // Estado depois de uma analise: o `song` em memoria traz o valor
+    // detetado (e o que o callback de conclusao faz) e a biblioteca e
+    // gravada de novo.
+    juce::Array<Song> loaded;
+    REQUIRE (db.loadTracks (loaded));
+    REQUIRE (loaded.size() == 1);
+
+    auto analysed = loaded.getReference (0);
+    analysed.bpm = 128.0;
+    analysed.key = "D#m";
+
+    juce::Array<Song> toSave;
+    toSave.add (analysed);
+    REQUIRE (db.replaceTracks (toSave, true));
+
+    // A tag do ficheiro tem de continuar a original: o resultado da analise
+    // vive em `analysis_results`, nao em `tagged_bpm`/`tagged_key`.
+    juce::Array<Song> after;
+    REQUIRE (db.loadTracks (after));
+    REQUIRE (after.size() == 1);
+    REQUIRE (after.getReference (0).bpm == Approx (100.0));
+    REQUIRE (after.getReference (0).key == "C#m");
+}
+
+
+//==============================================================================
+// M3 — o AnalysisService ignorava a falha de abertura do banco
+//==============================================================================
+TEST_CASE ("M3: AnalysisService recusa submissoes quando o banco nao abre",
+           "[hotfix][M3]")
+{
+    // Diretorio inexistente: o SQLite nao consegue criar o ficheiro.
+    const auto parent = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                            .getChildFile ("djdeck_m3_sem_dir");
+    parent.deleteRecursively();
+
+    const auto badDb = parent.getChildFile ("biblioteca.sqlite");
+
+    AnalysisService service { badDb };
+
+    // Sem banco, nenhum job pode ser persistido: submeter seria aceitar um
+    // trabalho que vai falhar em silencio.
+    REQUIRE_FALSE (service.submit (1, juce::File ("C:/musicas/m3.wav"),
+                                   "C:/musicas/m3.wav"));   // <- RED: hoje devolve true
+}
+
+//==============================================================================
+// M13 — o ganho era escrito no transporte a partir da thread da GUI
+//==============================================================================
+TEST_CASE ("M13: o ganho do deck e aplicado ao audio", "[hotfix][M13]")
+{
+    const auto wav = writeIdenticalStereoWav();
+    REQUIRE (wav.existsAsFile());
+
+    DeckPlayer player { formatManager() };
+    player.prepareToPlay (512, 44100.0);
+    player.loadURL (juce::URL (wav));
+    player.start();
+
+    auto peakWithGain = [&] (float gain)
+    {
+        player.setGain (gain);
+
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::AudioSourceChannelInfo info { &buffer, 0, 512 };
+
+        // O transporte aplica o ganho com RAMPA ao longo do bloco. Medimos
+        // depois de alguns blocos, com a rampa ja assentada.
+        for (int b = 0; b < 3; ++b)
+        {
+            buffer.clear();
+            player.getNextAudioBlock (info);
+        }
+
+        return buffer.getMagnitude (0, 512);
+    };
+
+    const float peakFull = peakWithGain (1.0f);
+    const float peakHalf = peakWithGain (0.5f);
+
+    REQUIRE (peakFull > 0.001f);
+    REQUIRE (peakHalf == Approx (peakFull * 0.5f).margin (peakFull * 0.05f));
+}
