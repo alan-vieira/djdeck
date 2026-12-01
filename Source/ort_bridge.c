@@ -336,8 +336,6 @@ int ort_bridge_validate_key_signature (OrtBridgeSessionH h)
     if (h == NULL || h->api == NULL || h->session == NULL)
         return 0;
 
-    const OrtApi* api = h->api;
-
     if (h->inputCount != 1 || h->outputCount != 1)
         return 0;
 

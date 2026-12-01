@@ -94,7 +94,11 @@ KeyAnalysisResult KeyAnalyzer::analyse (const juce::AudioBuffer<float>& mono4410
 
     const float* const data = mono44100.getReadPointer (0);
     const int windowSize = sampleRate * maxWindowSeconds;   // 60 s
+    // O salto e' windowSize*(1-overlap) com overlap = 0,5: e' sempre > 0
+    // (windowSize > 0). A guarda `if (hopStep <= 0) break;` era codigo morto
+    // (C4127) — o salto nunca e' zero.
     const int hopStep = static_cast<int> (windowSize * (1.0 - overlap)); // 30 s
+    jassert (hopStep > 0);
 
     int start = 0;
     while (start < numSamples)
@@ -107,8 +111,6 @@ KeyAnalysisResult KeyAnalyzer::analyse (const juce::AudioBuffer<float>& mono4410
         tmp.processWindow (window);
 
         start += hopStep;
-        if (hopStep <= 0)
-            break;
     }
 
     return tmp.finish();
@@ -162,7 +164,10 @@ void KeyAnalyzer::pushSamples (const float* mono, int numSamples)
 
     // Processa janelas cheias enquanto houver samples suficientes.
     const int windowSize = sampleRate * maxWindowSeconds;
+    // Ver a nota na outra funcao: o salto e' sempre > 0, por isso a guarda
+    // `if (hopStep <= 0) break;` era codigo morto (C4127).
     const int hopStep = static_cast<int> (windowSize * (1.0 - overlap));
+    jassert (hopStep > 0);
 
     while (monoBufferSamples >= windowSize)
     {
@@ -177,8 +182,6 @@ void KeyAnalyzer::pushSamples (const float* mono, int numSamples)
                           (size_t) remain * sizeof (float));
         monoBufferSamples = remain;
         monoBuffer.resize ((size_t) monoBufferSamples);
-        if (hopStep <= 0)
-            break;
     }
 }
 
@@ -299,9 +302,9 @@ KeyAnalysisResult KeyAnalyzer::aggregateForTest()
 juce::AudioBuffer<float> KeyAnalyzer::computeCqt (const float* audio,
                                                   int numSamples) const
 {
-    // Q do CQT (constante para todos os bins).
-    const double q = static_cast<double> (binsPerOctave)
-        / (std::pow (2.0, 1.0 / static_cast<double> (binsPerOctave)) - 1.0);
+    // NOTA: a constante Q do CQT (Q = binsPerOctave / (2^(1/binsPerOctave) - 1))
+    // nao e' usada — o CQT e' construido com interpolacao linear na frequencia
+    // (ver abaixo). A formula fica aqui como documentacao do modelo.
 
     // Frequencias centrais dos bins.
     std::vector<double> freqs (nBins);
@@ -315,7 +318,6 @@ juce::AudioBuffer<float> KeyAnalyzer::computeCqt (const float* audio,
     constexpr int maxFftOrder = 17;       // 2^17 = 131072 pontos (~3,0 s a 44.1 kHz)
     constexpr int maxFftSize = 1 << maxFftOrder;
     const int fftSize = maxFftSize;
-    const double binWidth = (double) sampleRate / (double) fftSize;
 
     // Numero de frames: desliza com hopLength sobre a janela de analise.
     int nFrames = 1;

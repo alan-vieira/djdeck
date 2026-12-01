@@ -410,20 +410,64 @@ double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic
 }
 
 //==============================================================================
+namespace
+{
+// D2: a estimativa de BPM numa thread de fundo.
+//
+// A implementacao anterior envolvia a estimativa dentro de um
+// `MessageManager::callAsync` — ou seja, a FFT corria NA MESSAGE THREAD e a
+// interface ficava bloqueada durante a deteccao, apesar do nome "async".
+// Este job faz a estimativa na thread do pool e so o CALLBACK volta para a
+// message thread (unico sitio seguro para tocar na UI) — o mesmo padrao de
+// `DeckPlayer::detectBpm`.
+class BpmDetectionJob : public juce::ThreadPoolJob
+{
+public:
+    BpmDetectionJob (const juce::File& fileToUse,
+                     juce::AudioFormatManager& formatManagerToUse,
+                     std::function<void (double)> callbackToUse)
+        : juce::ThreadPoolJob ("djdeck-bpm-detect"),
+          file (fileToUse),
+          formatManager (formatManagerToUse),
+          callback (std::move (callbackToUse))
+    {
+    }
+
+    // No JUCE 9 o retorno de runJob() e juce::ThreadPoolJob::JobStatus.
+    JobStatus runJob() override
+    {
+        // A leitura do ficheiro acontece AQUI, na thread do pool.
+        std::shared_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+
+        if (reader == nullptr)
+            return jobHasFinished;
+
+        const double bpm = BpmDetector::estimate (*reader, nullptr);
+
+        // O callback volta para a message thread.
+        juce::MessageManager::callAsync ([cb = std::move (callback), bpm] () mutable
+        {
+            if (cb)
+                cb (bpm);
+        });
+
+        return jobHasFinished;
+    }
+
+private:
+    juce::File file;
+    juce::AudioFormatManager& formatManager;
+    std::function<void (double)> callback;
+};
+}
+
 void BpmDetector::detectAsync (const juce::File& file,
                                juce::AudioFormatManager& formatManager,
                                std::function<void (double bpm)> callback)
 {
-    std::shared_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
-
-    if (reader != nullptr) {
-        // O callback roda na message thread: e o unico lugar seguro para
-        // tocar na UI.
-        juce::MessageManager::callAsync ([callback = std::move (callback), reader] () mutable
-        {
-            double bpm = BpmDetector::estimate (*reader, nullptr);
-            if (callback)
-                callback (bpm);
-        });
-    }
+    // D2: a estimativa vai para uma thread de fundo. O `ThreadPool` e
+    // estatico para sobreviver a esta chamada (a funcao e' estatica e nao
+    // tem dono); o job e' destruido pelo pool quando acaba.
+    static juce::ThreadPool pool { 1 };
+    pool.addJob (new BpmDetectionJob (file, formatManager, std::move (callback)), true);
 }

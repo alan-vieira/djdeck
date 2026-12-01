@@ -904,26 +904,32 @@ void DeckPlayer::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferTo
 {
     resampleSource.getNextAudioBlock (bufferToFill);
 
-    // Nível RMS do bloco, por canal
+    // Nível de PICO do bloco, por canal
     for (int ch = 0; ch < bufferToFill.buffer->getNumChannels(); ++ch)
     {
-        const auto magnitude = bufferToFill.buffer->getMagnitude (
+        const auto peak = bufferToFill.buffer->getMagnitude (
             ch, bufferToFill.startSample, bufferToFill.buffer->getNumSamples());
 
         // Converte para dB
-        const auto db = juce::Decibels::gainToDecibels (magnitude);
+        const auto db = juce::Decibels::gainToDecibels (peak);
         levelDb[ch].set (db);
     }
 }
 ```
 
 > `juce::AudioBuffer<float>::getMagnitude(int channel, int startSample,
-> int numSamples)` retorna a magnitude RMS do trecho — está em
-> `juce_audio_basics/buffers/juce_AudioSampleBuffer.h`.
-> `juce::Decibels::gainToDecibels<Type>(gain, mindB)`.
+> int numSamples)` retorna o valor absoluto **máximo** do trecho — está em
+> `juce_audio_basics/buffers/juce_AudioSampleBuffer.h` (é `findMinMax`, não
+> uma média quadrática). `juce::Decibels::gainToDecibels<Type>(gain, mindB)`.
+>
+> **D1 (2026-12-01):** esta secção dizia "RMS" e a medição é de **pico**. O
+> medidor é de pico por decisão: é o que o DJ precisa ver (o pico que clipa) e
+> é o que o LED de clip assume (`incoming > -0.1f` só dispara com pico). O
+> texto foi corrigido; a medição não mudou. A semântica está fixada por
+> teste em `tests/test_level_semantics.cpp`.
 
-Publique o valor **já em dB** — a conversão RMS→dB é cara para repetir na
-thread de GUI a 30 Hz para cada canal.
+Publique o valor **já em dB** — a conversão para dB é feita uma vez por
+bloco, na thread de áudio, e não a 30 Hz na thread de GUI.
 
 #### Suavização (ballistics)
 

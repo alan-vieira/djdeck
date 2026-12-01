@@ -82,12 +82,21 @@ void DeckPlayer::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToF
     // Ele rodava na thread de audio (~86 linhas/s a 44100 Hz com bloco de
     // 512) e era instrumentacao de bissecao, nao log de producao.
 
-    // Nivel RMS do bloco, por canal, publicado ja em dB. A conversao RMS->dB
-    // e cara demais para repetir a 30 Hz na thread de GUI.
+    // Nivel de PICO do bloco, por canal, publicado ja em dB.
+    //
+    // D1: isto e' PICO, nao RMS. `AudioBuffer::getMagnitude()` devolve o valor
+    // absoluto MAXIMO do trecho (findMinMax), nao a raiz da media
+    // quadratica — o comentario anterior dizia "RMS" e a documentacao do
+    // layout repetia o erro. O medidor e' de pico por decisao: e' o que o DJ
+    // precisa ver (o pico que clipa) e e' o que o LED de clip assume
+    // (`incoming > -0.1f`).
+    //
+    // A conversao para dB e feita AQUI, na thread de audio, porque o
+    // `juce::Atomic<float>` e' lido pela thread de GUI a 30 Hz.
     for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
     {
-        const auto magnitude = buffer.getMagnitude(ch, startSample, numSamples);
-        levelDb[ch].set(juce::Decibels::gainToDecibels(magnitude));
+        const auto peak = buffer.getMagnitude (ch, startSample, numSamples);
+        levelDb[ch].set (juce::Decibels::gainToDecibels (peak));
     }
 }
 

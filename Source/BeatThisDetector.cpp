@@ -365,9 +365,9 @@ void BeatThisDetector::postprocessMinimal (
             int hi = (nn < i + 4 ? nn : i + 4); // exclusivo
             double windowMax = -std::numeric_limits<double>::infinity();
             for (int j = lo; j < hi; ++j)
-                if (logits[(size_t) j] > windowMax)
-                    windowMax = logits[(size_t) j];
-            if (logits[(size_t) i] == windowMax && logits[(size_t) i] > 0.0)
+                if (logits[j] > windowMax)
+                    windowMax = logits[j];
+            if (logits[i] == windowMax && logits[i] > 0.0)
                 peaks.add (i);
         }
         return peaks;
@@ -380,9 +380,9 @@ void BeatThisDetector::postprocessMinimal (
             return result;
         double p = (double) peaks[0];
         int count = 1;
-        for (size_t k = 1; k < peaks.size(); ++k)
+        for (int k = 1; k < peaks.size(); ++k)
         {
-            double p2 = (double) peaks[(size_t) k];
+            double p2 = (double) peaks[k];
             if (p2 - p <= 1.0)   // width = 1
             {
                 ++count;
@@ -405,22 +405,22 @@ void BeatThisDetector::postprocessMinimal (
     juce::Array<double> beatFrames = deduplicatePeaks (beatPeaks);
     juce::Array<double> downbeatFrames = deduplicatePeaks (downbeatPeaks);
 
-    for (size_t i = 0; i < beatFrames.size(); ++i)
-        beatTimes.add (beatFrames[(size_t) i] / fps);
-    for (size_t i = 0; i < downbeatFrames.size(); ++i)
-        downbeatTimes.add (downbeatFrames[(size_t) i] / fps);
+    for (int i = 0; i < beatFrames.size(); ++i)
+        beatTimes.add (beatFrames[i] / fps);
+    for (int i = 0; i < downbeatFrames.size(); ++i)
+        downbeatTimes.add (downbeatFrames[i] / fps);
 
     // Move cada downbeat ao beat mais proximo.
     if (beatTimes.size() > 0)
     {
-        for (size_t i = 0; i < downbeatTimes.size(); ++i)
+        for (int i = 0; i < downbeatTimes.size(); ++i)
         {
-            double d = downbeatTimes[(size_t) i];
-            size_t bestIdx = 0;
+            double d = downbeatTimes[i];
+            int bestIdx = 0;
             double bestDist = std::fabs (beatTimes[0] - d);
-            for (size_t j = 1; j < beatTimes.size(); ++j)
+            for (int j = 1; j < beatTimes.size(); ++j)
             {
-                double dist = std::fabs (beatTimes[(size_t) j] - d);
+                double dist = std::fabs (beatTimes[j] - d);
                 if (dist < bestDist)
                 {
                     bestDist = dist;
@@ -433,13 +433,13 @@ void BeatThisDetector::postprocessMinimal (
 
     // Remove downbeats duplicados apos a movida.
     juce::Array<double> uniqueDownbeats;
-    for (size_t i = 0; i < downbeatTimes.size(); ++i)
+    for (int i = 0; i < downbeatTimes.size(); ++i)
     {
-        double d = downbeatTimes[(size_t) i];
+        double d = downbeatTimes[i];
         bool found = false;
-        for (size_t j = 0; j < uniqueDownbeats.size(); ++j)
+        for (int j = 0; j < uniqueDownbeats.size(); ++j)
         {
-            if (std::fabs (uniqueDownbeats[(size_t) j] - d) < 1e-9)
+            if (std::fabs (uniqueDownbeats[j] - d) < 1e-9)
             {
                 found = true;
                 break;
@@ -481,9 +481,9 @@ void BeatThisDetector::computeBpmConfidence (
     // Candidatos base e aliases.
     std::vector<double> candidates;
     candidates.reserve (intervals.size() * 3);
-    for (size_t i = 0; i < intervals.size(); ++i)
+    for (int i = 0; i < intervals.size(); ++i)
     {
-        double baseBpm = 60.0 / intervals[(size_t) i];
+        double baseBpm = 60.0 / intervals[i];
         candidates.push_back (baseBpm / 2.0);
         candidates.push_back (baseBpm);
         candidates.push_back (baseBpm * 2.0);

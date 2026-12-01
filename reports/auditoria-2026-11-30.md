@@ -427,3 +427,22 @@ recompilação) mostra **19 avisos no Debug e 20 no Release**, todos em ficheiro
 que nenhuma das duas últimas releases alterou. A afirmação "zero warnings" da
 v0.7.4 era exata para o seu âmbito e não para o projeto inteiro; este bloco
 corrige o registo.
+
+---
+
+## 17. Estado depois da v0.7.6 (sexto bloco, 2026-12-01)
+
+| Achado | Estado | Como foi resolvido |
+|---|---|---|
+| **§6.3 — VU pico vs RMS** | ✅ Resolvido (descrição corrigida) | `getMagnitude()` devolve o máximo absoluto do trecho (`findMinMax`, confirmado em `juce_AudioSampleBuffer.h:1092`), **não** RMS. A medição está certa — o LED de clip assume pico —, pelo que se corrigiu a descrição (código, header e guia de layout §5.7) e se fixou a semântica em `tests/test_level_semantics.cpp` (3 casos). |
+| **§6.3 — `BpmDetector::detectAsync()`** | ✅ Resolvido | A estimativa corria dentro de `MessageManager::callAsync`, ou seja, na message thread: a FFT bloqueava a UI apesar do nome. Passa a usar um `ThreadPoolJob` (mesmo padrão de `DeckPlayer::detectBpm`); só o callback volta para a message thread. **RED provado** por um `AudioFormatReader` de teste que regista a thread da leitura. |
+| **D4 — teste de SHA-256 não idempotente** (achado novo deste bloco) | ✅ Resolvido | `writeBytes` usava `createOutputStream()`, que **não trunca** (o `FileOutputStream` do JUCE abre com `OPEN_ALWAYS` + `FILE_END`). A partir da segunda execução, a escrita anexava no fim, a posição não batia e o `REQUIRE` abortava sem apagar o ficheiro — que crescia 50.000 bytes por execução. O helper apaga o ficheiro antes de escrever. |
+| **§6.3 — 19 avisos de compilação** | ✅ Resolvido | Zero avisos em Debug e Release. Cada aviso corrigido pela causa real (índices `int` em `juce::Array`, guardas mortas em `KeyAnalyzer`, shadowing, `_wfopen_s` em vez de `_wfopen`). Dois eram bugs reais: o `replace` de `insert()` era ignorado (o TagLib pede para **substituir** bytes) e a constante `q` do CQT estava documentada como usada quando não é. |
+
+### Ainda em aberto depois da v0.7.6
+
+| # | Achado | Situação |
+|---|---|---|
+| M15 (parcial) | 11 `.cpp` do produto fora do target de testes (`MainComponent`, `DeckComponent`, `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`, `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `VUMeterComponent` restante, `TagLibReader` restante, `Main`) | aberto |
+| §6.3 | `BpmDetector::detectAsync()` continua sem chamadores no produto (o caminho ativo é `DeckPlayer::detectBpm`) | aberto |
+| §7 | Key Lock / Master Tempo, sync contínuo de fase, hot cue persistente, BPM/Tom na tabela, fonte customizada, segunda saída de áudio | ausente (funcionalidades) |

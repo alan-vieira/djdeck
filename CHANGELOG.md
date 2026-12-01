@@ -7,6 +7,78 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.7.6] — 2026-12-01
+
+Sexto bloco de hotfixes da auditoria de 2026-11-30: dívida técnica do
+§6.3 — a medição do VU, o `detectAsync` que bloqueava a interface e os
+avisos de compilação pré-existentes.
+
+### Corrigido
+
+- **D1 — o VU media pico mas o código e a documentação diziam RMS.**
+  `juce::AudioBuffer::getMagnitude()` devolve o valor absoluto **máximo**
+  do trecho (`findMinMax`), não a raiz da média quadrática — confirmado na
+  fonte do JUCE 9 (`juce_AudioSampleBuffer.h:1092`). O comentário do
+  `DeckPlayer`, o do header e a secção 5.7 do guia de layout afirmavam
+  "RMS". **A medição está certa** (o LED de clip assume pico:
+  `incoming > -0.1f` só dispara com pico), pelo que a correção foi alinhar
+  a descrição com o comportamento, e fixar a semântica com testes.
+- **D2 — `BpmDetector::detectAsync()` bloqueava a interface.** A
+  estimativa corria dentro de um `MessageManager::callAsync`, ou seja, **na
+  message thread** — a FFT travava a UI apesar do nome "async". A correção
+  usa o mesmo padrão já existente no `DeckPlayer::detectBpm`: um
+  `ThreadPoolJob` faz a estimativa em thread de fundo e só o callback
+  volta para a message thread.
+- **D4 — o teste de SHA-256 falhava a partir da segunda execução.**
+  Encontrado durante este bloco: o helper `writeBytes` dos testes usava
+  `juce::File::createOutputStream()`, que **não trunca** — o
+  `juce::FileOutputStream` abre com `OPEN_ALWAYS` e posiciona a escrita no
+  **fim** do ficheiro (`juce_Files_windows.cpp:429`). Encontrando o ficheiro
+  de uma execução anterior, a escrita anexava no fim, a posição final não
+  batia com o número de bytes e o `REQUIRE` abortava **sem apagar o
+  ficheiro** — que crescia 50.000 bytes por execução e fazia o teste falhar
+  cada vez mais. O helper apaga agora o ficheiro antes de escrever.
+  (Bug pré-existente, revelado pela execução — não foi introduzido por este bloco.)
+- **D3 — os 19 avisos de compilação pré-existentes.** Zero avisos agora
+  no build Debug **e** Release. Cada aviso foi corrigido pela sua causa
+  real, não silenciado:
+  - 10 × C4267 (`size_t` → `int`): `juce::Array<T>::operator[]` aceita
+    `int`; os loops usavam `size_t` com casts. Passaram a usar `int`.
+  - 2 × C4127 (condição constante): as guardas `if (hopStep <= 0) break;`
+    eram código morto — o salto é `windowSize × (1 − overlap)` com
+    `overlap = 0,5`, logo sempre positivo. Substituídas por `jassert`.
+  - 3 × C4189 (locais não usadas): `f1` (interpolação triangular), `q`
+    (constante do CQT, agora documentada como tal) e `binWidth`.
+  - C4457: `numSamples` local escondia um parâmetro — renomeado.
+  - C4100: o parâmetro `replace` de `insert()` era **ignorado** — o
+    contrato do TagLib é *substituir* `replace` bytes, e o código
+    escrevia por cima deles. **Bug real**, corrigido.
+  - C4996 (`_wfopen` deprecado no MSVC): passou a `_wfopen_s`, a variante
+    recomendada, com a mesma semântica.
+  - C4189 em `ort_bridge.c`: local `api` não usada numa das funções.
+
+### Adicionado
+
+- `tests/test_level_semantics.cpp` (D1) — 3 casos que fixam a semântica de
+  pico: uma senoide de amplitude 0,5 publica −6,02 dB (pico) e não
+  −9,03 dB (RMS); a escala acompanha a amplitude; o silêncio publica o piso.
+- `tests/test_bpm_async.cpp` (D2) — 2 casos com um `AudioFormatReader` de
+  teste que **regista em que thread** foi lido: a estimativa não pode
+  correr na message thread, e o callback tem de correr nela.
+
+### Verificação
+
+- Suite Catch2: **233 casos / 130.713 asserções**, zero falhas, zero SKIPs,
+  em Debug e Release — com a faixa real e com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`. Executada duas vezes seguidas para
+  confirmar a idempotência (D4).
+- Build Debug e Release: **zero avisos, zero erros** (os 19 avisos
+  pré-existentes do §6.3 estão eliminados).
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0.
+- `git diff --check` limpo.
+
+---
+
 ## [0.7.5] — 2026-12-01
 
 Quinto bloco de hotfixes da auditoria de 2026-11-30: higiene do build

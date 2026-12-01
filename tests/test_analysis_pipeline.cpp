@@ -465,8 +465,19 @@ TEST_CASE ("TrackAnalysisPipeline: ML detector (quando o modelo esta disponível
 namespace
 {
 // Escreve `numBytes` de `data` no ficheiro (auxiliar para os testes de hash).
+//
+// D4: o ficheiro e' APAGADO antes da escrita. O `juce::FileOutputStream`
+// abre com `OPEN_ALWAYS` e posiciona a escrita no FIM do ficheiro
+// (`juce_Files_windows.cpp:429`) — ou seja, NAO trunca. Sem o apagamento, uma
+// execucao que encontrasse o ficheiro de uma execucao anterior escrevia no
+// fim, a posicao final nao batia com `numBytes` e o REQUIRE abortava SEM
+// apagar o ficheiro — deixando o teste a falhar cada vez mais (o ficheiro
+// crescia 50.000 bytes por execucao).
 bool writeBytes (const juce::File& file, const void* data, size_t numBytes)
 {
+    if (file.existsAsFile())
+        file.deleteFile();
+
     std::unique_ptr<juce::OutputStream> os (file.createOutputStream());
     if (os == nullptr)
         return false;

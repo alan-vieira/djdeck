@@ -271,8 +271,8 @@ private:
     static constexpr int maxEqChannels = 2;
     ChannelEq eqFilters[maxEqChannels];
 
-    // Nivel RMS por canal, publicado ja em dB (a conversao e cara demais para
-    // repetir a 30 Hz na thread de GUI).
+    // Nivel de PICO por canal, publicado ja em dB. D1: `getMagnitude()` mede
+    // o maximo absoluto do trecho, nao RMS — o LED de clip depende disso.
     juce::Atomic<float> levelDb[2];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DeckPlayer)

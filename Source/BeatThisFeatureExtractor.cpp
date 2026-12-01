@@ -74,7 +74,6 @@ void buildSlaneyMelMatrix (juce::Array<float>& mel, int numBands, int numFreqs,
     for (int j = 0; j < m; ++j)
     {
         const double f0 = fPts[j];
-        const double f1 = fPts[j + 1];
         const double f2 = fPts[j + 2];
         const double d1 = fDiff[j];
         const double d2 = fDiff[j + 1];
@@ -198,8 +197,8 @@ bool BeatThisFeatureExtractor::pushSamples (const float* mono, int numSamples)
     const int discard = frontier - resampledBase;
     if (discard > 8192)
     {
-        const int numSamples = resampled.getNumSamples();
-        const int remaining = numSamples - discard;
+        const int restantes = resampled.getNumSamples();
+        const int remaining = restantes - discard;
         if (remaining > 0)
             std::memmove (resampled.getWritePointer (0),
                           resampled.getReadPointer (0) + discard,
@@ -320,14 +319,20 @@ void BeatThisFeatureExtractor::gatherPadded (int frameIndex, float* padded, bool
         {
             padded[j] = samples[sampleIndex - resampledBase];
         }
-        else
+        else if (allowRightReflect)
         {
-            // Reflect-pad final (apenas em finish(), allowRightReflect == true).
+            // Reflect-pad final (so' em finish(), allowRightReflect == true).
             // padded[j] = samples[totalResampled - 2 - (sampleIndex - (totalResampled - 1))]
             //            = samples[2 * totalResampled - 2 - sampleIndex]
-            jassert (allowRightReflect);
             const int src = 2 * totalResampled - 2 - sampleIndex;
             padded[j] = samples[src - resampledBase];
+        }
+        else
+        {
+            // Sem reflect-pad a direita (frames regulares de produceFrame):
+            // o zero e' o padding correto — nao e' permitido ler a esquerda do
+            // inicio do buffer.
+            padded[j] = 0.0f;
         }
     }
 }

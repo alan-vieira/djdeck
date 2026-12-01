@@ -60,6 +60,12 @@ namespace
 
         // O terceiro parametro e `size_t` (nao `offset_t`) — assinatura da
         // base: `insert(const ByteVector&, offset_t start, size_t replace)`.
+        //
+        // D3: `replace` era IGNORADO (avisos C4100). O contrato do TagLib e'
+        // REEMPLAZAR `replace` bytes a partir de `start` — com `replace == 0`
+        // e' uma insercao pura (a cauda e' deslocada). A implementacao
+        // anterior escrevia sempre por cima dos primeiros `replace` bytes
+        // da cauda, o que corrompia o bloco substituido.
         void insert (const TagLib::ByteVector& data,
                      TagLib::offset_t start = 0,
                      size_t replace = 0) override
@@ -72,13 +78,19 @@ namespace
             if (start < 0 || start > fileLength)
                 return;
 
-            // Le a cauda a partir de `start`.
-            const auto tailLength = static_cast<size_t> (fileLength - start);
+            // Quantos bytes sao efetivamente substituidos (nunca mais do que
+            // a cauda existente).
+            const auto available = static_cast<size_t> (fileLength - start);
+            const auto replaced = juce::jmin (replace, available);
+
+            // A cauda comeca DEPOIS do bloco substituido.
+            const auto tailStart = start + static_cast<TagLib::offset_t> (replaced);
+            const auto tailLength = static_cast<size_t> (fileLength - tailStart);
             std::vector<char> tail (tailLength);
 
             if (tailLength > 0)
             {
-                fseek (handle, static_cast<long> (start), SEEK_SET);
+                fseek (handle, static_cast<long> (tailStart), SEEK_SET);
                 fread (tail.data(), 1, tailLength, handle);
             }
 
@@ -228,7 +240,15 @@ TagLibFileStream::TagLibFileStream (const juce::File& fileToUse, bool readOnlyTo
         const auto widePath = file.getFullPathName().toUTF16();
         const wchar_t* wideMode = readOnly ? L"rb" : L"rb+";
 
-        handle = _wfopen (widePath.getAddress(), wideMode);
+        // D3: `_wfopen` esta' deprecado no MSVC (C4996) e a variante
+        // `_wfopen_s` e' a recomendada — mesma semantica, sem o aviso.
+        // `handle` e' um void* no cabecalho, por isso a abertura usa uma
+        // FILE* local.
+        FILE* fileHandle = nullptr;
+        if (_wfopen_s (&fileHandle, widePath.getAddress(), wideMode) != 0)
+            fileHandle = nullptr;
+
+        handle = fileHandle;
     #else
         const auto mode = readOnly ? "rb" : "rb+";
         handle = fopen (file.getFullPathName().toRawUTF8(), mode);

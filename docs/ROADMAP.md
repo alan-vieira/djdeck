@@ -173,6 +173,13 @@ publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
 
+**Correções da v0.7.6 (sexto bloco de hotfixes da auditoria):**
+
+- [x] D1 — o VU mede **pico** (não RMS): código, header e guia de layout corrigidos, semântica fixada por teste
+- [x] D2 — `BpmDetector::detectAsync()` estimava na message thread (bloqueava a UI): passa a estimar em thread de fundo
+- [x] D3 — os 19 avisos de compilação pré-existentes eliminados (zero avisos em Debug e Release), incluindo o `replace` ignorado em `insert()` e o `_wfopen` deprecado
+- [x] Versão 0.7.6 / `versionNumber = 706` em `CMakeLists.txt` e `Source/Main.cpp`
+
 **Correções da v0.7.5 (quinto bloco de hotfixes da auditoria):**
 
 - [x] M14 — `djdeck_layout_codegen()` corre depois de os targets existirem: o target de testes compila sempre contra o `LayoutConfig.hpp` atual

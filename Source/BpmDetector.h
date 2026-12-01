@@ -36,6 +36,11 @@ public:
 
     // Dispara a estimativa numa thread de fundo e avisa via callback,
     // executado na message thread (seguro para atualizar a UI).
+    //
+    // D2: antes, a estimativa corria dentro do `MessageManager::callAsync`
+    // — ou seja, NA MESSAGE THREAD, e a interface ficava bloqueada durante
+    // a deteccao. Agora a FFT corre no `ThreadPool` e so o callback volta
+    // para a message thread.
     static void detectAsync (const juce::File& file,
                              juce::AudioFormatManager& formatManager,
                              std::function<void (double bpm)> callback);
