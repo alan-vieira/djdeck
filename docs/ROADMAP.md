@@ -173,6 +173,14 @@ publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
 
+**Correções da v0.7.5 (quinto bloco de hotfixes da auditoria):**
+
+- [x] M14 — `djdeck_layout_codegen()` corre depois de os targets existirem: o target de testes compila sempre contra o `LayoutConfig.hpp` atual
+- [x] M17 — `tests/test_*.cpp` entram na suíte por glob: um teste novo não pode ficar de fora sem aviso
+- [x] H1 — o docstring de `verify_keynet_parity.py` descreve o gate real (paridade de implementação, não rótulo absoluto)
+- [x] H2 — pins versionados (`tools/requirements-keynet.txt`, `tools/requirements-beat_this.txt`), manifestos derivados do ambiente e gate `tools/verify_toolchain_contract.py`
+- [x] Versão 0.7.5 / `versionNumber = 705` em `CMakeLists.txt` e `Source/Main.cpp`
+
 **Correções da v0.7.4 (quarto bloco de hotfixes da auditoria):**
 
 - [x] M4 — a falha de abertura do banco da GUI deixa de ser silenciosa: aviso ao utilizador (`LibraryOpenReport`)

@@ -98,6 +98,17 @@ REQUIRED_VERSIONS = {
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+def base_version(version: str) -> str:
+    """Versao sem a tag local PEP 440 (`2.8.0+cpu` -> `2.8.0`).
+
+    O `torch.onnx.export` grava a versao SEM a tag local no campo
+    `producer_version` do ONNX; o pip instala o build CPU como `2.8.0+cpu`.
+    Para comparar as duas coisas (e o que esta no manifesto) usa-se sempre
+    esta forma sem a tag local.
+    """
+    return version.split("+", 1)[0].strip()
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -153,14 +164,19 @@ def check_versions() -> None:
     ok = True
     for name, required in REQUIRED_VERSIONS.items():
         got = actual[name]
-        status = "OK" if got == required else "NAO ESPERADO"
-        if got != required:
+        # A comparacao ignora a tag local PEP 440 (`2.8.0+cpu` vs `2.8.0`):
+        # o pip instala o build CPU do PyTorch com a tag, e o
+        # `producer_version` do ONNX grava a versao sem ela. Exigir a
+        # igualdade literal rejeitaria o ambiente correto.
+        status = "OK" if base_version (got) == base_version (required) else "NAO ESPERADO"
+        if base_version (got) != base_version (required):
             ok = False
         print(f"[export]   {name}: {got} (requerido {required}) [{status}]")
     if not ok:
         raise SystemExit(
-            "[export] pinned Python versions not met; install them into the "
-            "beat_this_golden_env before re-running"
+            "[export] pinned Python versions not met; install them from "
+            "tools/requirements-beat_this.txt into the beat_this_golden_env "
+            "before re-running"
         )
 
 
@@ -654,10 +670,16 @@ def write_manifest(onnx_path: Path, max_parity_error: float) -> dict:
             "license_notice": "Copyright (c) 2024 Institute of Computational Perception, JKU Linz, Austria",
         },
         "exporter": {
-            "torch": "2.8.0",
-            "torchaudio": "2.8.0",
-            "onnx": "1.23.2",
-            "onnxruntime": "1.32.0",
+            # Versoes do AMBIENTE que exportou este artefacto — nao valores
+            # escritos a mao. H2: um literal hardcoded pode divergir do que
+            # foi mesmo usado; o `producer_version` do proprio ONNX e a
+            # verdade de campo. `tools/verify_toolchain_contract.py` compara
+            # estes valores com `REQUIRED_VERSIONS` e com os pins.
+            "torch": base_version (torch.__version__),
+            "torchaudio": base_version (importlib.metadata.version ("torchaudio")),
+            "onnx": base_version (onnx.__version__),
+            "onnxruntime": base_version (ort.__version__),
+            "numpy": base_version (np.__version__),
             "exporter_kind": "torch.onnx.export legacy",
             "opset": OPSET,
         },

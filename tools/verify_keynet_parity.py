@@ -6,11 +6,16 @@ ruído branco, roda a referência (librosa CQT + PyTorch KeyNet) e a
 implementação (mesmas features CQT via ONNX Runtime) e exige:
 
 * argmax idêntico entre referência e ONNX para cada faixa;
-* C major -> índice 19 (C major / 8B);
-* A minor -> índice 7 (A minor / 8A);
-* ruído branco -> confiança baixa (sem "tom" forçado com confiança alta).
+* confiança baixa no ruído branco (sem "tom" forçado com confiança alta).
 
-Grava ``tests/data/keynet_parity_golden.json`` com as features CQT e as
+O gate é **paridade de implementação**, não de rótulo absoluto: um acorde
+sintético de senóides puras não ativa necessariamente a classe "certa"
+(o modelo foi treinado em música real), por isso o script NÃO exige
+"C major -> 8B" nem "A minor -> 8A". A verdade de campo da classe continua
+a ser o `index_to_classical` / `index_to_camelot` do upstream, copiado para
+`models/openkeyscan3_manifest.json` e usado pelo C++.
+
+Grave ``tests/data/keynet_parity_golden.json`` com as features CQT e as
 saídas esperadas, para uso posterior na validação da implementação C++.
 
 Execute a partir da raiz do repositório:

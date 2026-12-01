@@ -398,3 +398,32 @@ testes, a ligação do aviso à janela foi verificada por inspeção e pela suit
 completa (o gate de compilação prova que `LibraryOpenReport` liga); a REGRA do
 aviso — quando avisar e o que dizer — é coberta pelos 6 casos de
 `[hotfix][M4]`.
+
+---
+
+## 16. Estado depois da v0.7.5 (quinto bloco, 2026-12-01)
+
+| Achado | Estado | Como foi resolvido |
+|---|---|---|
+| **M14** | ✅ Resolvido | `djdeck_layout_codegen()` passou para o fim do bloco de testes, em `CMakeLists.txt`. **RED provado por execução:** tocar em `Source/layout.json` e compilar apenas `djdeck_tests` **não** regenerava o `LayoutConfig.hpp` (mtime do header inalterado); depois do fix, o mtime avança — a dependência existe. |
+| **M17** | ✅ Resolvido | Os 22 ficheiros de teste passam a ser apanhados por `file(GLOB ... CONFIGURE_DEPENDS)` (como os fontes do produto). **RED provado por execução:** um `tests/test_zz_probe_m17.cpp` novo não aparecia em `--list-tests`; depois do fix, aparece — e o probe temporário foi removido. |
+| **H1** | ✅ Resolvido | O docstring de `tools/verify_keynet_parity.py` passou a descrever o gate real (paridade de implementação PT == ONNX + confiança baixa no ruído), em vez de prometer "C major → 8B" / "A minor → 8A" — que o script nunca exigiu. |
+| **H2** | ✅ Resolvido | Pins versionados (`tools/requirements-keynet.txt`, `tools/requirements-beat_this.txt`); os dois exportadores gravam no manifesto as versões do **ambiente** (`torch.__version__` etc.) em vez de literais; `check_versions()` compara sem a tag local PEP 440; manifestos alinhados com a verdade de campo (`producer_version` dos próprios ONNX: keynet **2.15.0**, beat_this **2.8.0**). Gate novo `tools/verify_toolchain_contract.py`: **RED = 14 violações, GREEN = exit 0**. |
+
+### Ainda em aberto depois da v0.7.5
+
+| # | Achado | Situação |
+|---|---|---|
+| M15 (parcial) | 11 `.cpp` do produto fora do target de testes (`MainComponent`, `DeckComponent`, `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`, `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `VUMeterComponent` restante, `TagLibReader` restante, `Main`) | aberto |
+| §6.3 | VU mede pico mas o código/comentários dizem RMS | aberto |
+| §6.3 | 19 avisos de compilação pré-existentes (C4267/C4189/C4127/C4100/C4996/C4457) em `BeatThisDetector`, `KeyAnalyzer`, `BeatThisFeatureExtractor`, `TagLibFileStream` e `ort_bridge` — **nenhum** introduzido pelas correções | aberto (dívida técnica) |
+| §6.3 | `BpmDetector::detectAsync()` corre a FFT na message thread e não tem chamadores | aberto |
+| §7 | Key Lock / Master Tempo, sync contínuo de fase, hot cue persistente, BPM/Tom na tabela, fonte customizada, segunda saída de áudio | ausente (funcionalidades) |
+
+**Nota sobre os avisos de compilação:** a v0.7.4 documentava "zero warnings" —
+verificação feita na altura sobre os ficheiros que essa leva tocou. A medição
+completa de 2026-12-01 (comparação com o baseline por `git stash` +
+recompilação) mostra **19 avisos no Debug e 20 no Release**, todos em ficheiros
+que nenhuma das duas últimas releases alterou. A afirmação "zero warnings" da
+v0.7.4 era exata para o seu âmbito e não para o projeto inteiro; este bloco
+corrige o registo.

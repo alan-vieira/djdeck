@@ -1,0 +1,19 @@
+# Pinos do toolchain Python de exportacao do KeyNet (openkeyscan3).
+#
+# H2 da auditoria 2026-11-30: o toolchain nao era reproduzivel — nao havia
+# qualquer ficheiro de pins no repositorio, e as versoes gravadas no
+# manifesto do modelo podiam divergir das exigidas pelo exportador.
+#
+# Estes pins sao a MESMA lista que `REQUIRED_VERSIONS` em
+# `tools/export_keynet_onnx.py`. O gate `tools/verify_toolchain_contract.py`
+# exige que as tres coisas coincidam: exportador, manifesto e este ficheiro.
+#
+# torch: a build CPU vem do indice do PyTorch:
+#   pip install --index-url https://download.pytorch.org/whl/cpu -r tools/requirements-keynet.txt
+#
+# NOTA: o ONNX em models/openkeyscan3.onnx foi exportado com torch 2.15.0
+# (e o `producer_version` gravado no proprio artefacto confirma isso).
+torch==2.15.0+cpu
+onnx==1.23.2
+onnxruntime==1.32.0
+numpy==2.5.5

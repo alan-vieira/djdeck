@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.7.4)
+project(djdeck VERSION 0.7.5)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -188,8 +188,13 @@ FetchContent_MakeAvailable(TAGLIB)
 
 juce_add_gui_app(djdeck)
 
-djdeck_layout_codegen()
-
+# NOTA (M14): `djdeck_layout_codegen()` e' chamada DEPOIS de o target de
+# testes existir (la' para o fim do bloco de testes), nao aqui. A funcao
+# liga a dependencia a `djdeck_tests` so quando esse target ja existe — e
+# chamada antes, o `if (TARGET djdeck_tests)` avalia falso e os testes
+# podiam compilar contra um LayoutConfig.hpp obsoleto. Rede provado:
+# tocar em Source/layout.json e compilar so `djdeck_tests` NAO regenerava o
+# header.
 file(GLOB_RECURSE SourceFiles
     CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/*.cpp"
@@ -298,36 +303,22 @@ if (DJDECK_ENABLE_TESTS)
         GIT_SHALLOW ON)
     FetchContent_MakeAvailable(CATCH2)
 
-    add_executable(djdeck_tests
-        # main.cpp define o ponto de entrada e inicializa o JUCE dentro de
-        # main() — ver o comentario la. Por isso o target usa Catch2::Catch2
-        # (SEM main) e nao Catch2::Catch2WithMain.
-        tests/main.cpp
-        tests/test_song.cpp
-        tests/test_deckplayer.cpp
-        tests/test_deck_sync.cpp   # sincronizacao audio/VU/waveform (Task 9b)
-        tests/test_crossfader.cpp
-        tests/test_waveform.cpp
-        tests/test_bpm_detector.cpp
-        tests/test_deckheader.cpp
-        tests/test_jog_wheel.cpp
-        tests/test_library_database.cpp
-        tests/test_library_path_filter.cpp
-        tests/test_view_mode.cpp
-        tests/test_beat_grid.cpp
-        tests/test_beat_this_feature.cpp
-        tests/test_analysis_pipeline.cpp
-        tests/test_key_analyzer.cpp   # deteccao de tom (Task 7b)
-        tests/test_analysis_service.cpp   # fila de analise e persistencia (Task 8)
-        tests/test_ui_utf8.cpp             # regressao de acentuacao nos rotulos de UI
-        tests/test_deck_transport_layout.cpp  # geometria de transporte e pads
-        tests/test_library_tree.cpp   # regressao do rotulo no paintItem da arvore
-        tests/test_playlist_drag.cpp  # regressao do drop multi-faixa na playlist
-        tests/test_hotfix.cpp         # regressoes A1/A2 da auditoria 2026-11-30
-        tests/test_playlist_component.cpp  # regressoes M6/M8 (playlist)
-        tests/test_channel_strip.cpp       # regressao M2 (botao CUE)
-        tests/test_deck_master_state.cpp    # regressao M1 (botao MASTER)
-        tests/test_library_open_report.cpp  # regressao M4 (banco indisponivel)
+    # M17: os ficheiros de teste sao apanhados por GLOB (com
+        # CONFIGURE_DEPENDS, como o glob de Source/), nao listados a mao.
+        #
+        # Com a lista manual, um `tests/test_*.cpp` novo entrava no repositorio e
+        # NUNCA na suite — sem aviso. RED provado: um ficheiro de teste novo nao
+        # era compilado no binario e `--list-tests` nao o listava.
+        #
+        # main.cpp entra explicitamente porque NAO segue a convencao test_*.cpp:
+        # e' o ponto de entrada (inicializa o JUCE dentro de main()), por isso o
+        # target usa Catch2::Catch2 (SEM main) e nao Catch2::Catch2WithMain.
+        file(GLOB TestFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp")
+        list(APPEND TestFiles "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cpp")
+        list(SORT TestFiles)
+
+        add_executable(djdeck_tests
+            ${TestFiles}
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -465,5 +456,13 @@ if (DJDECK_ENABLE_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3.onnx"      "$<TARGET_FILE_DIR:djdeck_tests>"
             "${CMAKE_CURRENT_SOURCE_DIR}/models/openkeyscan3_manifest.json" "$<TARGET_FILE_DIR:djdeck_tests>"
         COMMENT "Copiando onnxruntime.dll, modelos e manifestos ao lado do djdeck_tests.exe"
-        VERBATIM)
-endif()
+                VERBATIM)
+
+            # M14: o codegen corre DEPOIS de os dois targets existirem. A funcao liga
+            # a dependencia a cada target so quando ele ja existe — chamada antes
+            # (como era, ao lado de `juce_add_gui_app`), o `if (TARGET djdeck_tests)`
+            # avaliava falso e os testes compilavam contra um LayoutConfig.hpp
+            # obsoleto. RED provado: tocar em Source/layout.json e compilar apenas
+            # `djdeck_tests` nao regenerava o header.
+            djdeck_layout_codegen()
+        endif()

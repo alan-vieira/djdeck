@@ -16,12 +16,15 @@ Pipeline reprodutível e com hash fixado para a Task 7b (Rulings do Controller):
 6. Escreve/atualiza ``models/openkeyscan3.onnx`` e
    ``models/openkeyscan3_manifest.json``.
 
-Execute a partir da raiz do repositório:
+Execute a partir da raiz do repositorio:
 
     python tools/export_keynet_onnx.py
 
-Requer apenas ``torch==2.8.0``, ``onnx==1.23.2``,
-``onnxruntime==1.32.0`` e ``numpy`` (todos CPU).
+Requer ``torch==2.15.0+cpu``, ``onnx==1.23.2``,
+``onnxruntime==1.32.0`` e ``numpy==2.5.5`` (todos CPU). Os pins
+versionados estao em ``tools/requirements-keynet.txt`` e o gate
+``tools/verify_toolchain_contract.py`` verifica que o exportador, o
+manifesto e os pins dizem a mesma coisa.
 """
 
 from __future__ import annotations
@@ -108,6 +111,17 @@ INDEX_TO_CAMELOT = [
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+def base_version(version: str) -> str:
+    """Versao sem a tag local PEP 440 (`2.15.0+cpu` -> `2.15.0`).
+
+    O `torch.onnx.export` grava a versao SEM a tag local no campo
+    `producer_version` do ONNX; o pip instala o build CPU como `2.15.0+cpu`.
+    Para comparar as duas coisas (e o que esta no manifesto) usa-se sempre
+    esta forma sem a tag local.
+    """
+    return version.split("+", 1)[0].strip()
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -163,14 +177,19 @@ def check_versions() -> None:
     ok = True
     for name, required in REQUIRED_VERSIONS.items():
         got = actual[name]
-        status = "OK" if got == required else "NAO ESPERADO"
-        if got != required:
+        # A comparacao ignora a tag local PEP 440 (`2.15.0+cpu` vs
+        # `2.15.0`): o pip instala o build CPU do PyTorch com a tag, e o
+        # `producer_version` do ONNX grava a versao sem ela. Exigir a
+        # igualdade literal rejeitaria o ambiente correto.
+        status = "OK" if base_version (got) == base_version (required) else "NAO ESPERADO"
+        if base_version (got) != base_version (required):
             ok = False
         print(f"[export]   {name}: {got} (requerido {required}) [{status}]")
     if not ok:
         raise SystemExit(
             "[export] versões Python do ambiente não atendem ao contrato; "
-            "instale-as antes de re-executar"
+            "instale-as a partir de tools/requirements-keynet.txt antes de "
+            "re-executar"
         )
 
 
@@ -361,9 +380,15 @@ def write_manifest(onnx_path: Path, max_parity_error: float) -> dict:
             "camelot_mapping": CAMELOT_MAPPING,
         },
         "exporter": {
-            "torch": "2.8.0",
-            "onnx": "1.23.2",
-            "onnxruntime": "1.32.0",
+            # Versoes do AMBIENTE que exportou este artefacto — nao valores
+            # escritos a mao. H2: um literal hardcoded pode divergir do que
+            # foi mesmo usado; o `producer_version` do proprio ONNX e a
+            # verdade de campo. `tools/verify_toolchain_contract.py` compara
+            # estes valores com `REQUIRED_VERSIONS` e com os pins.
+            "torch": base_version (torch.__version__),
+            "onnx": base_version (onnx.__version__),
+            "onnxruntime": base_version (ort.__version__),
+            "numpy": base_version (np.__version__),
             "exporter_kind": "torch.onnx.export",
             "opset": OPSET,
             "architecture": "KeyNet(num_classes=24, in_channels=1, Nf=64, p=0.3)",

@@ -98,10 +98,11 @@
   "exporter": {
     "architecture": "KeyNet(num_classes=24, in_channels=1, Nf=64, p=0.3)",
     "exporter_kind": "torch.onnx.export",
+    "numpy": "2.5.5",
     "onnx": "1.23.2",
     "onnxruntime": "1.32.0",
     "opset": 18,
-    "torch": "2.8.0"
+    "torch": "2.15.0"
   },
   "filename": "openkeyscan3.onnx",
   "inputs": [

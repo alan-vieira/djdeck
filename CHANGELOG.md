@@ -7,6 +7,86 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.7.5] — 2026-12-01
+
+Quinto bloco de hotfixes da auditoria de 2026-11-30: higiene do build
+(target de testes e codegen) e reprodutibilidade do toolchain Python.
+
+### Corrigido
+
+- **M14 — os testes podiam compilar contra um header obsoleto.**
+  `djdeck_layout_codegen()` era chamada ao lado de `juce_add_gui_app`, quando
+  `djdeck_tests` ainda não existia — o `if (TARGET djdeck_tests)` em
+  `cmake/LayoutCodegen.cmake` avaliava falso e a dependência pretendida pelo
+  comentário nunca era criada. RED provado: tocar em `Source/layout.json` e
+  compilar apenas `djdeck_tests` **não regenerava** o `LayoutConfig.hpp`.
+  A chamada passou para o fim do bloco de testes.
+- **M17 — um teste novo nunca entrava na suíte.** Os 22 ficheiros de teste
+  eram listados à mão, enquanto os fontes do produto usam glob: um
+  `tests/test_*.cpp` novo no repositório simplesmente não era compilado, sem
+  aviso. RED provado: ficheiro novo não aparecia em `--list-tests`. Passa a
+  haver glob com `CONFIGURE_DEPENDS` (`main.cpp` entra explicitamente porque
+  não segue a convenção `test_*.cpp` — é o ponto de entrada, e é por isso que
+  o target usa `Catch2::Catch2` sem main).
+- **H2 — toolchain Python sem pins e manifestos que mentiam.** Não havia
+  `requirements.txt`/lock versionado; `export_keynet_onnx.py` exige
+  `torch 2.15.0+cpu` mas gravava `torch 2.8.0` no manifesto (literal
+  hardcoded) e o próprio docstring do exportador dizia `2.8.0`. Agora:
+  - `tools/requirements-keynet.txt` e `tools/requirements-beat_this.txt`
+    versionam os pins — a mesma lista de `REQUIRED_VERSIONS`;
+  - os dois exportadores gravam as versões do **ambiente** que exportou o
+    artefacto (`torch.__version__` etc.), nunca literais escritos à mão;
+  - `check_versions()` passa a comparar sem a tag local PEP 440
+    (`2.15.0+cpu` vs `2.15.0`) — a exigência de igualdade literal rejeitaria
+    o ambiente correto, porque o `producer_version` do ONNX grava a versão
+    sem a tag;
+  - os manifestos em disco ficaram alinhados com a **verdade de campo** dos
+    artefactos: `models/openkeyscan3.onnx` tem `producer_version = 2.15.0`
+    (o manifesto dizia 2.8.0) e `models/beat_this_small0.onnx` tem
+    `producer_version = 2.8.0`; ambos ganham o `numpy`;
+  - **`tools/verify_toolchain_contract.py`** (gate novo) exige que as três
+    coisas coincidam: `REQUIRED_VERSIONS` do exportador, versões gravadas no
+    manifesto e pins. RED provado: 14 violações. GREEN: zero.
+- **H1 — docstring que prometia um gate inexistente.**
+  `tools/verify_keynet_parity.py` anunciava "C major → 8B" e "A minor → 8A",
+  mas o código diz — corretamente — que o gate é paridade de implementação
+  (PT == ONNX), não rótulo absoluto: um acorde sintético de senóides puras
+  não ativa necessariamente a classe "certa". O docstring passou a
+  descrever o gate que o script realmente executa.
+
+### Verificação
+
+- Suite Catch2: **228 casos / 130.693 asserções**, zero falhas, zero SKIPs,
+  em Debug e Release — com a faixa real e com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+- Gate do toolchain: `python tools/verify_toolchain_contract.py` → exit 0.
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0.
+- `git diff --check` limpo.
+- Os RED de M14/M17/H2 foram todos provados por execução no estado anterior
+  ao fix, e cada GREEN re-executado no mesmo turno.
+
+### Avisos de compilação PRE-EXISTENTES (não introduzidos por esta release)
+
+O build continua com avisos antigos, **todos em ficheiros que este bloco não
+toca** — medido por comparação com o baseline (`git stash` das mudanças +
+recompilação):
+
+| Ficheiro | Avisos | Onde |
+|---|---|---|
+| `Source/BeatThisDetector.cpp` | 10 × C4267 | `size_t` → `int` em parâmetros |
+| `Source/KeyAnalyzer.cpp` | 2 × C4127, 2 × C4189 | condicional constante; locais não usadas (`q`, `binWidth`) |
+| `Source/BeatThisFeatureExtractor.cpp` | C4100, C4189, C4457 | parâmetro/local não usados, shadowing |
+| `Source/TagLibFileStream.cpp` | C4100, C4996 | parâmetro não usado; `_wfopen` "unsafe" (usado de propósito) |
+| `Source/ort_bridge.c` | C4189 | local `api` não usada |
+
+A contagem difere entre Debug (19) e Release (20) porque cada configuração
+recompila as mesmas unidades mas o C4996 do `_wfopen` só aparece no Release.
+**Nenhum aviso vem de ficheiro alterado nesta release.** A limpeza fica para
+um bloco de dívida técnica explícito — não foi arrastada para cá, porque o
+escopo deste bloco é higiene de build e reprodutibilidade.
+
+---
+
 ## [0.7.4] — 2026-12-01
 
 Quarto bloco de hotfixes da auditoria de 2026-11-30: falha de banco
