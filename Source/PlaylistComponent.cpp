@@ -91,11 +91,17 @@ PlaylistComponent::PlaylistComponent (juce::AudioFormatManager& formatManagerToU
         loadLibrary();
     }
     catch (...)
-    {
-        // Se a leitura falhar, iniciamos com biblioteca vazia — mas o guard
-        // `libraryReadSucceeded` impedira que esse estado vazio apague o banco.
-        libraryReadSucceeded = false;
-    }
+        {
+            // M9: a excecao era engolida em silencio. Sem registo, uma falha de
+            // leitura indistinguia-se de uma biblioteca realmente vazia — e a
+            // biblioteca vazia so apareceria depois, ja sem explicação.
+            //
+            // O guard `libraryReadSucceeded` impede que esse estado vazio apague
+            // o banco (A1).
+            libraryReadSucceeded = false;
+            juce::Logger::writeToLog ("[djdeck] excecao ao carregar a biblioteca "
+                                      "(a sessao comeca vazia; nada sera apagado do banco)");
+        }
 }
 
 PlaylistComponent::~PlaylistComponent()
@@ -129,12 +135,14 @@ void PlaylistComponent::loadLibrary()
         rebuildVisibleRows();
     }
     catch (...)
-    {
-        // Banco ou XML ilegivel: iniciamos com biblioteca vazia.
-        // O usuario pode reimportar as faixas pelo botao "Adicionar faixa".
-        songs.clear();
-        rebuildVisibleRows();
-    }
+        {
+            // M9: era um catch(...) vazio. Sem registo a falha era invisivel:
+            // o sintoma (biblioteca vazia) aparecia muito depois da causa.
+            songs.clear();
+            rebuildVisibleRows();
+            juce::Logger::writeToLog ("[djdeck] excecao em loadLibrary: biblioteca "
+                                      "iniciada vazia (o banco nao foi alterado)");
+        }
 }
 
 //==============================================================================

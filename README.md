@@ -6,7 +6,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.7.3` — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2) e o projeto volta a configurar com `-DDJDECK_ENABLE_TESTS=OFF` (A6). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
+> **Status:** `v0.7.4` — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2), a falha de abertura do banco passa a avisar o utilizador (M4), a análise sem grade volta a ser persistida (M7) e a documentação passa a declarar apenas a plataforma que o build realmente aceita — Windows x64/MSVC (M10). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
 > A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
@@ -92,12 +92,21 @@ O `AudioFormatManager` registra os formatos básicos do JUCE:
 
 | Item | Versão |
 |---|---|
-| CMake | ≥ 3.22 |
-| Compilador | C++17 (MSVC 2019+, GCC 9+, Clang 10+) |
+| CMake | ≥ 3.25 |
+| Compilador | C++17 — **MSVC 2019+ (Visual Studio 2022 recomendado)** |
+| Arquitetura | **x64** |
 | JUCE | 9.0.5 (baixada automaticamente via `FetchContent`) |
-| SO | Windows, macOS ou Linux |
+| SO | **Windows** |
 
 Não é preciso instalar o JUCE manualmente — o `CMakeLists.txt` faz o download automaticamente na primeira configuração.
+
+> **Plataforma suportada: apenas Windows x64 com MSVC.** O detetor Beat This! (`BeatThisDetector`) usa o ONNX Runtime distribuído como pacote NuGet para
+> Windows x64, e o `CMakeLists.txt` (linhas 89-94) aborta a configuração com
+> `FATAL_ERROR` em qualquer outra plataforma — falhar claramente é melhor do
+> que selecionar uma biblioteca inválida. **Linux e macOS não compilam.**
+> As instruções que existiam aqui para essas plataformas (e o `apt install`
+> de dependências de áudio do Linux) foram removidas na v0.7.4 porque
+> descreviam um caminho que o build rejeita.
 
 > **Nota sobre o Windows:** o projeto usa runtime estático do MSVC (`/MT`), então o `.exe` gerado não depende de DLLs redistribuíveis do Visual C++.
 
@@ -118,14 +127,11 @@ O executável fica em:
 Builds/djdeck_artefacts/Release/djdeck.exe
 ```
 
-### Linux / macOS
+### Plataformas não suportadas
 
-```bash
-cmake -B Builds -DCMAKE_BUILD_TYPE=Release
-cmake --build Builds --config Release --target djdeck
-```
-
-O executável fica em `Builds/djdeck_artefacts/Release/djdeck`.
+`cmake` em Linux ou macOS aborta com `FATAL_ERROR` (o ONNX Runtime do Beat
+This! só existe para Windows x64). Não há caminho de compilação suportado
+fora do Windows — ver "Requisitos" acima.
 
 ### Testes automatizados
 
@@ -136,13 +142,10 @@ cmake -B Builds -DJDECK_ENABLE_TESTS=ON
 cmake --build Builds --config Debug --target djdeck_tests
 ```
 
-### Dependências no Linux
+### Dependências (Windows)
 
-```bash
-sudo apt install libasound2-dev libfreetype6-dev libx11-dev \
-                 libxinerama-dev libxrandr-dev libxcursor-dev \
-                 libgl1-mesa-dev xvfb
-```
+Nenhuma instalação manual: JUCE, Catch2, TagLib, SQLite e o ONNX Runtime são
+trazidos pelo `FetchContent` na primeira configuração.
 
 ---
 

@@ -13,6 +13,10 @@
 >
 > A **seção 14** traz o estado de cada achado depois da v0.7.1, re-verificado
 > contra o código atual (`69c9b7a`) em vez do snapshot `c038b55` auditado.
+>
+> A **seção 15** traz o estado depois da **v0.7.4**, que fechou **M4, M7, M9 e
+> M10** — e corrigiu a descrição de M7: o achado não era "linha indecodificável
+> persistida", era **análise inteira não persistida** (ver lá).
 **Escopo:** estado real do código, gates de build/teste, planos, funcionalidades implantadas e ausentes, qualidade e riscos.
 
 > Metodologia: o código-fonte e os testes executados valem mais que checklists de plano e
@@ -366,3 +370,31 @@ snapshot `c038b55` auditado — por contagem de call sites e releitura dos trech
 | **M17** | 21 entradas manuais em `tests/test_*.cpp` (o glob `file(GLOB_RECURSE ...)` da linha 193 é só para `Source/`). |
 | **H1** | `tools/verify_keynet_parity.py:9-12` — docstring ainda promete `C major → 8B` / `A minor → 8A`. |
 | **H2** | `tools/export_keynet_onnx.py:67-72` (torch 2.15.0) vs `models/openkeyscan3_manifest.json:104` (torch 2.8.0); sem `requirements.txt`/lock versionado. |
+
+---
+
+## 15. Estado depois da v0.7.4 (quarto bloco, 2026-12-01)
+
+| Achado | Estado | Como foi resolvido |
+|---|---|---|
+| **M4** | ✅ Resolvido | `MainComponent` constrói um `LibraryOpenReport` (regra testada sem GUI, em `tests/test_library_open_report.cpp`, 6 casos) e publica o aviso na fila de mensagens — com a consequência (biblioteca vazia, nada gravado) e a causa técnica. |
+| **M7** | ✅ Resolvido — **com descrição corrigida** | Relatado como "linha indecodificável persistida". A medição executada mostrou coisa pior: `juce::MemoryBlock` vazio tem `getData() == nullptr`; `sqlite3_bind_blob` com ponteiro NULL liga **SQL NULL**; `detected_grid`/`active_grid` são `BLOB NOT NULL`, logo o STEP devolvia `SQLITE_CONSTRAINT (19)` e a **transação inteira era desfeita** — no fallback DSP a análise completa (BPM, tonalidade, picos) nunca era persistida. Corrigido: sem grade detectada não se escreve nada em `beat_grids`. |
+| **M9** | ✅ Resolvido | Os dois `catch (...)` do `PlaylistComponent` (construtor e `loadLibrary`) passaram a registar no log em vez de engolirem em silêncio. |
+| **M10** | ✅ Resolvido | README passa a declarar **apenas Windows x64/MSVC** (CMake ≥ 3.25) e as instruções inválidas de Linux/macOS foram substituídas por uma nota explicando o `FATAL_ERROR`. |
+
+### Ainda em aberto depois da v0.7.4
+
+| # | Achado | Situação |
+|---|---|---|
+| M14 | O target de testes não depende do codegen (`if (TARGET djdeck_tests)` nunca é verdadeiro) | aberto |
+| M15 (parcial) | 11 `.cpp` do produto fora do target de testes (`MainComponent`, `DeckComponent`, `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`, `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `VUMeterComponent` restante, `TagLibReader` restante, `Main`) | aberto |
+| M17 | `tests/test_*.cpp` listados à mão | aberto |
+| H1 | docstring de `verify_keynet_parity.py` promete gate que não executa | aberto |
+| H2 | toolchain Python sem pins; divergência de `torch` exportador vs manifesto | aberto |
+| §6.3 | VU mede pico mas o código/comentários dizem RMS | aberto |
+
+**Nota sobre a verificação de M4:** como `MainComponent` não está no target de
+testes, a ligação do aviso à janela foi verificada por inspeção e pela suite
+completa (o gate de compilação prova que `LibraryOpenReport` liga); a REGRA do
+aviso — quando avisar e o que dizer — é coberta pelos 6 casos de
+`[hotfix][M4]`.

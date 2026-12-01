@@ -7,6 +7,64 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.7.4] — 2026-12-01
+
+Quarto bloco de hotfixes da auditoria de 2026-11-30: falha de banco
+avisada, análise sem grade persistida e documentação alinhada ao build.
+
+### Corrigido
+
+- **M4 — o banco da biblioteca falhava em silêncio.** A falha de abertura da
+  conexão da GUI ia apenas para o log: a aplicação seguia com a base fechada,
+  a biblioteca aparecia vazia e nada era persistido — e o utilizador não tinha
+  como saber. Agora o `MainComponent` publica um aviso na fila de mensagens
+  (com a causa técnica e a consequência: biblioteca vazia, nada gravado).
+  A regra do que dizer ficou isolada em `LibraryOpenReport`, testada sem GUI.
+- **M7 — a análise sem grade não era persistida.** O relatório da auditoria
+  descrevia "grades vazias persistidas"; a realidade medida era mais grave:
+  `juce::MemoryBlock` vazio tem `getData() == nullptr`, e `sqlite3_bind_blob`
+  com ponteiro NULL liga **SQL NULL**. Como `detected_grid`/`active_grid` são
+  `BLOB NOT NULL`, o STEP falhava com `SQLITE_CONSTRAINT` e a transação
+  **inteira** era desfeita — no fallback DSP (faixa sem beats) a análise
+  completa (BPM, tonalidade e picos de waveform) nunca chegava ao banco.
+  Agora uma análise sem grade detectada não escreve nada em `beat_grids`: o
+  registo da análise e a waveform são persistidos e a linha de grades
+  existente fica intacta.
+- **M9 — exceções engolidas sem registo.** Os dois `catch (...)` do
+  `PlaylistComponent` (construtor e `loadLibrary`) limpavam a biblioteca em
+  silêncio: o sintoma (biblioteca vazia) aparecia muito depois da causa, sem
+  deixar rasto. Ambos passam a registar no log.
+- **M10 — o README prometia plataformas que o build rejeita.** Dizia
+  "Windows, macOS ou Linux" e ensinava a compilar no Linux/macOS (com
+  `apt install libasound2-dev` etc.), mas o `CMakeLists.txt` aborta com
+  `FATAL_ERROR` fora de Windows x64/MSVC. Os requisitos passam a declarar o
+  que é verdade (CMake ≥ 3.25, MSVC, x64, Windows apenas) e as instruções
+  inválidas foram substituídas por uma nota explicando a limitação.
+
+### Adicionado
+
+- `tests/test_library_open_report.cpp` (M4) — 6 casos do relatório de
+  abertura, incluindo falha sem descrição de erro (texto genérico, sem
+  placeholder).
+- Dois casos `[hotfix][M7]` em `tests/test_hotfix.cpp`: a análise sem grade
+  persiste e não deixa linha indecodificável; a reanálise preserva a linha
+  de grades existente.
+- `Source/LibraryOpenReport.{h,cpp}` — regra do aviso de banco indisponível.
+
+### Verificação
+
+- Suite Catch2: **228 casos / 130.693 asserções**, zero falhas, zero SKIPs,
+  em Debug e Release — com a faixa real e com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+- Build Debug e Release: **0 warnings, 0 erros**.
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0.
+- `git diff --check` limpo.
+- A causa raiz de M7 foi provada por probe executado (bind de blobo vazio →
+  `stepRaw()` = 19 = `SQLITE_CONSTRAINT`, transação revertida) e o probe foi
+  removido antes do commit.
+
+---
+
 ## [0.7.3] — 2026-11-30
 
 Terceiro bloco de hotfixes da auditoria de 2026-11-30: dados da playlist,

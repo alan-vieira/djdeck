@@ -516,3 +516,145 @@ TEST_CASE ("M13: o ganho do deck e aplicado ao audio", "[hotfix][M13]")
     REQUIRE (peakFull > 0.001f);
     REQUIRE (peakHalf == Approx (peakFull * 0.5f).margin (peakFull * 0.05f));
 }
+
+
+//==============================================================================
+// M7 — o fallback DSP nao pode deixar linha indecodificavel em beat_grids
+//==============================================================================
+namespace
+{
+juce::int64 countBeatGridRows (LibraryDatabase& db, juce::int64 trackId)
+{
+    Statement s;
+    if (! db.prepare ("SELECT COUNT(*) FROM beat_grids WHERE track_id = ?", s))
+        return -1;
+    if (! s.bindInt64 (1, trackId))
+    {
+        s.reset();
+        return -1;
+    }
+
+    juce::int64 n = -1;
+    if (s.step())
+        n = s.columnInt64 (0);
+
+    s.reset();
+    return n;
+}
+
+// Resultado do fallback DSP: tem waveform (obrigatoria para persistir) mas
+// NAO tem grade — foi exactamente isso que gravava blobs vazios no banco.
+AnalysisResult fallbackResult (juce::int64 trackId, const juce::String& hash)
+{
+    AnalysisResult r;
+    r.trackId = trackId;
+    r.filePath = "C:/musicas/hotfix/m7.wav";
+    r.contentHash = hash;
+    r.bpm = 0.0;
+    r.bpmSource = "dsp_fallback";
+    // `beatGrid` fica invalida: sem beats nao ha grade detectada.
+    r.waveformSamplesPerPoint = 1024;
+    r.waveformNumChannels = 2;
+    r.waveformSampleRate = 44100;
+    r.waveformTotalSamples = 4096;
+    r.waveformPeaks.append ("jatm", 4);
+    for (int i = 0; i < 16; ++i)
+        r.waveformPeaks.append (&i, sizeof (i));
+    return r;
+}
+
+AnalysisCacheKey m7Key (const juce::String& hash)
+{
+    AnalysisCacheKey key;
+    key.fileSize = 1024;
+    key.fileMtimeMs = 1000;
+    key.analyzerVersion = 1;
+    key.modelId = "beat_this_small0";
+    key.modelVersion = "1";
+    key.contentHash = hash;
+    return key;
+}
+
+BeatGrid m7Detected()
+{
+    BeatGrid g;
+    g.mode = BeatGridMode::dynamic;
+    g.source = BeatGridSource::detected;
+    g.bpm = 128.0;
+    g.confidence = 0.9;
+    g.beatTimesMs.addArray ({ 0, 469, 938 });
+    g.downbeatFlags.addArray ({ true, false, false });
+    return g;
+}
+
+BeatGrid m7ActiveUserEdited()
+{
+    BeatGrid g = m7Detected();
+    g.source = BeatGridSource::userEdited;
+    g.firstDownbeatMs = 469;   // o utilizador mexeu: downbeat no 2.o beat
+    return g;
+}
+}
+
+TEST_CASE ("M7: analise sem grade nao cria linha indecodificavel em beat_grids",
+           "[hotfix][M7]")
+{
+    auto file = tempFile ("djdeck_hotfix_m7_sem_grade.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    Song song { juce::File ("C:/musicas/hotfix/m7.wav") };
+    song.title = "Faixa M7";
+    const auto trackId = db.upsertTrack (song);
+    REQUIRE (trackId > 0);
+
+    // A analise sem grade tem de ser persistida (BPM/tom/waveform): antes
+    // ela falhava inteira porque o blobo vazio ligava NULL em coluna NOT NULL.
+    REQUIRE (db.persistAnalysisResult (trackId,
+                                       fallbackResult (trackId, "m7hash"),
+                                       m7Key ("m7hash")));
+
+    // RED: hoje o UPSERT gravava dois MemoryBlocks de tamanho zero — a linha
+    // existe no banco mas nao decodifica, e loadBeatGrids falha nela.
+    REQUIRE (countBeatGridRows (db, trackId) == juce::int64 (0));
+
+    BeatGrid detected{}, active{};
+    REQUIRE_FALSE (db.loadBeatGrids (trackId, detected, active));
+    REQUIRE_FALSE (detected.isValid());
+    REQUIRE_FALSE (active.isValid());
+}
+
+TEST_CASE ("M7: reanalise sem grade preserva a linha de grades existente",
+           "[hotfix][M7]")
+{
+    auto file = tempFile ("djdeck_hotfix_m7_reativada.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    Song song { juce::File ("C:/musicas/hotfix/m7b.wav") };
+    song.title = "Faixa M7b";
+    const auto trackId = db.upsertTrack (song);
+    REQUIRE (trackId > 0);
+
+    // Estado anterior: grade detectada + grade ativa editada pelo utilizador.
+    REQUIRE (db.saveBeatGrids (trackId, m7Detected(), m7ActiveUserEdited()));
+
+    // Reanalise em que o detector nao encontrou beats (fallback DSP).
+    // A analise tem de ser persistida — e a linha de grades tem de
+    // sobreviver intacta: nada aqui da para escrever em colunas NOT NULL.
+    REQUIRE (db.persistAnalysisResult (trackId,
+                                       fallbackResult (trackId, "m7hash2"),
+                                       m7Key ("m7hash2")));
+
+    BeatGrid detected{}, active{};
+    REQUIRE (db.loadBeatGrids (trackId, detected, active));
+
+    // A detectada anterior continua la: sem beats novos nao ha o que gravar.
+    REQUIRE (detected.isValid());
+    REQUIRE (detected.bpm == Approx (128.0));
+
+    // A ativa manual foi preservada byte a byte.
+    REQUIRE (active.isValid());
+    REQUIRE (active.source == BeatGridSource::userEdited);
+    REQUIRE (active.firstDownbeatMs == 469);
+}

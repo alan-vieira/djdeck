@@ -1052,12 +1052,32 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
     // 2) beat_grids — detectada + ativa.
     //
     // A grade ativa manual (userEdited) e preservada byte a byte. A nao-manual
-    // e derivada de forma Linear da nova grade detectada. Uma reanalise sem
-    // grade detectada (fallback DSP) limpa a detectada e preserva a ativa.
+    // e derivada de forma Linear da nova grade detectada.
+    //
+    // M7 (causa raiz provada por probe): um juce::MemoryBlock vazio tem
+    // getData() == nullptr, e o sqlite3_bind_blob() com ponteiro NULL liga
+    // SQL NULL. Como `detected_grid`/`active_grid` sao BLOB NOT NULL, escrever
+    // um bloco vazio falhava com SQLITE_CONSTRAINT no STEP — e a transacao
+    // INTEIRA era desfeita: no fallback DSP (sem beats) a analise completa
+    // (BPM, tom e waveform) nunca era persistida. Por isso uma analise sem
+    // grade detectada nao escreve nada em beat_grids: nao ha nada de valido
+    // para gravar em coluna NOT NULL, e a linha existente (tipicamente a
+    // grade ativa editada pelo utilizador) fica INTACTA.
+    if (! result.beatGrid.isValid())
     {
-        const bool haveDetected = result.beatGrid.isValid();
-        const juce::MemoryBlock detectedBlob = haveDetected ? encodeBeatGrid (result.beatGrid)
-                                                             : juce::MemoryBlock();
+        // M7: sem grade detectada nao ha nada de valido para gravar nas
+        // colunas NOT NULL. Escrever blobs vazios ligaria SQL NULL e faria
+        // o STEP falhar com SQLITE_CONSTRAINT — a transacao inteira seria
+        // desfeita e a analise (BPM, tom, waveform) nunca seria persistida.
+        //
+        // A linha existente fica INTACTA: uma reanalise que nao encontrou
+        // beats nao pode sobrescrever nem esvaziar a grade que o utilizador
+        // ve, e o registo da analise (etapa 1) e a waveform (etapa 3) seguem
+        // normalmente.
+    }
+    else
+    {
+        const juce::MemoryBlock detectedBlob = encodeBeatGrid (result.beatGrid);
 
         BeatGrid existingActive{};
         bool hasExistingActive = false;
@@ -1080,18 +1100,18 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
             s.reset();
         }
 
+        // A grade ativa manual (userEdited) e preservada byte a byte; a
+        // nao-manual e derivada de forma Linear da nova grade detectada.
         juce::MemoryBlock activeBlob;
 
         if (hasExistingActive && existingActive.source == BeatGridSource::userEdited)
             activeBlob = encodeBeatGrid (existingActive);
-        else if (haveDetected)
+        else
         {
             BeatGrid derived = makeLinearGrid (result.beatGrid, result.beatGrid.bpm);
             derived.source = BeatGridSource::detected;
             activeBlob = encodeBeatGrid (derived);
         }
-        else if (hasExistingActive)
-            activeBlob = encodeBeatGrid (existingActive);
 
         Statement s;
         if (! prepare ("INSERT INTO beat_grids (track_id, detected_grid, active_grid, updated_at) "

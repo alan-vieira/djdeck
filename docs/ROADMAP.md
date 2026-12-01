@@ -173,6 +173,14 @@ publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
 
+**Correções da v0.7.4 (quarto bloco de hotfixes da auditoria):**
+
+- [x] M4 — a falha de abertura do banco da GUI deixa de ser silenciosa: aviso ao utilizador (`LibraryOpenReport`)
+- [x] M7 — a análise sem grade volta a ser persistida (bind de blobo vazio ligava NULL e revertia a transação inteira)
+- [x] M9 — os `catch (...)` do `PlaylistComponent` deixam de engolir exceções sem registo
+- [x] M10 — o README declara apenas Windows x64/MSVC; as instruções de Linux/macOS foram removidas
+- [x] Versão 0.7.4 / `versionNumber = 704` em `CMakeLists.txt` e `Source/Main.cpp`
+
 **Correções da v0.7.3 (terceiro bloco de hotfixes da auditoria):**
 
 - [x] M1 — botão **MASTER** ligado: define qual deck é o master; o escravo segue o tempo do master

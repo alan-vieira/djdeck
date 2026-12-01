@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.7.3)
+project(djdeck VERSION 0.7.4)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -327,6 +327,7 @@ if (DJDECK_ENABLE_TESTS)
         tests/test_playlist_component.cpp  # regressoes M6/M8 (playlist)
         tests/test_channel_strip.cpp       # regressao M2 (botao CUE)
         tests/test_deck_master_state.cpp    # regressao M1 (botao MASTER)
+        tests/test_library_open_report.cpp  # regressao M4 (banco indisponivel)
 
         # Implementacoes do projeto necessarias pelos testes
         Source/Song.cpp
@@ -370,7 +371,10 @@ if (DJDECK_ENABLE_TESTS)
         Source/VUMeterComponent.cpp
 
         # M1: regra master/escravo, isolada da GUI para poder ser testada.
-        Source/DeckMasterState.cpp
+                Source/DeckMasterState.cpp
+
+                # M4: o que dizer ao utilizador quando o banco da biblioteca nao abre.
+                Source/LibraryOpenReport.cpp
 
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp

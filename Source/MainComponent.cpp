@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "SettingsDialog.h"
 #include "LayoutConfig.hpp"
+#include "LibraryOpenReport.h"
 
 //==============================================================================
 MainComponent::MainComponent()
@@ -41,9 +42,27 @@ MainComponent::MainComponent()
     // mesmo ficheiro: e ela que corre na worker.
     const auto databaseFile = LibraryStore::getDatabaseFile();
 
-    if (! libraryDb.open (databaseFile))
+    // M4: a falha de abertura nao pode ficar so no log — o app seguiria com a
+    // biblioteca vazia e sem persistencia, sem o utilizador saber. A regra do
+    // que dizer vive em LibraryOpenReport (testada sem GUI) e o aviso e
+    // publicado na fila de mensagens: chamar AlertWindow diretamente no
+    // construtor correria antes de a janela existir.
+    const auto openReport = LibraryOpenReport { libraryDb.open (databaseFile),
+                                                libraryDb.getLastError() };
+
+    if (openReport.shouldWarnUser())
+    {
         juce::Logger::writeToLog ("[djdeck] nao foi possivel abrir o banco da biblioteca: "
                                   + libraryDb.getLastError());
+
+        const auto title = openReport.warningTitle();
+        const auto message = openReport.warningMessage();
+        juce::MessageManager::callAsync ([title, message]
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                    title, message);
+        });
+    }
 
     analysisService = std::make_unique<AnalysisService> (databaseFile);
 
