@@ -57,9 +57,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 - [x] **Esquema de cores e gráficos de UI customizados** — `RekordboxColours` + `RekordboxLookAndFeel` implementados, paleta medida no Rekordbox.
 - [x] **Layout centralizado em `Source/layout.json`** — geometria, cores, tipografia e regras de espelhamento são geradas para `Source/LayoutConfig.hpp` durante o build por `tools/layout_codegen.py`.
 - [ ] **Fonte customizada** (open source) — hoje usa a fonte padrão do sistema.
-- [ ] **Lógica de interpolação** (pitch e afinação) — hoje o pitch é alterado
-  por *resampling* simples, o que desloca a duração. O objetivo é manter a
-  duração constante com interpolação de qualidade.
+- [ ] **Lógica de interpolação** (pitch e afinação) — em curso: o motor de Key Lock
+  (Signalsmith Stretch) entrega tempo alterado com pitch intacto e duração constante.
+  Ver `.hermes/plans/2026-12-02_112950-key-lock-sync.md`.
 - [x] **Testes automatizados** — suíte com Catch2 v3.5.2 (`tests/`):
   `test_song.cpp`, `test_deckplayer.cpp`, `test_crossfader.cpp`,
   `test_waveform.cpp`, `test_bpm_detector.cpp` e `test_deckheader.cpp`.
@@ -231,9 +231,7 @@ evita re-inferência de análise válida após reabrir o app.
 - [x] A6 — o `POST_BUILD` de `djdeck_tests` está dentro de `if(DJDECK_ENABLE_TESTS)`; configurar e compilar com testes desligados funciona
 - [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
 - [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`
-- [ ] Demais achados da auditoria (A3 completo, A4, A5, M1, M2, M12 e os outros de severidade média) continuam abertos — ver `reports/auditoria-2026-11-30.md`
-- [ ] H1 — docstring de `tools/verify_keynet_parity.py` promete um gate (tônica absoluta) que o script não executa
-- [ ] H2 — toolchain Python sem `requirements.txt`/lock e com divergência de `torch` entre o exportador (2.15.0) e o manifesto (2.8.0)
+- [x] Todos os achados da auditoria de 2026-11-30 foram fechados — v0.7.2 (A3–A5, M12, M16), v0.7.3 (M1–M3, M5, M6, M8, M11, M13), v0.7.4 (M4, M7, M9, M10), v0.7.5 (M14, M17, H1, H2), v0.7.6 (D1–D4), v0.7.7 (D5, M15). Ver `reports/auditoria-2026-11-30.md`, secções 12–18.
 
 **Entregues da v0.7.0 (navegação da biblioteca):**
 
