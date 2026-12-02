@@ -186,6 +186,24 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(TAGLIB)
 
+#===============================================================================
+# Signalsmith Stretch 1.4.0 — motor de tempo (Key Lock / Master Tempo).
+#
+# Licenca MIT (o aviso esta em third_party/signalsmith/LICENSE.txt e a entrada
+# em LICENSES.md). A tag 1.4.0 usa Signalsmith Linear 0.6.4 como dependencia
+# (tambem MIT), obtida pelo proprio CMake do Stretch.
+#
+# O target e' INTERFACE e adiciona os include dirs; o include no codigo e'
+# "signalsmith-stretch/signalsmith-stretch.h".
+#===============================================================================
+FetchContent_Declare(
+    SIGNALSMITH_STRETCH
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+    GIT_TAG 1.4.0          # tag versionada: build reprodutivel
+    GIT_SHALLOW ON)
+
+FetchContent_MakeAvailable(SIGNALSMITH_STRETCH)
+
 juce_add_gui_app(djdeck)
 
 # NOTA (M14): `djdeck_layout_codegen()` e' chamada DEPOIS de o target de
@@ -254,6 +272,7 @@ target_include_directories("${PROJECT_NAME}" PRIVATE
 target_link_libraries("${PROJECT_NAME}" PRIVATE
     tag
     djdeck_sqlite
+    signalsmith-stretch        # motor de tempo (Key Lock); MIT, ver LICENSES.md
     ${ONNXRUNTIME_LIB}            # import biblioteca do ONNX Runtime (win-x64)
     juce::juce_audio_basics
     juce::juce_audio_devices
@@ -387,6 +406,9 @@ if (DJDECK_ENABLE_TESTS)
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
 
+        # A1: motor de tempo (Key Lock) — wrapper do Signalsmith Stretch.
+        Source/TimeStretchAudioSource.cpp
+
         # Pipeline de analise de uma decodificacao (Task 7).
         Source/FileHash.cpp
         Source/TrackAnalysisPipeline.cpp
@@ -399,6 +421,7 @@ if (DJDECK_ENABLE_TESTS)
         Catch2::Catch2
         djdeck_sqlite
         tag                      # TagLib: leitura de metadados (PlaylistComponent)
+        signalsmith-stretch      # motor de tempo (Key Lock); MIT, ver LICENSES.md
         ${ONNXRUNTIME_LIB}
         juce::juce_core
         juce::juce_events
