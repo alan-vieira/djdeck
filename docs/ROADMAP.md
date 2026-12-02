@@ -173,6 +173,12 @@ publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
 
+**Correções da v0.7.7 (sétimo bloco de hotfixes da auditoria):**
+
+- [x] D5 — os dois caminhos de "detetar BPM ao carregar" (`BpmDetector::detectAsync` e `DeckPlayer::detectBpm`) estavam mortos e a documentação dizia duas coisas opostas: removidos, com o comentário contraditório de `loadFile`. O comportamento real (banco/tag + análise explícita) fica fixado por testes novos.
+- [x] M15 (final) — os 10 `.cpp` do produto que faltavam entram no target de testes (`Main.cpp` fica fora: colide com o `main()` do Catch2). Todos os 41 fontes do produto agora compilam lá.
+- [x] Versão 0.7.7 / `versionNumber = 707` em `CMakeLists.txt` e `Source/Main.cpp`
+
 **Correções da v0.7.6 (sexto bloco de hotfixes da auditoria):**
 
 - [x] D1 — o VU mede **pico** (não RMS): código, header e guia de layout corrigidos, semântica fixada por teste

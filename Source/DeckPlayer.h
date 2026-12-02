@@ -172,14 +172,6 @@ public:
     double getBpm() const { return bpm; }
     void setBpm(double value) { bpm = value; }
 
-    // Define o handler chamado quando a deteccao assincrona de BPM termina.
-    // Executado na message thread (seguro para atualizar a UI).
-    void setBpmDetectedHandler (std::function<void (double)> handler);
-
-    // Detecta o BPM do arquivo por analise de audio (thread de fundo). Usado
-    // quando a faixa nao traz BPM na tag nem na biblioteca.
-    void detectBpm (const juce::File& file);
-
 private:
     // Aplica o ganho total (trim x fader x crossfader) no transporte.
     void applyGain();
@@ -235,14 +227,6 @@ private:
     // Taxa de amostragem do ARQUIVO carregado. Distinta da taxa do
     // dispositivo: a posicao do deck e medida em segundos de ARQUIVO.
     double sourceSampleRate = 0.0;
-
-    // Handler de conclusao da deteccao de BPM (disparado na message thread).
-    std::function<void (double)> onBpmDetected;
-
-    // Pool dedicado a deteccao de BPM deste deck. Uma unica thread: a deteccao
-    // e pesada (decodifica ate 60 s de audio) e nao precisa de paralelismo
-    // dentro do mesmo deck.
-    juce::ThreadPool bpmPool { 1 };
 
     // A2: juce::IIRFilter guarda estado (v1/v2) DENTRO do objeto. Compartilhar
     // uma instancia entre os canais faz o canal 1 herdar o historico do canal 0

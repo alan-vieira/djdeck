@@ -214,20 +214,11 @@ DeckComponent::DeckComponent (int deckId,
         safeThis->gridEditor->setDownbeatAt (seconds);
     };
 
-    // Quando o BPM for detectado (por tag ou por analise de audio), publica no
-    // cabecalho e no jog wheel. Usa o mesmo SafePointer declarado acima.
-    player->setBpmDetectedHandler ([safeThis] (double bpm)
-    {
-        if (safeThis == nullptr)
-            return;
-
-        safeThis->player->setBpm (bpm);
-        safeThis->header.setBpm (bpm);
-        safeThis->jogWheel.setBpm (bpm);
-        // Propaga o BPM detectado para a biblioteca, se houver um listener registrado
-        if (safeThis->onBpmDetected != nullptr)
-            safeThis->onBpmDetected (safeThis->id, bpm);
-    });
+    // D5: a wiring de `player->setBpmDetectedHandler()` foi REMOVIDA junto com
+    // o handler (ver a nota em DeckPlayer.cpp). O deck nao inicia deteccao de
+    // BPM: o valor vem do banco (Task 9) ou da tag. A atualizacao tardia —
+    // a analise da biblioteca que termina com a faixa ja carregada — entra por
+    // `applyLateBpm()`, chamada pelo MainComponent.
 }
 
 DeckComponent::~DeckComponent() = default;
@@ -617,9 +608,10 @@ void DeckComponent::applyPlayheadPosition (double audibleSeconds, double audible
 //==============================================================================
 void DeckComponent::loadFile (juce::URL audioURL, double bpm)
 {
-    // Define o BPM no player ANTES de carregar, para que loadFileURL veja
-    // getBpm() > 0 e nao dispare detectBpm desnecessariamente, e para que o
-    // header ja receba o valor correto na primeira pintura.
+    // Define o BPM no player ANTES de carregar: assim o header e o jog wheel
+    // ja recebem o valor correto na primeira pintura. (O BPM vem do banco ou
+    // da tag — o deck NAO inicia deteccao propria, ver o comentario da Task 9
+    // em loadFileURL.)
     if (player != nullptr)
         player->setBpm (bpm);
     jogWheel.setBpm (bpm);

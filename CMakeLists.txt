@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.7.6)
+project(djdeck VERSION 0.7.7)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -360,6 +360,23 @@ if (DJDECK_ENABLE_TESTS)
         Source/ChannelStripComponent.cpp
         Source/KnobComponent.cpp
         Source/VUMeterComponent.cpp
+
+        # M15 (final): a camada de integracao que faltava. O argumento antigo
+        # era "dependem de toda a arvore GUI" — mas o que estes ficheiros usam
+        # ja esta tudo ligado aqui (juce_gui_basics, juce_audio_*, taglib, os
+        # modulos do projeto). Ficarem fora do target nao era falta de
+        # dependencia: era falta de os ter acrescentado. Main.cpp fica de fora
+        # de proposito — define main(), que colidiria com o do Catch2 em
+        # tests/main.cpp (a suite corre com o seu proprio entry point).
+        Source/DeckComponent.cpp
+        Source/MixerComponent.cpp
+        Source/LibraryComponent.cpp
+        Source/GlobalHeaderComponent.cpp
+        Source/BigWaveformsComponent.cpp
+        Source/HotCuePadsComponent.cpp
+        Source/BeatJumpComponent.cpp
+        Source/MainComponent.cpp
+        Source/RekordboxLookAndFeel.cpp   # exigido pelo construtor do MainComponent
 
         # M1: regra master/escravo, isolada da GUI para poder ser testada.
                 Source/DeckMasterState.cpp

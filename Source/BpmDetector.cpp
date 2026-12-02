@@ -410,64 +410,16 @@ double BpmDetector::estimate (juce::AudioFormatReader& reader, const std::atomic
 }
 
 //==============================================================================
-namespace
-{
-// D2: a estimativa de BPM numa thread de fundo.
+// D5: o wrapper assincrono `BpmDetector::detectAsync()` foi REMOVIDO.
 //
-// A implementacao anterior envolvia a estimativa dentro de um
-// `MessageManager::callAsync` — ou seja, a FFT corria NA MESSAGE THREAD e a
-// interface ficava bloqueada durante a deteccao, apesar do nome "async".
-// Este job faz a estimativa na thread do pool e so o CALLBACK volta para a
-// message thread (unico sitio seguro para tocar na UI) — o mesmo padrao de
-// `DeckPlayer::detectBpm`.
-class BpmDetectionJob : public juce::ThreadPoolJob
-{
-public:
-    BpmDetectionJob (const juce::File& fileToUse,
-                     juce::AudioFormatManager& formatManagerToUse,
-                     std::function<void (double)> callbackToUse)
-        : juce::ThreadPoolJob ("djdeck-bpm-detect"),
-          file (fileToUse),
-          formatManager (formatManagerToUse),
-          callback (std::move (callbackToUse))
-    {
-    }
-
-    // No JUCE 9 o retorno de runJob() e juce::ThreadPoolJob::JobStatus.
-    JobStatus runJob() override
-    {
-        // A leitura do ficheiro acontece AQUI, na thread do pool.
-        std::shared_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
-
-        if (reader == nullptr)
-            return jobHasFinished;
-
-        const double bpm = BpmDetector::estimate (*reader, nullptr);
-
-        // O callback volta para a message thread.
-        juce::MessageManager::callAsync ([cb = std::move (callback), bpm] () mutable
-        {
-            if (cb)
-                cb (bpm);
-        });
-
-        return jobHasFinished;
-    }
-
-private:
-    juce::File file;
-    juce::AudioFormatManager& formatManager;
-    std::function<void (double)> callback;
-};
-}
-
-void BpmDetector::detectAsync (const juce::File& file,
-                               juce::AudioFormatManager& formatManager,
-                               std::function<void (double bpm)> callback)
-{
-    // D2: a estimativa vai para uma thread de fundo. O `ThreadPool` e
-    // estatico para sobreviver a esta chamada (a funcao e' estatica e nao
-    // tem dono); o job e' destruido pelo pool quando acaba.
-    static juce::ThreadPool pool { 1 };
-    pool.addJob (new BpmDetectionJob (file, formatManager, std::move (callback)), true);
-}
+// O plano de 2026-11-21 (`offline-ml-beat-grid-sqlite.md`, secao de bleeding)
+// mandava remover este wrapper por ser orfao: nunca teve um call-site em
+// `Source/` (o grep so encontrava a propria definicao e a declaracao no
+// header). A estimacao de BPM que o produto realmente usa corre no
+// `AnalysisService` — worker thread de fundo, com o callback de volta na
+// message thread. Um `static juce::ThreadPool` dentro de uma funcao estatica
+// tambem era um risco de vida longa (sobrevive a destruicao da app).
+//
+// Mantem-se apenas o nucleo DSP: `estimate()` (por AudioFormatReader) e
+// `estimateFromMono()` (por buffer), usados pelo AnalysisService como
+// fallback quando o modelo ML nao esta disponivel.

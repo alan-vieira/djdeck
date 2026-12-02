@@ -5,6 +5,77 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.7] — 2026-12-02
+
+Sétimo bloco: fecha os dois últimos itens da dívida da auditoria de
+2026-11-30 (M15 e o §6.3 do `detectAsync`), com um achado novo pelo caminho.
+
+### Corrigido
+
+- **D5 — a deteção de BPM no deck: código morto e documentação contraditória.**
+  O produto tinha **duas verdades escritas** sobre a mesma coisa:
+  - o `CHANGELOG` prometia "disparando a detecção ao carregar uma faixa sem
+    BPM conhecido";
+  - o comentário da `Task 9` em `loadFileURL` dizia o contrário — "o deck NAO
+    deteta BPM ao carregar … uma faixa sem BPM conhecido fica a `--.--` até a
+    análise explícita";
+  - e o `ROADMAP` (Task 9) só prometia *restaurar* o BPM persistido.
+
+  A verdade é a segunda: a análise pesada corre no `AnalysisService` (worker
+  thread, callback na message thread) e o deck apenas consome o resultado do
+  banco ou da tag. Os dois caminhos de "detetar ao carregar" —
+  `BpmDetector::detectAsync()` e `DeckPlayer::detectBpm()` (com o seu
+  `DeckBpmDetectionJob` e o `bpmPool`) — **não tinham um único call-site**:
+  eram resíduo de uma funcionalidade abandonada, e o plano de 2026-11-21 já
+  mandava removê-los ("é órfão. Removê-lo é limpeza, não correção de bug
+  ativo"). Foram removidos, e com eles o comentário contraditório de
+  `DeckComponent::loadFile`.
+- **M15 (final) — a camada de integração não era testável.** Faltavam **10
+  `.cpp`** do produto fora do target de testes, com o argumento "dependem de
+  toda a árvore GUI". O argumento era falso: tudo o que eles usam já estava
+  ligado ao target. Entraram os 9 componentes (`DeckComponent`,
+  `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`,
+  `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`,
+  `MainComponent`, `RekordboxLookAndFeel`). `Main.cpp` fica fora de propósito
+  — define `main()`, que colidiria com o do Catch2. Agora **todos os 41
+  `.cpp` do produto** compilam no target de testes.
+- **D6 — achado novo: o `BpmDetector::detectAsync` da v0.7.6 já vinha com a
+  promessa errada.** A v0.7.6 corrigiu a thread da estimativa (ela corria na
+  message thread, dentro de um `callAsync`) e deixou o wrapper no lugar. Só
+  agora, resolvendo o "sem chamadores" do §6.3, se viu que a promessa do
+  `CHANGELOG` ("disparando a detecção ao carregar") **nunca foi cumprida** — o
+  comentário do `Task 9` que a contrariava é mais antigo e a decisão não foi
+  registada em nenhum documento. A resolução honesta foi alinhar o código à
+  decisão documentada no `ROADMAP` e remover o resto — não reescrever a
+  história, mas deixar o `CHANGELOG` correcto.
+
+### Adicionado
+
+- `tests/test_deck_bpm_policy.cpp` — 2 casos que fixam a decisão da D5 como
+  comportamento observável, usando a camada de integração que o M15 acabou de
+  trazer para o target:
+  - carregar uma faixa com BPM **desconhecido** não produz BPM (não há
+    análise no caminho de carga);
+  - carregar uma faixa com BPM **conhecido** usa esse valor — para a guarda
+    anterior não passar porque o caminho de carga deixou de funcionar.
+  - Porque sem `SECTION`s: um `static ThreadPool` reintroduzido vaza de uma
+    section para a outra e a falha que aparece primeiro é a da fuga. **Medido**:
+    a primeira versão usava sections e só falhou na segunda.
+  - Validado por RED: reintroduzindo temporariamente a análise no caminho de
+    carga, o teste falha com `127.9902779154 == 0.0`.
+
+### Verificação
+
+- Suite Catch2: **233 casos / 130.708 asserções**, zero falhas, zero SKIPs,
+  em Debug e Release, com faixa real e com `DJDECK_TEST_FORCE_SYNTHETIC=1`;
+  executada duas vezes seguidas para confirmar a idempotência.
+- Builds Debug e Release: **zero avisos, zero erros**.
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0, zero avisos.
+- `git diff --check` limpo.
+- Prova de que a remoção foi completa: `grep` de `detectAsync`,
+  `detectBpm`, `setBpmDetectedHandler`, `onBpmDetected` e
+  `BpmDetectionJob` em `Source/` e `tests/` só encontra os comentários D5.
+
 ---
 
 ## [0.7.6] — 2026-12-01

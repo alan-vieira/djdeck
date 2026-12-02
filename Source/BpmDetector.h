@@ -34,15 +34,9 @@ public:
                                     double sampleRate,
                                     const std::atomic<bool>* shouldCancel = nullptr);
 
-    // Dispara a estimativa numa thread de fundo e avisa via callback,
-    // executado na message thread (seguro para atualizar a UI).
-    //
-    // D2: antes, a estimativa corria dentro do `MessageManager::callAsync`
-    // — ou seja, NA MESSAGE THREAD, e a interface ficava bloqueada durante
-    // a deteccao. Agora a FFT corre no `ThreadPool` e so o callback volta
-    // para a message thread.
-    static void detectAsync (const juce::File& file,
-                             juce::AudioFormatManager& formatManager,
-                             std::function<void (double bpm)> callback);
+    // D5: o wrapper assincrono `detectAsync()` foi REMOVIDO (ver a nota em
+    // `BpmDetector.cpp`). Era orfao — nenhum call-site em `Source/`; a
+    // estimacao que o produto usa corre no `AnalysisService`, que ja e
+    // assincrono (worker thread + callback na message thread).
 
 };

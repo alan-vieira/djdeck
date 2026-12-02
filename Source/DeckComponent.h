@@ -156,9 +156,6 @@ public:
     // trackId, e o coordenador pode entregar os picos persistidos.
     std::function<void (int deckId, juce::int64 trackId)> onTrackIdResolved;
 
-    // Notificado quando o BPM desta faixa e detectado por analise de audio.
-    std::function<void (int deckId, double bpm)> onBpmDetected;
-
     // Task 10: notificado quando o usuario edita a grade neste deck.
     // O MainComponent persiste (saveActiveBeatGrid) e publica a revisao para
     // big + mini waveform. `trackId` e o da faixa carregada no deck.

@@ -446,3 +446,27 @@ corrige o registo.
 | M15 (parcial) | 11 `.cpp` do produto fora do target de testes (`MainComponent`, `DeckComponent`, `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`, `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `VUMeterComponent` restante, `TagLibReader` restante, `Main`) | aberto |
 | §6.3 | `BpmDetector::detectAsync()` continua sem chamadores no produto (o caminho ativo é `DeckPlayer::detectBpm`) | aberto |
 | §7 | Key Lock / Master Tempo, sync contínuo de fase, hot cue persistente, BPM/Tom na tabela, fonte customizada, segunda saída de áudio | ausente (funcionalidades) |
+
+---
+
+## 18. Estado depois da v0.7.7 (sétimo bloco, 2026-12-02)
+
+| Achado | Estado | Como foi resolvido |
+|---|---|---|
+| **M15 — 16 `.cpp` fora do target** | ✅ Resolvido | Todos os 41 ficheiros de `Source/` compilam no target de testes. `Main.cpp` fica fora de propósito: define `main()`, que colidiria com o do Catch2 em `tests/main.cpp`. |
+| **§6.3 — `BpmDetector::detectAsync()` sem chamadores** | ✅ Resolvido | Removido, junto com `DeckPlayer::detectBpm()` (o outro caminho, também sem call-site). O plano de 2026-11-21 já o mandava remover. |
+| **D5 — a documentação dizia duas coisas opostas sobre a deteção de BPM** (achado novo) | ✅ Resolvido | O `CHANGELOG` prometia "disparando a detecção ao carregar uma faixa sem BPM conhecido"; o comentário da Task 9 dizia "o deck NAO deteta BPM ao carregar"; o `ROADMAP` só prometia restaurar o persistido. A verdade é a segunda — fixada agora por teste (`tests/test_deck_bpm_policy.cpp`), com o comentário contraditório de `loadFile` corrigido. |
+
+### Ainda em aberto depois da v0.7.7
+
+Nenhum item da auditoria de 2026-11-30 resta em aberto. O que segue são
+funcionalidades do §7 (não eram correções):
+
+| # | Item | Situação |
+|---|---|---|
+| §7 | Key Lock / Master Tempo | ausente (plano em `.hermes/plans/2026-11-21_201500-key-lock-and-deck-sync.md`) |
+| §7 | Sync contínuo de fase | ausente — o SYNC actual é one-shot e limitado a ±16% |
+| §7 | Hot cue persistente | ausente — os pads guardam posição em memória; depende de escolher onde gravar |
+| §7 | BPM/Tom na tabela da playlist | ausente |
+| §7 | Fonte customizada na UI | ausente |
+| §7 | Segunda saída de áudio | ausente |
