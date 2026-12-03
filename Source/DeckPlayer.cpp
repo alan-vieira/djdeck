@@ -399,7 +399,22 @@ void DeckPlayer::setSpeedMode(SpeedMode mode)
     speedMode.store (mode);
     applyCurrentSpeed();
 
-    const auto shift = latencyAfter - latencyBefore;
+    // O PRE-ROLL: ao arrancar, o motor consome da fonte o `outputSeek`
+    // (inputLatency + taxa * outputLatency — a MESMA expressao da latencia).
+    // Esse consumo AVANCA o transporte sem que o conteudo avance.
+    //
+    // Como o pre-roll e' a MESMA quantia que a latencia que o motor
+    // acrescenta, os dois CANCELAM: o conteudo fica onde estava. Por isso o
+    // shift tem de descontar o pre-roll — sem isso, a comutacao para key
+    // lock saltava a latencia do motor (~150 ms) PARA A FRENTE: o tranco.
+    auto preRollSeconds = 0.0;
+    if (mode == SpeedMode::keyLock && timeStretchSource != nullptr)
+    {
+        const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
+        preRollSeconds = (double) timeStretchSource->getOutputSeekLengthSamples (currentSpeed) / fileRate;
+    }
+
+    const auto shift = latencyAfter - latencyBefore - preRollSeconds;
     if (shift != 0.0)
     {
         // `setPosition()` do transporte e' atomico (ver
@@ -412,7 +427,14 @@ void DeckPlayer::setSpeedMode(SpeedMode mode)
     if (mode == SpeedMode::keyLock)
     {
         if (timeStretchSource != nullptr)
+        {
+            // O pre-roll PENDENTE: ate a thread de audio arrancar o motor, a
+            // latencia dele ainda nao esta em vigor. Sem isto, o playhead
+            // recua a latencia durante um frame e depois volta.
+            timeStretchSource->setPendingPreRollSamples (
+                timeStretchSource->getOutputSeekLengthSamples (currentSpeed));
             timeStretchSource->resetForSeek();
+        }
     }
     else
     {
@@ -574,7 +596,18 @@ double DeckPlayer::getAudiblePositionInSeconds() const
     const auto transportPos = transportSource.getCurrentPosition();
     const auto latency = getEngineLatencySeconds();   // em segundos de arquivo
 
-    return juce::jmax (0.0, transportPos - latency);
+    // O pre-roll que o motor ainda nao consumiu: enquanto ele espera, a
+    // latencia do motor ainda nao esta em vigor (o conteudo ainda nao
+    // atrasou). Sem esta correccao, o playhead recua ~150 ms durante um
+    // frame quando o key lock arranca e depois volta — um salto visivel.
+    auto pendingPreRoll = 0.0;
+    if (speedMode.load() == SpeedMode::keyLock && timeStretchSource != nullptr)
+    {
+        const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
+        pendingPreRoll = (double) timeStretchSource->getPendingPreRollSamples() / fileRate;
+    }
+
+    return juce::jmax (0.0, transportPos - latency + pendingPreRoll);
 }
 
 //==============================================================================

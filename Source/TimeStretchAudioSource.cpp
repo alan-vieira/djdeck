@@ -316,6 +316,9 @@ void TimeStretchAudioSource::getNextAudioBlock (const juce::AudioSourceChannelIn
 
         if (impl->input != nullptr)
             impl->performOutputSeek (*impl->input, impl->currentRate);
+
+        // O pre-roll foi consumido: a latencia do motor entra em vigor.
+        pendingPreRollSamples.store (0);
     }
 
     // O host pode pedir mais samples do que o bloco preparado (nunca devia
@@ -347,6 +350,13 @@ void TimeStretchAudioSource::setPlaybackRate (double rate)
 void TimeStretchAudioSource::resetForSeek()
 {
     resetRequested.store (true);
+}
+
+//==============================================================================
+int TimeStretchAudioSource::getOutputSeekLengthSamples (double rate)
+{
+    // O MESMO pre-roll que `performOutputSeek` consome da fonte.
+    return impl->stretcher.outputSeekLength ((float) juce::jlimit (0.01, 2.0, rate));
 }
 
 //==============================================================================

@@ -39,6 +39,41 @@ namespace
     constexpr double sampleRate = 44100.0;
     constexpr int blockSize = 512;
 
+    // WAV com um IMPULSO: inequivoco, ao contrario da rampa (que o STFT
+    // embaralha). O impulso diz ONDE esta o conteudo audivel.
+    juce::File impulseWav (double lengthSeconds, double impulseAt)
+    {
+        auto file = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                        .getChildFile ("djdeck_modeswitch_impulse.wav");
+
+        const int n = static_cast<int> (sampleRate * lengthSeconds);
+
+        juce::AudioBuffer<float> buffer (2, n);
+        buffer.clear();
+        buffer.setSample (0, static_cast<int> (impulseAt * sampleRate), 1.0f);
+        buffer.setSample (1, static_cast<int> (impulseAt * sampleRate), 1.0f);
+
+        juce::WavAudioFormat wav;
+        juce::AudioFormatWriterOptions options;
+        options = options.withSampleRate (sampleRate).withNumChannels (2).withBitsPerSample (16);
+
+        if (file.existsAsFile())
+            file.deleteFile();
+
+        std::unique_ptr<juce::OutputStream> stream { file.createOutputStream().release() };
+        auto writer = wav.createWriterFor (stream, options);
+
+        if (writer != nullptr)
+        {
+            writer->writeFromAudioSampleBuffer (buffer, 0, n);
+            writer = nullptr;
+        }
+
+        stream.reset();
+
+        return file;
+    }
+
     // WAV com uma senoide — o ficheiro e' APAGADO antes de escrever (o
     // `juce::File::createOutputStream()` nao trunca).
     juce::File sineWav (double lengthSeconds, double frequency)
@@ -104,6 +139,152 @@ namespace
 
         return samples;
     }
+}
+
+//==============================================================================
+// DIAGNÓSTICO: o nível de cada bloco à volta da comutação.
+//
+// A métrica "salto entre samples" não apanha um BURACO de silêncio
+// (silêncio -> silêncio dá um salto de zero). O nível por bloco apanha: um
+// buraco mostra-se como blocos a zero.
+TEST_CASE ("DeckPlayer: diagnostico do nivel por bloco na comutacao",
+           "[KeyLock][ModeSwitch][Diagnostico]")
+{
+    const auto wav = sineWav (5.0, 220.0);
+    REQUIRE (wav.existsAsFile());
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    DeckPlayer player { formatManager };
+    player.prepareToPlay (blockSize, sampleRate);
+    player.loadURL (juce::URL (wav));
+    player.setSpeed (1.0);
+    player.start();
+
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::AudioSourceChannelInfo info (&buffer, 0, blockSize);
+
+    auto picoDoBloco = [&]
+    {
+        player.getNextAudioBlock (info);
+        return buffer.getMagnitude (0, 0, blockSize);
+    };
+
+    std::vector<float> antes;
+    for (int i = 0; i < 10; ++i)
+        antes.push_back (picoDoBloco());
+
+    player.setSpeedMode (DeckPlayer::SpeedMode::keyLock);
+
+    std::vector<float> depois;
+    for (int i = 0; i < 30; ++i)
+        depois.push_back (picoDoBloco());
+
+    std::string linha = "picos antes: ";
+    for (auto p : antes) linha += juce::String (p, 4).toStdString() + " ";
+    INFO (linha);
+
+    linha = "picos depois (key lock): ";
+    for (auto p : depois) linha += juce::String (p, 4).toStdString() + " ";
+    INFO (linha);
+
+    // NENHUM bloco depois da comutação pode estar a zero: isso é um buraco
+    // de silêncio no meio da música.
+    for (size_t i = 0; i < depois.size(); ++i)
+        REQUIRE (depois[i] > 0.01);
+
+    player.stop();
+    wav.deleteFile();
+}
+
+//==============================================================================
+// DIAGNÓSTICO 3: o IMPULSO — onde sai, em termos de posicao do transporte.
+//
+// O ficheiro tem um impulso em t=1,5 s. Mede-se a posicao do transporte no
+// instante em que o impulso aparece na saida. Isso e' a latencia REAL do
+// motor (inclui o pre-roll), sem ambiguidade.
+//
+// Compara-se duas comutacoes: umacedo ANTES do impulso (motor ja quente) e
+// outra pouco ANTES (motor ainda a aquecer). Se o conteudo nao se desloca,
+// o impulso sai na MESMA posicao do transporte nas duas.
+//
+// A diferenca entre as duas e' o DESLOCAMENTO: e' o que o utilizador ouve
+// como tranco ao ligar o key lock.
+//==============================================================================
+TEST_CASE ("DeckPlayer: o motor nao desloca o conteudo ao arrancar",
+           "[KeyLock][ModeSwitch][Impulso]")
+{
+    const auto wav = impulseWav (20.0, 1.5);
+    REQUIRE (wav.existsAsFile());
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    double picoObservado = 0.0;
+
+    // Devolve a posicao do transporte em que o impulso aparece na saida.
+    auto medir = [&] (double switchAt)
+    {
+        DeckPlayer player { formatManager };
+        player.prepareToPlay (blockSize, sampleRate);
+        player.loadURL (juce::URL (wav));
+        player.setSpeed (1.0);
+        player.start();
+
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::AudioSourceChannelInfo info (&buffer, 0, blockSize);
+
+        // Avanca ate a posicao da comutacao.
+        while (player.getPositionInSeconds() < switchAt)
+            player.getNextAudioBlock (info);
+
+        player.setSpeedMode (DeckPlayer::SpeedMode::keyLock);
+
+        // Procura o impulso. O STFT ESPALHA um transiente pelo frame, por
+        // isso o pico e' muito menor do que 1,0 — o limiar e' baixo e o
+        // maximo observado e' reportado.
+        double picoMaximo = 0.0;
+        for (int b = 0; b < 400; ++b)
+        {
+            player.getNextAudioBlock (info);
+            for (int i = 0; i < blockSize; ++i)
+            {
+                const auto valor = std::abs (buffer.getSample (0, i));
+                picoMaximo = juce::jmax (picoMaximo, (double) valor);
+
+                if (valor > 0.02)
+                {
+                    const auto posTransporte = player.getPositionInSeconds();
+                    const auto dentroDoBloco = (double) (blockSize - i) / sampleRate;
+                    picoObservado = picoMaximo;
+                    return posTransporte - dentroDoBloco;
+                }
+            }
+        }
+
+        picoObservado = picoMaximo;
+        return -1.0;
+    };
+
+    const auto chegadaQuente = medir (0.30);   // o motor aquece antes do impulso
+    const auto chegadaFria = medir (1.35);     // o motor ainda esta a aquecer
+
+    INFO ("impulso: chegada com o motor quente = " << chegadaQuente
+         << " s (posicao do transporte), com o motor frio = " << chegadaFria << " s");
+    INFO ("pico observado = " << picoObservado);
+
+    REQUIRE (chegadaQuente > 0.0);
+    REQUIRE (chegadaFria > 0.0);
+
+    // O deslocamento e' a diferenca. Com o motor a arrastar o conteudo
+    // durante o aquecimento, o impulso sai mais TARDE (em posicao do
+    // transporte) na comutacao a frio.
+    const auto deslocamento = chegadaFria - chegadaQuente;
+    INFO ("deslocamento = " << deslocamento << " s");
+    REQUIRE (std::abs (deslocamento) < 0.02);
+
+    wav.deleteFile();
 }
 
 //==============================================================================

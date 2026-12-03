@@ -60,6 +60,22 @@ public:
     // MEDIDO: o pitch saia a 23 Hz em vez de 440 Hz.
     void resetForSeek();
 
+    // O PRE-ROLL que o motor consome no `outputSeek` (o mesmo valor que a
+    // latencia: inputLatency + taxa * outputLatency).
+    //
+    // E' o que o transporte avanca quando o motor arranca — sem que o
+    // conteudo avance. Por isso o pre-roll CANCELA a latencia: e' o que faz
+    // a comutacao para key lock nao dar um tranco (ver
+    // `DeckPlayer::setSpeedMode`).
+    int getOutputSeekLengthSamples (double rate);
+
+    // O pre-roll que o motor AINDA NAO consumiu. Entre o pedido de arranque
+    // e o momento em que a thread de audio arranca o motor, a posicao
+    // audivel NAO tem a latencia do motor: sem isto, o playhead recua
+    // ~150 ms durante um frame e depois volta.
+    void setPendingPreRollSamples (int samples) { pendingPreRollSamples.store (samples); }
+    int getPendingPreRollSamples() const { return pendingPreRollSamples.load(); }
+
     // Latencia do motor, em samples do dispositivo.
     int getInputLatencySamples() const;
     int getOutputLatencySamples() const;
@@ -79,7 +95,8 @@ private:
     std::unique_ptr<Impl> impl;
 
     std::atomic<double> targetRate { 1.0 };
-    std::atomic<bool>  resetRequested { false };
+    std::atomic<bool> resetRequested { false };
+    std::atomic<int> pendingPreRollSamples { 0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TimeStretchAudioSource)
 };
