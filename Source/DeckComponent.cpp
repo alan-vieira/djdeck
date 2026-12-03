@@ -18,11 +18,29 @@ DeckComponent::DeckComponent (int deckId,
       player (playerToUse),
       header (deckId, mirrored),
       waveformDisplay (formatManagerToUse, cacheToUse),
-      jogWheel (mirroredToUse)
+      jogWheel (mirroredToUse),
+      keyLockButton (deckId)
 {
     addAndMakeVisible (header);
     addAndMakeVisible (waveformDisplay);
     addAndMakeVisible (jogWheel);
+
+    // ---- Botao do Key Lock (o cadeado ao lado do slider de pitch) ----
+    //
+    // O botao comanda o MODO no player; o modo e' a verdade de baixo. O
+    // inverso (o modo mudar por fora) actualiza o botao sem propagar de
+    // volta — ver `applySpeedRatio`.
+    keyLockButton.onToggled = [this] (bool enabled)
+    {
+        if (player == nullptr)
+            return;
+
+        // O modo muda; a RAZAO nao: o utilizador escolheu a velocidade e so
+        // desligou o key lock.
+        player->setSpeedMode (enabled ? DeckPlayer::SpeedMode::keyLock
+                                      : DeckPlayer::SpeedMode::vinyl);
+    };
+    addAndMakeVisible (keyLockButton);
 
     // ---- Transport ----
     playButton.addListener (this);
@@ -329,6 +347,23 @@ void DeckComponent::resized()
 
         pitchSlider.setBounds (pitchRelX, pitchRelY, pitchW, pitchH);
 
+        // Botao do Key Lock: o no do Figma (`keyLock1`/`keyLock2`) fica
+        //imediatamente ao lado do slider de pitch, no terco superior do fader
+        // — como o cadeado do Serato.
+        auto keyLockNodeX = ! mirrored ? djdeck::layout::figmaNodekeyLock1::xPx
+                                              : djdeck::layout::figmaNodekeyLock2::xPx;
+        auto keyLockNodeY = ! mirrored ? djdeck::layout::figmaNodekeyLock1::yPx
+                                              : djdeck::layout::figmaNodekeyLock2::yPx;
+        auto keyLockNodeW = ! mirrored ? djdeck::layout::figmaNodekeyLock1::widthPx
+                                              : djdeck::layout::figmaNodekeyLock2::widthPx;
+        auto keyLockNodeH = ! mirrored ? djdeck::layout::figmaNodekeyLock1::heightPx
+                                              : djdeck::layout::figmaNodekeyLock2::heightPx;
+
+        keyLockButton.setBounds (static_cast<int> (keyLockNodeX - deckAbsX),
+                                 static_cast<int> (keyLockNodeY - deckAbsY),
+                                 static_cast<int> (juce::roundToInt (keyLockNodeW)),
+                                 static_cast<int> (juce::roundToInt (keyLockNodeH)));
+
     // CUE e Play: posicoes relativas ao deck (CUE1/play1 para deck 1, cue2/play2 para deck 2)
     auto cueNodeX = ! mirrored ? djdeck::layout::figmaNodecue1::xPx
                                      : djdeck::layout::figmaNodecue2::xPx;
@@ -478,6 +513,15 @@ void DeckComponent::setPitchPercent (double percent)
 }
 
 //==============================================================================
+void DeckComponent::setKeyLockEnabled (bool enabled)
+{
+    // O botao e' quem notifica o dono (o callback liga/desliga o modo no
+    // player). `setKeyLockEnabled(false)` no botao NAO notifica — aqui o
+    // comando e' do utilizador, via o botao, e o modo tem de mudar.
+    keyLockButton.setKeyLockEnabled (enabled, true);
+}
+
+//==============================================================================
 // A5: o caminho do comando EXTERNO (o sync).
 //
 // Comanda a razao no PLAYER — nao no slider. O slider fica onde esta: e' o
@@ -490,6 +534,10 @@ void DeckComponent::applySpeedRatio (double ratio, bool keyLock)
     player->setSpeedMode (keyLock ? DeckPlayer::SpeedMode::keyLock
                                   : DeckPlayer::SpeedMode::vinyl);
     player->setSpeed (ratio);
+
+    // O comando veio de fora: o botao passa a MOSTRAR o estado, sem
+    // propagar de volta (o botao nao mudou — quem mudou foi o modo).
+    keyLockButton.setKeyLockEnabled (keyLock, false);
 
     // O jog le o BPM efectivo do player: um comando externo pode ter pedido
     // uma razao fora da faixa do slider, e o calculo a partir do valor do

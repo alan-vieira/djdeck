@@ -10,6 +10,7 @@
 #include "DeckPlayer.h"
 #include "HotCuePadsComponent.h"
 #include "JogWheelComponent.h"
+#include "KeyLockButton.h"
 #include "PlaylistDragPayload.h"
 #include "MiniWaveformComponent.h"
 
@@ -186,6 +187,21 @@ public:
     //==========================================================================
     void applySpeedRatio (double ratio, bool keyLock);
 
+    //==========================================================================
+    // O botao do Key Lock (o cadeado ao lado do slider de pitch).
+    //
+    // O botao e' a verdade do estado visivel; o modo no PLAYER segue-o. Um
+    // comando externo (o SYNC) que ligue o key lock actualiza o botao sem
+    // que o utilizador toque nele.
+    //==========================================================================
+    bool isKeyLockEnabled() const { return keyLockButton.isEnabled(); }
+    void setKeyLockEnabled (bool enabled);
+    void clickKeyLockButton() { keyLockButton.click(); }
+
+    /** Onde esta o botao (para os testes e para a verificacao visual). */
+    juce::Rectangle<int> getKeyLockButtonBounds() const { return keyLockButton.getBounds(); }
+    juce::Rectangle<int> getPitchSliderBounds() const { return pitchSlider.getBounds(); }
+
 private:
     void loadFileURL (juce::URL audioURL, double bpm = 0.0,
                       const juce::String& title = {},
@@ -212,6 +228,7 @@ private:
     JogWheelComponent jogWheel;
     BeatJumpComponent beatJump;
     HotCuePadsComponent hotCuePads;
+    KeyLockButton keyLockButton;
 
     // Transport
     juce::TextButton playButton { "Play" };

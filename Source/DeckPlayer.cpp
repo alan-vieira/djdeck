@@ -383,11 +383,45 @@ void DeckPlayer::setSpeedMode(SpeedMode mode)
     if (speedMode.load() == mode)
         return;
 
+    // MEDIDO: ao trocar de motor, o audio saltava ~13 ms PARA A FRENTE — um
+    // tranco audivel. A causa: o motor de tempo tem uma latencia propria
+    // (~13 ms); o que sai dele e' o audio que entrou ha esse tempo. Ao
+    // descartar esse buffer (troca de motor), o outro motor le do transporte
+    // na posicao actual — e o conteudo salta essa distancia.
+    //
+    // A correcao e' mover o transporte pelo que a latencia MUDOU: entrar no
+    // key lock avanca-o (o motor passa a atrasar o audio), sair recua-o (o
+    // buffer do motor deixa de contar). A posicao audivel fica a mesma e a
+    // troca nao se ouve.
+    const auto latencyBefore = engineLatencySecondsForMode (speedMode.load());
+    const auto latencyAfter = engineLatencySecondsForMode (mode);
+
     speedMode.store (mode);
     applyCurrentSpeed();
 
-    if (mode == SpeedMode::keyLock && timeStretchSource != nullptr)
-        timeStretchSource->resetForSeek();
+    const auto shift = latencyAfter - latencyBefore;
+    if (shift != 0.0)
+    {
+        // `setPosition()` do transporte e' atomico (ver
+        // juce_AudioTransportSource.cpp: `setNextReadPosition`), por isso
+        // pode ser chamado da message thread com o audio a correr.
+        transportSource.setPosition (juce::jmax (0.0,
+                                                 transportSource.getCurrentPosition() + shift));
+    }
+
+    if (mode == SpeedMode::keyLock)
+    {
+        if (timeStretchSource != nullptr)
+            timeStretchSource->resetForSeek();
+    }
+    else
+    {
+        // O resampler ficou parado com a sua folga de 3 samples dentro —
+        // de ANTES do key lock. Sao 0,07 ms de audio antigo: um clique.
+        // `flushBuffers()` toma o `callbackLock` (ver
+        // juce_ResamplingAudioSource.cpp), por isso e' seguro da thread de GUI.
+        resampleSource.flushBuffers();
+    }
 }
 
 DeckPlayer::SpeedMode DeckPlayer::getSpeedMode() const noexcept
@@ -505,21 +539,29 @@ double DeckPlayer::getTransportLeadSeconds() const
 // o lead do transporte. Quando o motor de tempo entrar, esta chamada passa
 // a somar a latencia dele (convertida para segundos de ARQUIVO, usando a
 // taxa do arquivo e nao a do dispositivo).
+double DeckPlayer::engineLatencySecondsForMode (SpeedMode mode) const
+{
+    // A latencia do MOTOR DE TEMPO, em segundos DE ARQUIVO, para um modo.
+    //
+    // Em vinyl nao ha motor de tempo: a latencia dele e' ZERO. Em key lock
+    // depende da taxa: latencia(R) = inputLatency + R * outputLatency (em
+    // samples de entrada). Um accessor fixo e bug a primeira taxa nao-nominal.
+    if (mode != SpeedMode::keyLock || timeStretchSource == nullptr)
+        return 0.0;
+
+    const auto latencySamples = timeStretchSource->getLatencyInFileSamples (currentSpeed);
+    const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
+
+    return (double) latencySamples / fileRate;
+}
+
 double DeckPlayer::getEngineLatencySeconds() const
 {
     // (a) lead do transporte, em SEGUNDOS DE ARQUIVO.
     const auto transportLead = getTransportLeadSeconds();
 
-    // (b) latencia do motor de tempo, em segundos DE ARQUIVO. Depende da taxa:
-    //     latencia(R) = inputLatency + R * outputLatency (em samples de
-    //     entrada). Um accessor fixo e bug a primeira taxa nao-nominal.
-    if (speedMode.load() != SpeedMode::keyLock || timeStretchSource == nullptr)
-        return transportLead;
-
-    const auto latencySamples = timeStretchSource->getLatencyInFileSamples (currentSpeed);
-    const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
-
-    return transportLead + (double) latencySamples / fileRate;
+    // (b) latencia do motor de tempo, em segundos DE ARQUIVO.
+    return transportLead + engineLatencySecondsForMode (speedMode.load());
 }
 
 //==============================================================================

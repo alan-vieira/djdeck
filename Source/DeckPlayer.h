@@ -153,6 +153,11 @@ public:
     // esta chamada passa a somar a latencia do motor quando o motor entrar.
     virtual double getEngineLatencySeconds() const;
 
+    // A latencia do MOTOR DE TEMPO (sem o lead do transporte) para um modo
+    // dado: ZERO em vinyl. E' a base da correcao da troca de motor — ver
+    // `setSpeedMode`.
+    double engineLatencySecondsForMode (SpeedMode mode) const;
+
     // Lead do transporte (read-ahead) em SEGUNDOS DE ARQUIVO.
     //
     // O lead vem do LOOKAHEAD dos dois estagios de resampling da cadeia

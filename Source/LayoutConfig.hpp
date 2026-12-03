@@ -519,6 +519,20 @@ namespace figmaNodepitch_slider_2 {
     constexpr int heightPx = 103;
 }
 
+namespace figmaNodekeyLock1 {
+    constexpr int  xPx  = 658;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 12;
+    constexpr int heightPx = 12;
+}
+
+namespace figmaNodekeyLock2 {
+    constexpr int  xPx  = 945;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 12;
+    constexpr int heightPx = 12;
+}
+
 namespace figmaNodemixer {
     constexpr int  xPx  = 672;
     constexpr int  yPx  = 137;

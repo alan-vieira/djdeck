@@ -347,6 +347,26 @@
         "parent": "framePrincipal"
       },
       {
+        "id": "keyLock1",
+        "name": "key lock deck 1",
+        "type": "frame",
+        "x": 658,
+        "y": 232,
+        "width": 12,
+        "height": 12,
+        "parent": "framePrincipal"
+      },
+      {
+        "id": "keyLock2",
+        "name": "key lock deck 2",
+        "type": "frame",
+        "x": 945,
+        "y": 232,
+        "width": 12,
+        "height": 12,
+        "parent": "framePrincipal"
+      },
+      {
         "id": "mixer",
         "name": "mixer",
         "type": "frame",

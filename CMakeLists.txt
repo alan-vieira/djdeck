@@ -347,6 +347,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/MusicalKey.cpp   # Task 11: tabela Camelot canonica compartilhada
         Source/DeckHeaderComponent.cpp
         Source/JogWheelComponent.cpp
+        Source/KeyLockButton.cpp   # botao do Key Lock (o cadeado ao lado do pitch)
 
         # Task 9b: as DUAS waveforms, para o teste de coerencia entre elas
         # (brief da Task 9b, teste 2b). Sao adicionadas — nunca substituem.
