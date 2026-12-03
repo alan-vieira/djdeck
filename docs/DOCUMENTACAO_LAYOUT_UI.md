@@ -2499,6 +2499,63 @@ injetados nos picos.
 
 ---
 
+## 11b. Velocidade, Key Lock e SYNC (v0.7.8)
+
+### 11b.1 O slider de pitch é um **trim relativo**
+
+O slider de pitch (−16…+16%) não comanda mais a velocidade absoluta: é um
+ajuste fino **por cima** da razão base. A base é 1,0 normalmente, ou a razão que
+um comando externo escreveu.
+
+| Chamada | O que faz |
+|---|---|
+| `DeckPlayer::setSpeed(ratio)` | define a **base** (1,0, ou a do sync) |
+| `DeckPlayer::setSpeedTrim(pct)` | trim do slider (+−16%) por cima da base |
+| `DeckPlayer::getSpeed()` | a razão actual: `base × (1 + trim/100)` |
+
+Isto importa porque um comando externo pode querer uma razão fora da faixa do
+slider: com a velocidade absoluta, um toque no slider cancelaria o comando sem
+querer, e o slider passaria a mostrar um valor que não é o real.
+
+### 11b.2 Dois motores, um por bloco
+
+`DeckPlayer::SpeedMode { vinyl, keyLock }`:
+
+- **vinyl** — `ResamplingAudioSource`: a taxa muda e o **pitch sobe** com ela.
+- **keyLock** — `TimeStretchAudioSource`: a taxa muda e o **pitch fica intacto**.
+
+Os dois são fontes *paralelas* do mesmo transporte; **apenas uma corre por
+bloco**. Encadear os dois faria o sinal passar por dois estágios de velocidade.
+
+### 11b.3 O BPM efectivo tem uma fonte de verdade única
+
+`DeckPlayer::getEffectiveBpm()` = BPM da faixa × a razão do player. O jog wheel
+recebe esse valor por `setEffectiveBpm()` e deixa de o calcular a partir do
+valor do slider.
+
+### 11b.4 SYNC e MASTER
+
+O **MASTER** escolhe o mestre (`DeckMasterState`). O **SYNC** no escravo:
+
+1. pede a razão ao `DeckSyncController` (matemática pura);
+2. aplica-a com `DeckComponent::applySpeedRatio (ratio, true)` — **key lock**;
+3. regista no log quando houve truncamento.
+
+Sem o key lock, o SYNC seria o *one-shot* de ±16% que era, com o pitch a subir e
+a faixa desafinada.
+
+### 11b.5 Não há botão para o modo Key Lock
+
+**Não existe nó no Figma** para esse controlo, e a regra do projecto é não
+inventar geometria fora do Figma. Nesta release o modo é **activável por API**:
+
+```cpp
+player->setSpeedMode (DeckPlayer::SpeedMode::keyLock);
+player->setSpeed (1.16);   // 16% mais rapido, pitch intacto
+```
+
+Quando o nó existir, o botão entra no cabeçalho e liga-se ao mesmo setter.
+
 ## 12. Navegação da biblioteca (v0.7.0)
 
 ### 12.1 Árvore

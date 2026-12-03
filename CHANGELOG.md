@@ -5,6 +5,74 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.8] — 2026-12-03
+
+Primeira release da série de **Key Lock / Master Tempo** — o primeiro
+incremento de funcionalidade (não correcção) do §7 da auditoria.
+Especificação: `docs/superpowers/specs/2026-12-02-key-lock-sync-design.md`.
+Plano: `.hermes/plans/2026-12-02_112950-key-lock-sync.md`.
+
+### Adicionado
+
+- **Motor de time-stretch** (`Source/TimeStretchAudioSource.{h,cpp}`): uma
+  `juce::AudioSource` que altera o tempo **sem alterar o pitch**, sobre o
+  Signalsmith Stretch 1.4.0 (MIT, header-only, obtido por `FetchContent`
+  com tag versionada; aviso em `third_party/signalsmith/LICENSE.txt`, índice
+  em `LICENSES.md`).
+- **Modo Key Lock no `DeckPlayer`**: `SpeedMode { vinyl, keyLock }`. Os dois
+  motores são fontes *paralelas* do mesmo transporte e apenas uma corre por
+  bloco — o sinal nunca passa por dois estágios de velocidade.
+- **`DeckSyncController`** (`Source/DeckSyncController.{h,cpp}`): matemática
+  pura de BPM Match e alinhamento de fase, sem áudio, sem GUI e sem JUCE.
+- **`getEffectiveBpm()` no `DeckPlayer`** — o BPM efectivo passa a ter uma
+  fonte de verdade única no produto.
+
+### Alterado
+
+- **O SYNC funciona de verdade.** Passa a comandar a razão no *player*
+  (através de `DeckComponent::applySpeedRatio`) em modo Key Lock, em vez de
+  passar pelo slider de pitch, que truncava a ±16% em silêncio — o achado
+  §6.3 da auditoria. A razão fora da faixa do slider, ou o truncamento aos
+  limites do motor, passam a ser registados no log em vez de falharem em
+  silêncio.
+- **O slider de pitch é agora um trim relativo** à razão base (1,0, ou a que
+  o sync escreveu). Antes era a velocidade absoluta: um toque no slider
+  cancelava o sync sem querer.
+- **O BPM efectivo no jog wheel** passa a ser escrito pelo player, não
+  calculado a partir do valor do slider.
+- `getEngineLatencySeconds()` soma a latência do motor de tempo (que
+  **depende da taxa**) ao lead do transporte; um seek realinha o motor.
+
+### Verificação
+
+- Suite Catch2: **263 casos / 130.798 asserções**, zero falhas, zero SKIPs,
+  em Debug e Release, com faixa real e com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`; executada duas vezes seguidas
+  (idempotência).
+- Builds Debug e Release: **zero avisos, zero erros**.
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0, zero avisos.
+- `git diff --check` limpo.
+- Pitch intacto **medido**: 440 Hz na saída a 1,16× e a 0,86× (contagem de
+  passagens por zero); taxa média exacta a 1,16 ± 0,2%; latência medida por
+  impulso compatível com a fórmula `inputLatency + taxa × outputLatency`.
+
+### Notas de implementação (o que a execução ensinou)
+
+- **O motor precisa de um `outputSeek` inicial.** Sem ele o pitch saía a 23 Hz
+  em vez de 440 — descoberto por probe contra o motor directo. O `outputSeek`
+  alinha o motor com a posição da fonte *e* é o que lhe permite inferir a taxa.
+- **A FIFO tem de aguentar o pré-roll do `outputSeek`** (~7250 samples a
+  1,16×). Com a dimensão original, o preenchimento nunca progredia e a suite
+  **ficou travada** num laço infinito.
+- **A FIFO é linear, não circular**: o motor lê `inputSamples` samples a
+  partir de um único ponteiro por canal.
+- **Sem alocação no callback de áudio**: buffers e vectores de ponteiros
+  pré-alocados em `prepareToPlay()`; a entrada é puxida em blocos fixos.
+- O modo Key Lock fica **activo apenas por API** nesta release: não há nó no
+  Figma para um botão, e a regra do projecto é não inventar geometria.
+
+---
+
 ## [0.7.7] — 2026-12-02
 
 Sétimo bloco: fecha os dois últimos itens da dívida da auditoria de

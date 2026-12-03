@@ -57,9 +57,15 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 - [x] **Esquema de cores e gráficos de UI customizados** — `RekordboxColours` + `RekordboxLookAndFeel` implementados, paleta medida no Rekordbox.
 - [x] **Layout centralizado em `Source/layout.json`** — geometria, cores, tipografia e regras de espelhamento são geradas para `Source/LayoutConfig.hpp` durante o build por `tools/layout_codegen.py`.
 - [ ] **Fonte customizada** (open source) — hoje usa a fonte padrão do sistema.
-- [ ] **Lógica de interpolação** (pitch e afinação) — em curso: o motor de Key Lock
-  (Signalsmith Stretch) entrega tempo alterado com pitch intacto e duração constante.
-  Ver `.hermes/plans/2026-12-02_112950-key-lock-sync.md`.
+- [x] **Key Lock / Master Tempo + lógica de interpolação** — entregue na v0.7.8
+  (`TimeStretchAudioSource`, Signalsmith Stretch 1.4.0). O modo altera o tempo com
+  o **pitch intacto** e duração constante. O botão do modo ainda não existe:
+  não há nó no Figma, e nesta release o modo é activável por API.
+- [x] **SYNC e MASTER funcionais** — o escravo segue o mestre pelo
+  `DeckSyncController` (matemática pura), sem o limite de ±16% que truncava o
+  comando em silêncio. Ver `reports/auditoria-2026-11-30.md`, §6.3.
+- [ ] **Sync contínuo** — hoje o SYNC iguala o tempo no clique do MASTER; não
+  acompanha mudanças posteriores do mestre (próximo incremento).
 - [x] **Testes automatizados** — suíte com Catch2 v3.5.2 (`tests/`):
   `test_song.cpp`, `test_deckplayer.cpp`, `test_crossfader.cpp`,
   `test_waveform.cpp`, `test_bpm_detector.cpp` e `test_deckheader.cpp`.
@@ -172,6 +178,15 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Correções da v0.7.8 (primeiro incremento de funcionalidade — Key Lock):**
+
+- [x] Motor de time-stretch (`Source/TimeStretchAudioSource.{h,cpp}`) sobre o Signalsmith Stretch 1.4.0
+- [x] Modo Key Lock no `DeckPlayer` (`SpeedMode`), com latência dependente da taxa compensada na posição audível
+- [x] `DeckSyncController` — matemática pura de BPM Match e alinhamento de fase
+- [x] SYNC/MASTER funcionais: o escravo segue o mestre em key lock, sem o truncamento silencioso a ±16%
+- [x] O slider de pitch passa a trim relativo; o BPM efectivo passa a vir do player
+- [x] Versão 0.7.8 / `versionNumber = 708` em `CMakeLists.txt` e `Source/Main.cpp`
 
 **Correções da v0.7.7 (sétimo bloco de hotfixes da auditoria):**
 
