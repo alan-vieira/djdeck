@@ -5,6 +5,11 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_core/juce_core.h>
 
+#include <atomic>
+#include <memory>
+
+#include "TimeStretchAudioSource.h"
+
 #include <functional>
 
 //==============================================================================
@@ -78,8 +83,38 @@ public:
     double getCrossfadeGain() const { return crossfadeGain; }
 
     // Velocidade de reprodução (pitch/resampling)
+    //==============================================================================
+    // A3: o modo de velocidade.
+    //
+    //   vinyl   — o `ResamplingAudioSource` muda a taxa e o PITCH sobe com ela
+    //             (o comportamento histórico do DJ).
+    //   keyLock — o `TimeStretchAudioSource` muda a taxa e o PITCH fica intacto.
+    //
+    // Os dois motores são fontes PARALELAS do mesmo transporte, e apenas UMA é
+    // chamada por bloco — o sinal nunca passa por dois estágios de velocidade.
+    // A razão lógica (getSpeed()) é a MESMA nos dois modos: é o valor que um
+    // comando externo (o sync) escreve, e não depende de quem o executa.
+    //==============================================================================
+    enum class SpeedMode { vinyl, keyLock };
+
+    void setSpeedMode(SpeedMode mode);
+    SpeedMode getSpeedMode() const noexcept;
+
+    // Razão de reprodução lógica — a fonte de verdade do produto.
     void setSpeed(double ratio);
     double getSpeed() const;
+
+    // TRIM do slider de pitch (±16%), relativo à base definida por setSpeed().
+    //
+    // Porque relativo: um comando externo (o sync) pode definir uma razão fora
+    // da faixa do slider, e o slider não pode truncar em silêncio — passaria a
+    // mostrar um valor que não é o real. Com o trim, um toque no slider ajusta a
+    // base em vez de a destruir.
+    void setSpeedTrim(double percent);
+
+    // BPM efectivo: o BPM da faixa × a razão do player. Fonte de verdade única
+    // (o jog passa a ler daqui, em vez de calcular a partir do slider).
+    double getEffectiveBpm() const;
 
     // Posicao
     void setPosition(double posInSeconds);
@@ -182,10 +217,28 @@ private:
     // Trocar no meio do bloco produz um clique.
     void updateFilterCoefficientsIfNeeded();
 
+    // A3: recalcula a razão actual (base × trim) e aplica-a ao motor que
+    // está em uso. Chamada pela GUI (setSpeed/setSpeedTrim/setSpeedMode) —
+    // nunca de dentro do callback de áudio.
+    void applyCurrentSpeed();
+
     juce::AudioFormatManager& formatManager;
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
     juce::AudioTransportSource transportSource;
     juce::ResamplingAudioSource resampleSource{ &transportSource, false, 2 };
+
+    // A3: fonte alternativa de key lock (pitch intacto). Envolve o MESMO
+    // transporte — nunca o `resampleSource`, para o sinal não passar por dois
+    // estágios de velocidade.
+    std::unique_ptr<TimeStretchAudioSource> timeStretchSource;
+
+    std::atomic<SpeedMode> speedMode { SpeedMode::vinyl };
+
+    // Razão base (1.0, ou a que um comando externo escreveu) e o trim do
+    // slider por cima dela. A razão actual é base × (1 + trim/100).
+    double baseSpeed = 1.0;
+    double trimPercent = 0.0;
+    double currentSpeed = 1.0;
 
     // ---- Estado de DSP (thread de GUI escreve, thread de audio le) ----
     double trimDb = 0.0;

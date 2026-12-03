@@ -7,6 +7,10 @@ DeckPlayer::DeckPlayer(juce::AudioFormatManager& formatManagerToUse)
     : formatManager(formatManagerToUse),
       resampleSource(&transportSource, false, 2)
 {
+    // A3: o motor de key lock envolve o MESMO transporte (nunca o
+    // `resampleSource`, para o sinal não passar por dois estágios de
+    // velocidade). Fica como fonte paralela: só uma é chamada por bloco.
+    timeStretchSource = std::make_unique<TimeStretchAudioSource>(transportSource);
 }
 
 DeckPlayer::~DeckPlayer()
@@ -25,6 +29,13 @@ void DeckPlayer::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
 
     transportSource.prepareToPlay(samplesPerBlockExpected, sampleRate);
     resampleSource.prepareToPlay(samplesPerBlockExpected, sampleRate);
+
+    // A3: o motor de key lock. Tem de ser preparado DEPOIS do
+    // `resampleSource` — o `prepareToPlay()` deste chama
+    // `input->prepareToPlay(scaledBlockSize, sampleRate * ratio)` e, se for
+    // chamado por último, reduz o bloco preparado de volta ao tamanho nominal.
+    if (timeStretchSource != nullptr)
+        timeStretchSource->prepareToPlay(samplesPerBlockExpected, sampleRate);
 
     // Prepara os filtros na taxa do dispositivo.
     filterCoefficientsValid = false;
@@ -45,7 +56,18 @@ void DeckPlayer::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToF
     // corrida com a GUI.
     transportSource.setGain (pendingGain.get());
 
-    resampleSource.getNextAudioBlock(bufferToFill);
+    // A3: apenas UM motor por bloco. Os dois são fontes paralelas do mesmo
+    // transporte; encadear os dois faria o sinal passar por dois estágios de
+    // alteração de velocidade (o dobro da velocidade pedida).
+    if (speedMode.load() == SpeedMode::keyLock && timeStretchSource != nullptr)
+    {
+        timeStretchSource->setPlaybackRate (currentSpeed);
+        timeStretchSource->getNextAudioBlock (bufferToFill);
+    }
+    else
+    {
+        resampleSource.getNextAudioBlock (bufferToFill);
+    }
 
     if (bufferToFill.buffer == nullptr || bufferToFill.numSamples <= 0)
         return;
@@ -101,6 +123,10 @@ void DeckPlayer::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToF
 
 void DeckPlayer::releaseResources()
 {
+    // A3: o motor de tempo tem estado interno (FIFO, pré-roll) — larga-o.
+    if (timeStretchSource != nullptr)
+        timeStretchSource->releaseResources();
+
     transportSource.releaseResources();
     resampleSource.releaseResources();
 }
@@ -312,13 +338,62 @@ void DeckPlayer::setCrossfadeGain(double gain)
     applyGain();
 }
 
+//==============================================================================
+// A3: velocidade. A razão base vem de setSpeed() (1.0, ou a que um comando
+// externo como o sync escreveu) e o slider acrescenta um TRIM relativo por
+// cima. A razão actual — a fonte de verdade — é base × (1 + trim/100).
+//==============================================================================
+void DeckPlayer::applyCurrentSpeed()
+{
+    currentSpeed = juce::jlimit (0.01, 2.0, baseSpeed * (1.0 + trimPercent / 100.0));
+
+    if (speedMode.load() == SpeedMode::keyLock)
+    {
+        if (timeStretchSource != nullptr)
+            timeStretchSource->setPlaybackRate (currentSpeed);
+    }
+    else
+    {
+        resampleSource.setResamplingRatio (currentSpeed);
+    }
+}
+
 void DeckPlayer::setSpeed(double ratio)
 {
     // Faixa padrão da indústria para pitch de DJ: ±100% (0.01× a 2.0×).
     // 0.01 evita ratio zero no ResamplingAudioSource.
-    resampleSource.setResamplingRatio(juce::jlimit(0.01, 2.0, ratio));
+    baseSpeed = juce::jlimit (0.01, 2.0, ratio);
+    applyCurrentSpeed();
 }
-double DeckPlayer::getSpeed() const { return resampleSource.getResamplingRatio(); }
+
+double DeckPlayer::getSpeed() const { return currentSpeed; }
+
+void DeckPlayer::setSpeedTrim(double percent)
+{
+    // O slider de pitch tem faixa fixa (±16%): o trim não pode sair dela.
+    // Fora disso seria o próprio slider a mentir sobre a razão real.
+    trimPercent = juce::jlimit (-16.0, 16.0, percent);
+    applyCurrentSpeed();
+}
+
+double DeckPlayer::getEffectiveBpm() const { return bpm * currentSpeed; }
+
+void DeckPlayer::setSpeedMode(SpeedMode mode)
+{
+    if (speedMode.load() == mode)
+        return;
+
+    speedMode.store (mode);
+    applyCurrentSpeed();
+
+    if (mode == SpeedMode::keyLock && timeStretchSource != nullptr)
+        timeStretchSource->resetForSeek();
+}
+
+DeckPlayer::SpeedMode DeckPlayer::getSpeedMode() const noexcept
+{
+    return speedMode.load();
+}
 
 void DeckPlayer::setPosition(double posInSeconds)
 {
@@ -432,7 +507,19 @@ double DeckPlayer::getTransportLeadSeconds() const
 // taxa do arquivo e nao a do dispositivo).
 double DeckPlayer::getEngineLatencySeconds() const
 {
-    return getTransportLeadSeconds();
+    // (a) lead do transporte, em SEGUNDOS DE ARQUIVO.
+    const auto transportLead = getTransportLeadSeconds();
+
+    // (b) latencia do motor de tempo, em segundos DE ARQUIVO. Depende da taxa:
+    //     latencia(R) = inputLatency + R * outputLatency (em samples de
+    //     entrada). Um accessor fixo e bug a primeira taxa nao-nominal.
+    if (speedMode.load() != SpeedMode::keyLock || timeStretchSource == nullptr)
+        return transportLead;
+
+    const auto latencySamples = timeStretchSource->getLatencyInFileSamples (currentSpeed);
+    const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
+
+    return transportLead + (double) latencySamples / fileRate;
 }
 
 //==============================================================================
@@ -459,6 +546,11 @@ void DeckPlayer::setAudiblePosition (double secondsInFile)
 {
     const auto latency = getEngineLatencySeconds();
     transportSource.setPosition (secondsInFile + latency);
+
+    // A3: o motor de tempo tem estado interno (FIFO, pre-roll). Depois de um
+    // seek do transporte, o bloco seguinte realinha-o com a posicao nova.
+    if (timeStretchSource != nullptr)
+        timeStretchSource->resetForSeek();
 }
 
 //==============================================================================
