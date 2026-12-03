@@ -51,7 +51,19 @@ double JogWheelComponent::getTrackProgressAngle() const
 void JogWheelComponent::setBpm (double newBpm)
 {
     bpm = newBpm;
+    // A5: faixa nova, valor novo — o override do sync nao se aplica mais.
+    effectiveBpmOverride = 0.0;
     updatePlatterRevolutions();
+    repaint();
+}
+
+//==============================================================================
+void JogWheelComponent::setEffectiveBpm (double bpmToUse)
+{
+    // A5: o BPM efectivo passa a poder vir do PLAYER (fonte de verdade
+    // unica). Um comando externo (o sync) pode comandar uma razao fora da
+    // faixa do slider, e o calculo a partir do valor do slider mentiria.
+    effectiveBpmOverride = bpmToUse > 0.0 ? bpmToUse : 0.0;
     repaint();
 }
 
@@ -80,7 +92,11 @@ void JogWheelComponent::setPitchPercent (double percent)
 //==============================================================================
 double JogWheelComponent::getEffectiveBpm() const
 {
-    // O BPM efetivo e o BPM original com a variacao aplicada.
+    // Se um comando externo (o sync) publicou o valor, esse e' a verdade.
+    if (effectiveBpmOverride > 0.0)
+        return effectiveBpmOverride;
+
+    // Caso contrario, o BPM efetivo e o BPM original com a variacao aplicada.
     return bpm * (1.0 + static_cast<double> (pitchPercent) / 100.0);
 }
 

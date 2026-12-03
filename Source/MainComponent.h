@@ -8,6 +8,7 @@
 #include <juce_graphics/juce_graphics.h>
 #include "DeckPlayer.h"
 #include "DeckMasterState.h"
+#include "DeckSyncController.h"
 #include "DeckComponent.h"
 #include "BigWaveformsComponent.h"
 #include "LibraryComponent.h"

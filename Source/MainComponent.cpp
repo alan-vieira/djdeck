@@ -397,13 +397,20 @@ void MainComponent::applyMasterState()
         if (ownPlayer == nullptr || otherPlayer == nullptr)
             continue;
 
-        const double base   = ownPlayer->getBpm();
-        const double target = other->getEffectiveBpm();
+        // A5: a razao vem da matematica do sync, aplicada DIRECTAMENTE no
+        // player e em modo Key Lock — o pitch do escravo fica intacto.
+        //
+        // O caminho antigo passava por `setPitchPercent()`, que truncava a
+        // +-16% em silencio: o sync falhava quando a diferenca de BPM pedia
+        // mais, e o slider mostrava um valor que nao era o real.
+        const auto ratio = DeckSyncController::matchBpm (ownPlayer->getBpm(),
+                                                         otherPlayer->getEffectiveBpm());
 
-        if (base <= 0.0 || target <= 0.0)
-            continue;
+        if (ratio.clamped)
+            juce::Logger::writeToLog ("djdeck: razao de sync truncada aos limites do motor: "
+                                      + juce::String (ratio.ratio, 4));
 
-        deck->setPitchPercent ((target / base - 1.0) * 100.0);
+        deck->applySpeedRatio (ratio.ratio, true);
     }
 }
 

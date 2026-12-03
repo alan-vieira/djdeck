@@ -62,6 +62,12 @@ public:
     // Variacao de BPM, em percent (-100 .. +100). O valor real do BPM
     // resultante e BPM * (1 + percent/100).
     void setPitchPercent (double percent);
+
+    // A5: o BPM efectivo passa a vir do PLAYER (fonte de verdade única), não
+    // do cálculo a partir do valor do slider. Um comando externo (o sync) pode
+    // comandar uma razão fora da faixa do slider: sem isto, o jog mostraria um
+    // BPM que não é o real.
+    void setEffectiveBpm (double bpm);
     double getPitchPercent() const { return pitchPercent; }
 
     // BPM resultante, ja com a variacao aplicada.
@@ -102,6 +108,9 @@ private:
 
     float lastAngle = 0.0f;
     float pitchPercent = 0.0;
+
+    // A5: BPM efectivo publicado pelo player (0.0 = nao ha override).
+    double effectiveBpmOverride = 0.0;
     double bpm = 0.0;
     double positionRelative = 0.0;
     double audibleSeconds = -1.0;

@@ -434,17 +434,20 @@ void DeckComponent::sliderValueChanged(juce::Slider* slider)
 
     if (slider == &pitchSlider)
     {
-        // Converte variacao de pitch (%) em taxa de reproducao:
-        //   0%   -> 1.0x  (neutro)
-        //  +16%  -> 1.16x  (padrao industria: faixa +-16%)
-        //  -16%  -> 0.84x
-        // DeckPlayer::setSpeed limita a 0.01x .. 2.0x.
-        player->setSpeed (1.0 + slider->getValue() / 100.0);
+        // A5: o slider e' um TRIM relativo a base, nao a velocidade absoluta.
+        //
+        // A base e' 1.0 normalmente — ou a razao que um comando externo (o
+        // sync) escreveu. Com o trim, um toque no slider ajusta essa base em
+        // vez de a destruir; com a velocidade absoluta, um toque cancelava o
+        // sync sem querer.
+        player->setSpeedTrim (slider->getValue());
 
-        // O BPM do jog e o BPM efetivo (base * (1 + pitch/100)). Sem esta
+        // O BPM do jog e o BPM efetivo (base * (1 + trim/100)). Sem esta
         // ligacao o disco continuava a mostrar o BPM original mesmo com o
         // pitch para cima ou para baixo.
         jogWheel.setPitchPercent (slider->getValue());
+        if (player->getBpm() > 0.0)
+            jogWheel.setEffectiveBpm (player->getEffectiveBpm());
     }
     else if (slider == &positionSlider)
     {
@@ -472,6 +475,26 @@ void DeckComponent::setPitchPercent (double percent)
 {
     // O listener do slider aplica a velocidade ao player e atualiza o jog.
     pitchSlider.setValue (juce::jlimit (-16.0, 16.0, percent));
+}
+
+//==============================================================================
+// A5: o caminho do comando EXTERNO (o sync).
+//
+// Comanda a razao no PLAYER — nao no slider. O slider fica onde esta: e' o
+// trim manual do utilizador e continua a valer por cima da razao base.
+void DeckComponent::applySpeedRatio (double ratio, bool keyLock)
+{
+    if (player == nullptr)
+        return;
+
+    player->setSpeedMode (keyLock ? DeckPlayer::SpeedMode::keyLock
+                                  : DeckPlayer::SpeedMode::vinyl);
+    player->setSpeed (ratio);
+
+    // O jog le o BPM efectivo do player: um comando externo pode ter pedido
+    // uma razao fora da faixa do slider, e o calculo a partir do valor do
+    // slider mentiria.
+    jogWheel.setEffectiveBpm (player->getEffectiveBpm());
 }
 
 //==============================================================================

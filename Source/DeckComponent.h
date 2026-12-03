@@ -172,6 +172,20 @@ public:
     double getEffectiveBpm() const { return jogWheel.getEffectiveBpm(); }
     void setPitchPercent (double percent);
 
+    //==========================================================================
+    // A5: o caminho do comando EXTERNO (o sync).
+    //
+    // Comanda a razão no player e põe o deck no modo pedido, SEM tocar no
+    // slider de pitch — o slider é o trim manual do utilizador e continua
+    // onde estava. Em key lock o pitch fica intacto; em vinyl o pitch segue a
+    // razão (o comportamento histórico).
+    //
+    // O antigo caminho passava por setPitchPercent(), que truncava a ±16% em
+    // silêncio: o sync falhava quando a diferença de BPM pedia mais, e o
+    // slider passava a mostrar um valor que não era o real.
+    //==========================================================================
+    void applySpeedRatio (double ratio, bool keyLock);
+
 private:
     void loadFileURL (juce::URL audioURL, double bpm = 0.0,
                       const juce::String& title = {},
