@@ -247,6 +247,8 @@ evita re-inferência de análise válida após reabrir o app.
 - [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
 - [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`
 - [x] Todos os achados da auditoria de 2026-11-30 foram fechados — v0.7.2 (A3–A5, M12, M16), v0.7.3 (M1–M3, M5, M6, M8, M11, M13), v0.7.4 (M4, M7, M9, M10), v0.7.5 (M14, M17, H1, H2), v0.7.6 (D1–D4), v0.7.7 (D5, M15). Ver `reports/auditoria-2026-11-30.md`, secções 12–18.
+  O estado depois da v0.7.8 (primeiro incremento de funcionalidade: Key Lock e SYNC)
+  está na secção 19 do relatório — que também corrige duas linhas erradas da secção 7.
 
 **Entregues da v0.7.0 (navegação da biblioteca):**
 

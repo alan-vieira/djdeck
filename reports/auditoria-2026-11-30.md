@@ -4,8 +4,13 @@
 
 > **Nota de estado:** este relatório é a fotografia de `c038b55` (`v0.7.0`); as
 > contagens de testes citadas aqui valem para aquele commit. Os achados **A1, A2 e A6**
-> foram corrigidos na `v0.7.1` (commit `dd96b1f`) — ver `CHANGELOG.md`. Os demais
-> achados continuam abertos.
+> foram corrigidos na `v0.7.1` (commit `dd96b1f`) — ver `CHANGELOG.md`.
+>
+> **Actualizado em 2026-12-03 (v0.7.8).** Todos os achados estão fechados desde a
+> `v0.7.7`; a v0.7.8 entregou o Key Lock e o SYNC funcional. A **secção 7** foi
+> revista (duas linhas estavam erradas, uma delas — as colunas BPM/Tom da playlist —
+> já errada no snapshot) e a **secção 19** traz o estado actual. O documento vivo é
+> o `docs/ROADMAP.md`; o que resta aberto são funcionalidades novas, não correcções.
 >
 > A `v0.7.1` também removeu a **higiene** apontada na seção 2 (os 26 `.log` da
 > raiz), os **relatórios por tarefa** em `reports/` (com os achados ainda abertos
@@ -187,22 +192,42 @@ por presença de símbolos e call sites, não por marcação.
 
 ## 7. Funcionalidades ausentes (fora do que está quebrado)
 
-| Item | Situação | Origem |
+> **Tabela revista em 2026-12-03 (v0.7.8).** A coluna do meio é a situação do
+> snapshot `c038b55` (`v0.7.0`); a da direita é a de 2026-12-03. Uma linha
+> (**colunas BPM/Tom**) estava **errada quando foi escrita** — não é
+> envelhecimento; a nota abaixo explica. O estado completo e actual está na
+> **secção 19** e no `ROADMAP.md`, que é o documento vivo. Esta secção fica
+> como registo histórico, não como lista de TODO.
+
+| Item | Situação em `c038b55` | Situação em 2026-12-03 |
 |---|---|---|
-| **Key Lock / Master Tempo** (tempo muda, tom preservado) | ❌ Ausente. Plano completo (42 passos) sem execução; nenhum `signalsmith` no build | `.hermes/plans/2026-11-21_201500-key-lock-and-deck-sync.md` |
-| **Sincronização de fase e sync contínuo** | ❌ Ausente. O SYNC atual só iguala o tempo uma vez, no clique; `getEffectiveBpm()` não tem listener para reagir a mudanças no outro deck | `MainComponent.cpp:164-193`; nenhum `DeckSyncController` |
-| **Interpolação de pitch com duração constante** | ❌ Ausente — hoje é resampling simples | `ROADMAP.md:54-56` |
-| **Fonte customizada (open source)** | ❌ Ausente. Código pede "Inter" pelo nome, mas nenhum `.ttf`/`.otf` é distribuído | `DeckHeaderComponent.cpp:108` etc.; `ROADMAP.md:53` |
-| **Espectro / power spectrum em tempo real** | ❌ Ausente | `ROADMAP.md:83-84` |
-| **Segunda saída de áudio (PFL/fone)** | ❌ Ausente | `README.md:267`; `ROADMAP.md:63-64` (DVS fora de escopo) |
-| **Hot cue persistente** | ❌ Ausente — posições vivem só em memória | `ROADMAP.md:138-140` |
-| **Colunas BPM e Tom na tabela da playlist** | ❌ Ausentes — BPM/Key aparecem só no deck e no payload de drag | `ROADMAP.md:130-133`; `PlaylistColumns.cpp:9-16` |
-| **Validação de caminhos Unicode no Windows** | ⚠️ Adaptador `_wfopen` existe, mas não há teste com faixa em caminho acentuado | `ROADMAP.md:134-137` |
-| **DVS / vinyl control / timecode** | ⛔ Decisão explícita de fora do escopo | `ROADMAP.md:39-45,218-220` |
+| **Key Lock / Master Tempo** (tempo muda, tom preservado) | ❌ Ausente. Plano completo (42 passos) sem execução; nenhum `signalsmith` no build | ✅ **Entregue na v0.7.8** — `TimeStretchAudioSource` sobre o Signalsmith Stretch 1.4.0. O botão KEY segue ausente: **não há nó no Figma** e o modo é activável por API |
+| **Sincronização de fase e sync contínuo** | ❌ Ausente. O SYNC atual só iguala o tempo uma vez, no clique | ⚠️ **Metade.** O tempo das faixas iguala-se em key lock, sem o limite de ±16% (`DeckSyncController`); o **acompanhamento contínuo** e o **alinhamento de fase** seguem abertos (ciclo B) |
+| **Interpolação de pitch com duração constante** | ❌ Ausente — hoje é resampling simples | ✅ **Entregue na v0.7.8** — é a mesma entrega do Key Lock; o pitch fica intacto com a duração constante |
+| **Fonte customizada (open source)** | ❌ Ausente. Código pede "Inter" pelo nome, mas nenhum `.ttf`/`.otf` é distribuído | ❌ Ainda ausente |
+| **Espectro / power spectrum em tempo real** | ❌ Ausente | ❌ Ainda ausente |
+| **Segunda saída de áudio (PFL/fone)** | ❌ Ausente | ❌ Ainda ausente |
+| **Hot cue persistente** | ❌ Ausente — posições vivem só em memória | ❌ Ainda ausente |
+| **Colunas BPM e Tom na tabela da playlist** | ❌ Ausentes — BPM/Key aparecem só no deck e no payload de drag | ✅ **A afirmação estava ERRADA.** `PlaylistColumns.cpp:14,16` define `BPM` e `Tonalidade` **no próprio commit auditado** `c038b55`, com `CamelotKeyComponent::musicalKeyToCamelot` a formatar o tom. Não era envelhecimento: era alegação falsa, e repetiu-se na secção 18 |
+| **Validação de caminhos Unicode no Windows** | ⚠️ Adaptador `_wfopen` existe, mas não há teste com faixa em caminho acentuado | ⚠️ Ainda sem o teste com caminho acentuado |
+| **DVS / vinyl control / timecode** | ⛔ Decisão explícita de fora do escopo | ⛔ Mantém-se fora por decisão |
+
+**O que a correcção das duas linhas ensina:** a alegação "ausente" não foi
+verificada contra o ficheiro que a própria coluna "Origem" citava
+(`PlaylistColumns.cpp:9-16` — as linhas que a citavam eram as que declaravam as
+colunas). Um relatório que manda o leitor ao código tem de ser lido pelo
+próprio autor antes de ser publicado.
 
 ---
 
 ## 8. Próximo incremento recomendado (um item)
+
+> **Secção histórica — superada.** O bloco A3+A4+A5 recomendado aqui foi
+> entregue na **v0.7.2** (`feded45`), tal como M12 e M16 na mesma leva; o que
+> seguia (M4, M7, M9, M10) fechou na v0.7.4, M14/M17/H1/H2 na v0.7.5, D1–D4 na
+> v0.7.6 e D5/M15 na v0.7.7. **Nenhum achado da auditoria resta em aberto** —
+> ver `docs/ROADMAP.md` e a secção 19 para o que falta (só funcionalidades
+> novas, não correcções).
 
 **A1 foi corrigido na v0.7.1** (`LibraryDatabase::replaceTracks(allowRemovals)` +
 `loadTracks(out)` + guard `libraryReadSucceeded` no `PlaylistComponent`, com teste de
@@ -418,7 +443,7 @@ aviso — quando avisar e o que dizer — é coberta pelos 6 casos de
 | §6.3 | VU mede pico mas o código/comentários dizem RMS | aberto |
 | §6.3 | 19 avisos de compilação pré-existentes (C4267/C4189/C4127/C4100/C4996/C4457) em `BeatThisDetector`, `KeyAnalyzer`, `BeatThisFeatureExtractor`, `TagLibFileStream` e `ort_bridge` — **nenhum** introduzido pelas correções | aberto (dívida técnica) |
 | §6.3 | `BpmDetector::detectAsync()` corre a FFT na message thread e não tem chamadores | aberto |
-| §7 | Key Lock / Master Tempo, sync contínuo de fase, hot cue persistente, BPM/Tom na tabela, fonte customizada, segunda saída de áudio | ausente (funcionalidades) |
+| §7 | Key Lock / Master Tempo (✅ v0.7.8), sync contínuo de fase (⚠️ metade — a matemática está, a ligação não), hot cue persistente, BPM/Tom na tabela (**a linha era falsa** — as colunas existiam em `c038b55`; ver secção 7), fonte customizada, segunda saída de áudio | ausentes (funcionalidades) |
 
 **Nota sobre os avisos de compilação:** a v0.7.4 documentava "zero warnings" —
 verificação feita na altura sobre os ficheiros que essa leva tocou. A medição
@@ -444,8 +469,8 @@ corrige o registo.
 | # | Achado | Situação |
 |---|---|---|
 | M15 (parcial) | 11 `.cpp` do produto fora do target de testes (`MainComponent`, `DeckComponent`, `MixerComponent`, `LibraryComponent`, `GlobalHeaderComponent`, `BigWaveformsComponent`, `HotCuePadsComponent`, `BeatJumpComponent`, `VUMeterComponent` restante, `TagLibReader` restante, `Main`) | aberto |
-| §6.3 | `BpmDetector::detectAsync()` continua sem chamadores no produto (o caminho ativo é `DeckPlayer::detectBpm`) | aberto |
-| §7 | Key Lock / Master Tempo, sync contínuo de fase, hot cue persistente, BPM/Tom na tabela, fonte customizada, segunda saída de áudio | ausente (funcionalidades) |
+| §6.3 | `BpmDetector::detectAsync()` continua sem chamadores no produto (o caminho ativo é `DeckPlayer::detectBpm`) | aberto (✅ removido na v0.7.7) |
+| §7 | Key Lock / Master Tempo (✅ v0.7.8), sync contínuo de fase (⚠️ metade — a matemática está, a ligação não), hot cue persistente, BPM/Tom na tabela (**a linha era falsa** — as colunas existiam em `c038b55`; ver secção 7), fonte customizada, segunda saída de áudio | ausentes (funcionalidades) |
 
 ---
 
@@ -464,9 +489,62 @@ funcionalidades do §7 (não eram correções):
 
 | # | Item | Situação |
 |---|---|---|
-| §7 | Key Lock / Master Tempo | ausente (plano em `.hermes/plans/2026-11-21_201500-key-lock-and-deck-sync.md`) |
-| §7 | Sync contínuo de fase | ausente — o SYNC actual é one-shot e limitado a ±16% |
-| §7 | Hot cue persistente | ausente — os pads guardam posição em memória; depende de escolher onde gravar |
-| §7 | BPM/Tom na tabela da playlist | ausente |
+| §7 | Key Lock / Master Tempo | ~~ausente~~ — **entregue na v0.7.8** (ver secção 19) |
+| §7 | Sync contínuo de fase | ⚠️ metade na v0.7.8 — a matemática está testada, a ligação ao acompanhamento contínuo não (ver secção 19) |
+| §7 | Hot cue persistente | ausente — os pads guardam posição em memória; depende de escolher onde gravar (ainda aberto em 2026-12-03) |
+| §7 | BPM/Tom na tabela da playlist | ~~ausente~~ — **alegação errada**: as colunas existiam em `c038b55` (ver secção 7) |
 | §7 | Fonte customizada na UI | ausente |
 | §7 | Segunda saída de áudio | ausente |
+
+---
+
+## 19. Estado depois da v0.7.8 (primeiro incremento de funcionalidade, 2026-12-03)
+
+Primeira entrega que **não** é uma correcção: o spec
+`docs/superpowers/specs/2026-12-02-key-lock-sync-design.md` (aprovado pelo
+utilizador, âmbito **API-only**) e o plano
+`.hermes/plans/2026-12-02_112950-key-lock-sync.md`, em seis passos
+(`ef6e67e` A0, `2e32531` A1+A2, `aac3f9d` A3, `93a8da7` A4, `2e081a0` A5,
+`86018fa` A6 + release `v0.7.8`).
+
+### Fechado
+
+| Item | Estado | Como |
+|---|---|---|
+| **Key Lock / Master Tempo** (§7) | ✅ Entregue | `TimeStretchAudioSource.{h,cpp}` sobre o Signalsmith Stretch 1.4.0 (MIT, `FetchContent` com tag versionada) e `DeckPlayer::SpeedMode { vinyl, keyLock }`, com os dois motores como fontes **paralelas** do mesmo transporte — só uma corre por bloco, nunca encadeadas |
+| **Interpolação com duração constante** (§7) | ✅ Entregue | a mesma entrega: taxa muda, pitch intacto, medido por contagem de passagens por zero (440 Hz a 1,16× e a 0,86×) |
+| **§6.3 — SYNC truncado a ±16% em silêncio** | ✅ Entregue | `DeckComponent::applySpeedRatio(ratio, keyLock)` comanda o player; o truncamento aos limites do motor passa a ser **registado no log** (`DeckSyncController::matchBpm` devolve `clamped`) |
+| **BPM efectivo com fonte de verdade única** | ✅ Entregue | `DeckPlayer::getEffectiveBpm()`; o slider passa a trim **relativo** à base — um toque nele já não cancela o comando externo |
+| **§7 — colunas BPM/Tom na playlist** | ✅ Alegação errada | existiam em `c038b55`; ver secção 7 |
+
+### Ainda em aberto depois da v0.7.8 (só funcionalidades novas)
+
+| # | Item | Situação |
+|---|---|---|
+| 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**, no clique do MASTER; `alignPhaseSeconds` está testado mas **sem chamador em produção** (código morto) |
+| 2 | **Botão KEY físico** | sem nó no Figma — o modo é activável por API (`setSpeedMode` + `setSpeed`) |
+| 3 | **Filtro na UI** (knob LP/HP) | o estágio DSP existe no `DeckPlayer`; falta o controlo |
+| 4 | **Espectro / feedback visual de amplitude** | ausente |
+| 5 | **Hot cue persistente** | posições só em memória; falta decidir onde gravar |
+| 6 | **Segunda saída de áudio** (PFL/fone) | ausente |
+| 7 | **Fonte customizada** | o código pede "Inter" pelo nome; nenhum `.ttf`/`.otf` é distribuído |
+| 8 | **Validação de caminhos Unicode** | adaptador `_wfopen` existe; falta o teste com caminho acentuado |
+| 9 | **DVS / timecode** | ⛔ fora de escopo por decisão explícita |
+
+### Nenhum achado da auditoria resta em aberto
+
+O último lote de correcções fechou na v0.7.7 (D5, M15). O que resta na tabela
+acima são **funcionalidades novas**, não dívida da auditoria de 2026-11-30.
+
+### O que a execução ensinou e nenhum plano previa
+
+- **O motor precisa de um `outputSeek` inicial** — sem ele o pitch saía a 23 Hz
+  em vez de 440 (descoberto por probe contra o motor directo; o `outputSeek`
+  também é o que lhe permite inferir a taxa).
+- **A FIFO tem de aguentar o pré-roll do `outputSeek`** (~7250 samples a
+  1,16×): com a dimensão original a suite **ficou travada** num laço infinito.
+- **A FIFO é linear, não circular** — o motor lê a partir de um único ponteiro
+  por canal.
+- **`juce::Slider::setValue()` notifica assincronamente** (`sendNotificationAsync`):
+  o listener corre na message thread, e um teste que mexe no slider tem de a
+  deixar correr antes de afirmar.
