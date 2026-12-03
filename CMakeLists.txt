@@ -409,6 +409,9 @@ if (DJDECK_ENABLE_TESTS)
         # A1: motor de tempo (Key Lock) — wrapper do Signalsmith Stretch.
         Source/TimeStretchAudioSource.cpp
 
+        # A4: matemática do sync (classe pura, sem áudio nem GUI).
+        Source/DeckSyncController.cpp
+
         # Pipeline de analise de uma decodificacao (Task 7).
         Source/FileHash.cpp
         Source/TrackAnalysisPipeline.cpp
