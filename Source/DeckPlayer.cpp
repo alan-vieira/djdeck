@@ -410,8 +410,10 @@ void DeckPlayer::setSpeedMode(SpeedMode mode)
     auto preRollSeconds = 0.0;
     if (mode == SpeedMode::keyLock && timeStretchSource != nullptr)
     {
-        const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
-        preRollSeconds = (double) timeStretchSource->getOutputSeekLengthSamples (currentSpeed) / fileRate;
+        // Mesma conversao da latencia: os samples do pre-roll sao do
+        // dispositivo (ver `engineLatencySecondsForMode`).
+        const auto deviceRate = currentSampleRate > 0.0 ? currentSampleRate : 44100.0;
+        preRollSeconds = (double) timeStretchSource->getOutputSeekLengthSamples (currentSpeed) / deviceRate;
     }
 
     const auto shift = latencyAfter - latencyBefore - preRollSeconds;
@@ -563,18 +565,26 @@ double DeckPlayer::getTransportLeadSeconds() const
 // taxa do arquivo e nao a do dispositivo).
 double DeckPlayer::engineLatencySecondsForMode (SpeedMode mode) const
 {
-    // A latencia do MOTOR DE TEMPO, em segundos DE ARQUIVO, para um modo.
+    // A latencia do MOTOR DE TEMPO, em segundos, para um modo.
     //
-    // Em vinyl nao ha motor de tempo: a latencia dele e' ZERO. Em key lock
-    // depende da taxa: latencia(R) = inputLatency + R * outputLatency (em
-    // samples de entrada). Um accessor fixo e bug a primeira taxa nao-nominal.
+    // Em vinyl nao ha motor de tempo: a latencia dela e' ZERO. Em key lock
+    // depende da taxa: latencia(R) = inputLatency + R * outputLatency.
+    //
+    // MEDIDO (impulso): 150,0 ms a 44100 E a 48000 — o STFT e' TEMPORAL, a
+    // latencia e' a mesma nos dois. E 166,0 ms a 48000 com R = 1,16.
+    //
+    // Os samples sao do DISPOSITIVO (o motor e' configurado a taxa do
+    // dispositivo: `presetDefault(..., sampleRate)`), por isso a conversao
+    // divide pela taxa do DISPOSITIVO. Dividir pela taxa do FICHEIRO dava
+    // um erro de ~14 ms sempre que as duas diferem (dispositivo a 48000,
+    // faixa a 44100) — o playhead ficava 14 ms atrasado sem se dar por isso.
     if (mode != SpeedMode::keyLock || timeStretchSource == nullptr)
         return 0.0;
 
     const auto latencySamples = timeStretchSource->getLatencyInFileSamples (currentSpeed);
-    const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
+    const auto deviceRate = currentSampleRate > 0.0 ? currentSampleRate : 44100.0;
 
-    return (double) latencySamples / fileRate;
+    return (double) latencySamples / deviceRate;
 }
 
 double DeckPlayer::getEngineLatencySeconds() const
@@ -603,8 +613,8 @@ double DeckPlayer::getAudiblePositionInSeconds() const
     auto pendingPreRoll = 0.0;
     if (speedMode.load() == SpeedMode::keyLock && timeStretchSource != nullptr)
     {
-        const auto fileRate = sourceSampleRate > 0.0 ? sourceSampleRate : 44100.0;
-        pendingPreRoll = (double) timeStretchSource->getPendingPreRollSamples() / fileRate;
+        const auto deviceRate = currentSampleRate > 0.0 ? currentSampleRate : 44100.0;
+        pendingPreRoll = (double) timeStretchSource->getPendingPreRollSamples() / deviceRate;
     }
 
     return juce::jmax (0.0, transportPos - latency + pendingPreRoll);

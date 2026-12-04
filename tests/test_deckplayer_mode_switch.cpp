@@ -288,6 +288,158 @@ TEST_CASE ("DeckPlayer: o motor nao desloca o conteudo ao arrancar",
 }
 
 //==============================================================================
+// DIAGNÓSTICO 4: a LATENCIA REAL do motor, com taxas diferentes.
+//
+// O motor e' configurado a taxa do DISPOSITIVO, e a latencia dele (o
+// `inputLatency`/`outputLatency`) e' contada em samples do dispositivo. O
+// codigo converte esses samples pela taxa do FICHEIRO — so coincidem
+// quando as duas rates sao iguais (44100).
+//
+// A medicao: um impulso no ficheiro, e a posicao do transporte em que ele
+// sai. Impulso em t=1,5 s -> a latencia real, em segundos de ficheiro, e'
+// (chegada - 1,5).
+//==============================================================================
+TEST_CASE ("DeckPlayer: a latencia do motor medida com taxas diferentes",
+           "[KeyLock][Latencia][Diagnostico]")
+{
+    const auto wav = impulseWav (20.0, 1.5);
+    REQUIRE (wav.existsAsFile());
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    // Mede a chegada do impulso (em posicao do transporte) com uma dada taxa
+    // de dispositivo e uma dada razao.
+    auto medir = [&] (double deviceRate, double ratio)
+    {
+        DeckPlayer player { formatManager };
+        player.prepareToPlay (512, deviceRate);
+        player.loadURL (juce::URL (wav));
+        player.setSpeed (ratio);
+        player.start();
+
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::AudioSourceChannelInfo info (&buffer, 0, 512);
+
+        // Entra no key lock ANTES do impulso (para o motor arrancar).
+        while (player.getPositionInSeconds() < 0.30)
+            player.getNextAudioBlock (info);
+
+        player.setSpeedMode (DeckPlayer::SpeedMode::keyLock);
+
+        for (int b = 0; b < 600; ++b)
+        {
+            player.getNextAudioBlock (info);
+            for (int i = 0; i < 512; ++i)
+            {
+                if (std::abs (buffer.getSample (0, i)) > 0.02f)
+                {
+                    const auto posTransporte = player.getPositionInSeconds();
+                    const auto dentroDoBloco = (double) (512 - i) / deviceRate;
+                    return posTransporte - dentroDoBloco - 1.5;   // a latencia real
+                }
+            }
+        }
+
+        return -1.0;
+    };
+
+    const auto lat44100_1 = medir (44100.0, 1.0);
+    const auto lat48000_1 = medir (48000.0, 1.0);
+    const auto lat48000_116 = medir (48000.0, 1.16);
+
+    INFO ("latencia real (s de ficheiro): 44100/1.00 = " << lat44100_1
+         << " | 48000/1.00 = " << lat48000_1
+         << " | 48000/1.16 = " << lat48000_116);
+
+    REQUIRE (lat44100_1 > 0.0);
+    REQUIRE (lat48000_1 > 0.0);
+    REQUIRE (lat48000_116 > 0.0);
+
+    wav.deleteFile();
+}
+
+//==============================================================================
+// A latencia que a APP declara tem de ser a latencia REAL.
+//
+// A app diz onde esta o audio audivel (o playhead). Se a latencia que ela
+// declara nao for a real, o playhead mente — e mente em silencio, sem
+// nenhuma sensacao de erro.
+//
+// MEDIDO com um impulso: o ficheiro tem o impulso em t=1,5 s; a posicao do
+// transporte em que ele sai diz a latencia real.
+//
+// Este teste corre com o dispositivo a 48000 e a faixa a 44100 — as taxas
+// diferentes sao onde a conversao errada se nota (o erro era de ~14 ms).
+//==============================================================================
+TEST_CASE ("DeckPlayer: a latencia declarada bate com a medida",
+           "[KeyLock][Latencia]")
+{
+    const auto wav = impulseWav (20.0, 1.5);
+    REQUIRE (wav.existsAsFile());
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    auto medir = [&] (double deviceRate, double ratio)
+    {
+        DeckPlayer player { formatManager };
+        player.prepareToPlay (512, deviceRate);
+        player.loadURL (juce::URL (wav));
+        player.setSpeed (ratio);
+        player.start();
+
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::AudioSourceChannelInfo info (&buffer, 0, 512);
+
+        while (player.getPositionInSeconds() < 0.30)
+            player.getNextAudioBlock (info);
+
+        player.setSpeedMode (DeckPlayer::SpeedMode::keyLock);
+
+        // A latencia declarada pela app (ja com o motor a funcionar).
+        const auto latenciaDeclarada = player.getEngineLatencySeconds();
+
+        for (int b = 0; b < 600; ++b)
+        {
+            player.getNextAudioBlock (info);
+            for (int i = 0; i < 512; ++i)
+            {
+                if (std::abs (buffer.getSample (0, i)) > 0.02f)
+                {
+                    const auto posTransporte = player.getPositionInSeconds();
+                    const auto dentroDoBloco = (double) (512 - i) / deviceRate;
+                    const auto latenciaReal = posTransporte - dentroDoBloco - 1.5;
+                    return std::pair<double, double> (latenciaReal, latenciaDeclarada);
+                }
+            }
+        }
+
+        return std::pair<double, double> (-1.0, latenciaDeclarada);
+    };
+
+    const auto l1 = medir (48000.0, 1.0);
+    const auto l2 = medir (48000.0, 1.16);
+    const auto l3 = medir (44100.0, 1.0);
+
+    INFO ("48000/1.00: medida = " << l1.first << ", declarada = " << l1.second);
+    INFO ("48000/1.16: medida = " << l2.first << ", declarada = " << l2.second);
+    INFO ("44100/1.00: medida = " << l3.first << ", declarada = " << l3.second);
+
+    REQUIRE (l1.first > 0.0);
+    REQUIRE (l2.first > 0.0);
+    REQUIRE (l3.first > 0.0);
+
+    // A latencia declarada tem de ser a medida (a tolerancia e' a do
+    // proprio motor: o impulso e' espalhado pelo STFT).
+    REQUIRE (l1.second == Approx (l1.first).margin (0.006));
+    REQUIRE (l2.second == Approx (l2.first).margin (0.006));
+    REQUIRE (l3.second == Approx (l3.first).margin (0.006));
+
+    wav.deleteFile();
+}
+
+//==============================================================================
 TEST_CASE ("DeckPlayer: comutar de key lock para vinyl nao da um tranco",
            "[KeyLock][ModeSwitch]")
 {
