@@ -148,10 +148,14 @@ e folders aninhados.
       gênero, rating (5 estrelas) e duração. BPM e key são transportados no
       `PlaylistDragPayload` e exibidos no cabeçalho do deck, mas ainda não
       possuem colunas próprias na tabela.
-- [ ] **Caminhos Unicode no Windows** — o `FileStream` do próprio TagLib
+- [x] **Caminhos Unicode no Windows** — o `FileStream` do próprio TagLib
       usa `fopen(const char*)`, que depende da codepage ANSI. O djdeck usa um
       adaptador (`TagLibFileStream`) que abre por caminho largo (`_wfopen`).
-      **Pendente:** validar com uma faixa em caminho acentuado.
+      **Validado na v0.7.10** com `tests/test_unicode_paths.cpp`: uma faixa
+      real num directório e num ficheiro acentuados (e com caracteres fora do
+      Latin-1), lida, reescrita e relida — e o caminho a ir e vir do SQLite
+      sem mojibake. A guarda de UTF-8 passou a varrer também `tests/`, o que
+      apanhou um nome de ficheiro temporário que nascia em mojibake.
 - [ ] **Segunda saída de áudio (PFL/fone)** — ausente (§7 do relatório de
   auditoria; não há entrada na interface).
 - [ ] **Hot cue persistente** — os pads já guardam a posição em memória;
@@ -182,6 +186,27 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Entregues da v0.7.10 (validação dos caminhos Unicode):**
+
+- [x] **Teste do caminho Unicode** — `tests/test_unicode_paths.cpp`: uma faixa
+      real (WAV de 1 s) num directório e num ficheiro acentuados, com
+      caracteres fora do Latin-1 (`Ç`, `ü`, `Á`, `日本`). Cobre a leitura, a
+      reescrita das tags no mesmo caminho e a ida e volta pelo SQLite.
+- [x] **O `TagLibReader` passa a ter cobertura** — era o único componente sem
+      um teste sequer; o caminho largo (`_wfopen`) do `TagLibFileStream` fica
+      agora exercitado a sério.
+- [x] **A guarda de UTF-8 varre também `tests/`** — antes só varria `Source/`.
+      Um literal cru com acentos num teste nasce em mojibake (o MSVC lê na
+      codepage do sistema): num valor esperado, fabrica um bug que não existe;
+      num valor lido de um ficheiro, masca um bug que existe.
+- [x] **Diagnóstico da guarda** — a falha passou a dizer *qual* ficheiro e
+      *qual* literal (o `INFO` dentro do `for` fechava o escopo antes do
+      `CHECK`), e a distinguish *nome* de caso de teste de *valor*.
+- [x] **Um bug real apanhado pela guarda estendida** —
+      `tests/test_hotfix.cpp` criava `djdeck_hotfix_a2_estéreo.wav`; em disco
+      o ficheiro chamava-se `djdeck_hotfix_a2_estÃ©reo.wav`.
+- [x] Versão 0.7.10 / `versionNumber = 710` em `CMakeLists.txt` e `Source/Main.cpp`.
 
 **Entregues da v0.7.9 (botão do Key Lock e correcções da troca de motor):**
 

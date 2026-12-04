@@ -5,6 +5,46 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.10] — 2026-12-04
+
+A validação dos **caminhos Unicode** no Windows. O adaptador (`_wfopen`)
+existia desde o início, mas nunca tinha sido exercitado por um teste — e um
+adaptador que nunca corre pode estar errado na mão, no nome ou na codepage.
+
+### Adicionado
+
+- **Teste do caminho Unicode** (`tests/test_unicode_paths.cpp`) — uma faixa
+  WAV real num directório e num ficheiro acentuados (e com caracteres fora do
+  Latin-1: `Ç`, `ü`, `Á`, `日本`). Cobre a leitura, a reescrita das tags no
+  mesmo caminho e a ida e volta pelo SQLite. O `TagLibReader` deixa de ser o
+  único componente sem um teste sequer.
+- **A guarda de UTF-8 varre também `tests/`** — antes só varria `Source/`.
+  Um literal cru com acentos num teste nasce em mojibake (o MSVC lê na
+  codepage do sistema): num valor esperado, fabrica um bug que não existe; num
+  valor lido de um ficheiro, masca um bug que existe.
+
+### Corrigido
+
+- **Um nome de ficheiro temporário em mojibake** — `tests/test_hotfix.cpp`
+  criava `djdeck_hotfix_a2_estéreo.wav`; em disco o ficheiro chamava-se
+  `djdeck_hotfix_a2_estÃ©reo.wav`. Era inofensivo, mas era um bug real.
+- **A guarda de UTF-8 não dizia o que apanhou** — o `INFO` ficava dentro do
+  `for` e o seu escopo fechava antes do `CHECK`, de modo que a falha saía sem
+  dizer *qual* ficheiro nem *qual* literal. O relatório passou a ser
+  acumulado e mostrado, e a guarda passou a distinguir o *nome* de um caso de
+  teste (legitimamente acentuado) de um *valor*.
+
+### Notas
+
+- A distinção nome/valor na guarda: o nome de um caso de teste vai para o
+  relatório do Catch2, nunca para a tela da aplicação; o valor vai para o
+  código.
+- O `TagLib` escreve os mesmos caracteres duas vezes em WAV — uma no frame
+  ID3v2 (UTF-8) e outra no chunk RIFF INFO. O `TagLibReader` lê pela tag, que
+  é a fonte UTF-8; o mapa de propriedades fundido põe o chunk INFO (Latin-1)
+  à frente, o que produz mojibake no álbum. **O `firstValue` do mapa fundido
+  é o ponto a vigiar** se um dia o TagLib mudar a ordem.
+
 ## [0.7.9] — 2026-12-03
 
 O **botão** do Key Lock e as correcções que o botão tornou necessárias: sem

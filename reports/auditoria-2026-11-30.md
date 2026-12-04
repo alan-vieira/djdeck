@@ -581,7 +581,7 @@ silêncio dá um salto de zero). A suite mede também o **nível por bloco**.
 |---|---|---|
 | 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**, no clique do MASTER; `alignPhaseSeconds` está testado mas **sem chamador em produção** |
 | 2 | **Hot cue persistente** | posições só em memória; falta decidir o formato de gravação |
-| 3 | **Caminhos Unicode** | o adaptador `_wfopen` existe; falta o teste com uma faixa em caminho acentuado |
+| 3 | **Caminhos Unicode** | ✅ **Fechado na v0.7.10** — o teste com uma faixa em caminho acentuado existe e passa |
 | 4 | **Fonte customizada** | o código pede "Inter" pelo nome; nenhum `.ttf` é distribuído |
 | 5 | **Filtro (knob de UI)** | o estágio LP/HP existe; falta o controlo e a decisão de layout |
 | 6 | **Segunda saída de áudio (PFL/fone)** | ausente |
@@ -589,3 +589,73 @@ silêncio dá um salto de zero). A suite mede também o **nível por bloco**.
 
 **Nenhum achado da auditoria de 2026-11-30 continua em aberto** — este bloco
 é funcionalidade nova e correcções do que a própria v0.7.8 deixou por medir.
+
+## 21. Estado depois da v0.7.10 (caminhos Unicode, 2026-12-04)
+
+O item 3 da tabela anterior — **validação dos caminhos Unicode** — estava em
+aberto desde o relatório inicial: o adaptador `_wfopen` existia desde o
+começo, mas **ninguém teste o exercitava**. Um adaptador que nunca corre não
+é um adaptador: pode estar errado na mão, no nome, ou na codepage.
+
+### O que o teste prova
+
+`tests/test_unicode_paths.cpp` cria uma faixa WAV real (1 s) num directório
+com acentos (`Musicas_Acucar_Ç_ü_日本`) e num ficheiro acentuado
+(`Faixa_Áéíóú_Ç_日本.wav`) — e um título com acentos e japonês
+(`Ç_ü — Café 日本`). Depois:
+
+1. **Lê** as tags pelo caminho acentuado → intactas.
+2. **Lê a duração** pelo mesmo caminho → 1,000 s.
+3. **Reescreve** as tags no mesmo caminho e relê → o novo título volta.
+4. **Guarda no SQLite e relê** → o caminho volta byte a byte (`Á` e `日本`
+   intactos), e o ficheiro continua a ser encontrado pelo caminho que o banco
+   devolve — que é o que acontece quando a app reabre a biblioteca.
+
+Passa em Debug e em Release, e também com
+`DJDECK_TEST_FORCE_SYNTHETIC=1`.
+
+### O bug que o teste quase não encontrou
+
+O primeiro título com acentos voltou em **mojibake** (`Ãlbum Ã_Ã¼`). A causa
+não era o produto: era o **teste**, que escrevia o álbum com um literal cru.
+O MSVC lê um literal `const char*` na codepage do sistema — o mesmo motivo
+pelo qual a guarda de UTF-8 do projecto existe para `Source/`.
+
+**E aqui estava a lacuna: a guarda só varria `Source/`.** Um literal cru num
+teste não estraga a aplicação — estraga a **expectativa**, e uma expectativa
+em mojibake fabrica bugs que não existem e mascara bugs que existem.
+
+Por isso a guarda passou a varrer também `tests/`, com duas distinções:
+
+- O **nome** de um caso de teste pode ter acentos (vai para o relatório do
+  Catch2, nunca para a tela) — o nome não é um valor.
+- O **relatório** da falha passou a dizer *qual* ficheiro e *qual* literal: o
+  `INFO` dentro do `for` fechava o escopo antes do `CHECK`, e uma guarda que
+  não diz o que apanhou obriga a ir procurar à la.
+
+O que a guarda estendida apanhou logo a seguir: em `tests/test_hotfix.cpp`, o
+ficheiro temporário `djdeck_hotfix_a2_estéreo.wav` era criado com um literal
+cru — **em disco chamava-se `djdeck_hotfix_a2_estÃ©reo.wav`**. Era inofensivo
+(ninguém abre esse ficheiro pelo nome), mas era um bug real à espreita.
+
+### Fica em aberto
+
+Nada foi fechado por via deste bloco que não estivesse provado. Continua em
+aberto, e **inalterado**:
+
+| # | Item | Situação |
+|---|---|---|
+| 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**; `alignPhaseSeconds` está testado mas sem chamador em produção |
+| 2 | **Hot cue persistente** | posições só em memória; falta decidir o formato de gravação |
+| 4 | **Fonte customizada** | o código pede "Inter" pelo nome; nenhum `.ttf` é distribuído |
+| 5 | **Filtro (knob de UI)** | o estágio LP/HP existe; falta o controlo e a decisão de layout |
+| 6 | **Segunda saída de áudio (PFL/fone)** | ausente |
+| 7 | **DVS / timecode** | ⛔ fora de escopo por decisão explícita |
+
+### Gates da v0.7.10
+
+- Suite completa: **275 casos / 130 976 asserções**, zero falhas, em Debug e em
+  Release, e também com `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+- Suite executada duas vezes seguidas (mesmo resultado).
+- Zero avisos nos dois builds; configure com testes OFF a sair com 0.
+- `git diff --check` limpo.
