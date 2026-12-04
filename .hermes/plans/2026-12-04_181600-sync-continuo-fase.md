@@ -31,7 +31,7 @@ antes; o plano argumenta a partir da spec.
 
 ---
 
-# Etapa B1 — `phaseCorrectionRatio` (matemática pura)
+# Etapa B1 — `phaseCorrectionRatio` (matemática pura)  ✅ FEITA (05bd6de)
 
 **Files:**
 - Modify: `Source/DeckSyncController.h`, `Source/DeckSyncController.cpp`
@@ -48,7 +48,7 @@ antes; o plano argumenta a partir da spec.
                                       double catchUpBeats, double maxRatio);
   ```
 
-- [ ] **Step 1: Escrever o teste RED**
+- [x] **Step 1: Escrever o teste RED** ✅ (5 casos; dois vieram com o sinal ao contrário na expectativa — o RED apanhou-os)
 
 A cobrir, com os DOIS lados de cada limite fixados (a regra do repositório: três casos por
 limite — dentro, fora, exactamente no limite):
@@ -88,7 +88,7 @@ TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
 
 ---
 
-# Etapa B2 — um caminho só (o SYNC usa a máquina de estado do MASTER)
+# Etapa B2 — um caminho só (o SYNC usa a máquina de estado do MASTER)  ✅ FEITA (95f2dde)
 
 **Files:**
 - Modify: `Source/MainComponent.cpp` (`wireSync`)
@@ -98,7 +98,7 @@ TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
 - Consumes: `DeckMasterState` (M1), `applyMasterState()`.
 - Produces: o botão SYNC passa a marcar o escravo; deixa de existir o caminho `setPitchPercent`.
 
-- [ ] **Step 1: Escrever o teste RED** — provar que ligar o SYNC põe o deck escravo na
+- [x] **Step 1: Escrever o teste RED** ✅ — provar que ligar o SYNC põe o deck escravo na
       máquina de estado do MASTER (`masterState.getMasterDeck()` passa a ser o **outro**
       deck) e que o escravo fica em **key lock**. Prov também que `setPitchPercent` **não** é
       chamado: é o bug que esta etapa fecha (o slider a truncar a ±16% em silêncio e a faixa
@@ -115,7 +115,7 @@ TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
 
 ---
 
-# Etapa B3 — contínuo + fase no `timerCallback`
+# Etapa B3 — contínuo + fase no `timerCallback`  ✅ FEITA (04249e8)
 
 **Files:**
 - Modify: `Source/MainComponent.cpp` (`timerCallback`)
@@ -125,7 +125,7 @@ TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
 - Consumes: `phaseCorrectionRatio` (B1), `matchBpm`, `alignPhaseSeconds`.
 - Produces: a razão recalculada a cada quadro; a fase fechada por deriva.
 
-- [ ] **Step 1: Escrever o teste RED** — dois factos, cada um com o seu caso:
+- [x] **Step 1: Escrever o teste RED** ✅ — dois factos, cada um com o seu caso:
       1. **Contínuo:** mudar o BPM do mestre *sem* novo clique reflecte-se na razão do escravo
          no quadro seguinte.
       2. **Fase:** o escravo desalinhado recebe uma razão diferente da do `matchBpm`, do lado
@@ -144,7 +144,7 @@ TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
 
 ---
 
-# Etapa B4 — Documentação e release
+# Etapa B4 — Documentação e release  ✅ FEITA (v0.7.11)
 
 **Files:**
 - Modify: `CHANGELOG.md`, `README.md`, `docs/ROADMAP.md`, `docs/DOCUMENTACAO_LAYOUT_UI.md`

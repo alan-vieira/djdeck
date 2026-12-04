@@ -5,6 +5,64 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.11] — 2026-12-04
+
+O **SYNC passa a ser contínuo** e o escravo entra **na fase** das batidas — e,
+ao verificar o plano contra o código, descobriu-se que o botão SYNC ainda usava
+o *one-shot* que a v0.7.8 dizia ter substituído.
+
+### Adicionado
+
+- **SYNC contínuo** — o `timerCallback()` (30 Hz) repete o que o clique faz: o
+  escravo acompanha o mestre quando ele muda de faixa, sem novo clique. Antes, a
+  razão era aplicada uma vez e o mestre mudar de BPM deixava o escravo para
+  trás.
+- **Alinhamento de fase por deriva** — `DeckSyncController::phaseCorrectionRatio`
+  (puro, testado): fecha o desalinhamento somando à razão uma velocidade
+  relativa, com **banda morta de 10 ms** e **saturação em ±2%**, em 8 batidas de
+  aproximação. Escolhida a deriva em vez do salto (`setPosition`): o salto é a
+  mesma classe de defeito de que o utilizador se queixou no key lock.
+- **Um caminho só** — o botão SYNC passou a usar a máquina de estado do MASTER
+  (`DeckMasterState::setSyncFollower`). O caminho antigo (`setPitchPercent`)
+  truncava a ±16% **em silêncio** e deixava a faixa do escravo desafinada, sem
+  key lock.
+- **Prova do caminho botão → callback** — `DeckHeaderComponent::clickSyncButton()`
+  e um caso que liga, desliga e vê distinguir os dois.
+
+### Corrigido
+
+- **A fase empurrava a razão para além do limite do motor** (2,0 + 0,02 =
+  2,02) e o motor truncava em silêncio — o defeito que a v0.7.8 corrigiu,
+  reaberto por esta feature. A razão total é limitada e o `clamped` reporta a
+  truncatura **final**.
+- **Tranco ao desligar o SYNC** — com o sync ligado, a base é escrita por ele e
+  o trim multiplica-a; ao desligar, o tempo saltaria pelo factor do trim.
+  `DeckPlayer::freezeAudibleSpeedIntoBase()` congela o tempo audível na base (o
+  trim continua onde o utilizador o deixou).
+- **O slider desactivado parecia vivo** — o `RekordboxLookAndFeel` diminuía os
+  botões desactivados mas não o slider. Agora diminui também.
+
+### Alterado
+
+- **Com o SYNC ligado, o SYNC é quem manda no tempo** (decisão do utilizador,
+  como no Serato/Rekordbox): o trim do escravo é compensado na base e o slider
+  de pitch fica **desactivado** enquanto o sync está ligado, com a etiqueta a
+  dizer porquê. O trim não é apagado — volta a valer quando o sync se desliga.
+
+### Notas
+
+- **Limitação conhecida:** a fase é alinhada pelas **posições**, o que
+  pressupõe que ambas as grades começam em 0. Não há marcador de *downbeat*
+  persistido, pelo que a entrega alinha "batida contra batida", não "compasso
+  contra compasso".
+- **Os números da fase não são medidos** — `phaseDeadbandSeconds` (10 ms),
+  `phaseCatchUpBeats` (8) e `phaseMaxRatio` (±2%) são constantes nomeadas num
+  único sítio, propostas como ponto de partida: a previsão é a fórmula (fechar
+  `d` segundos a uma velocidade relativa `c` leva `d / c` segundos; meio beat a
+  120 BPM fecha-se em ~12,5 s a 2%).
+- **A fase só corre com os dois decks a tocar** — a deriva precisa de áudio a
+  andar dos dois lados.
+
 ## [0.7.10] — 2026-12-04
 
 A validação dos **caminhos Unicode** no Windows. O adaptador (`_wfopen`)

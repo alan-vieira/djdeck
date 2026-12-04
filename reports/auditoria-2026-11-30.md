@@ -490,7 +490,7 @@ funcionalidades do §7 (não eram correções):
 | # | Item | Situação |
 |---|---|---|
 | §7 | Key Lock / Master Tempo | ~~ausente~~ — **entregue na v0.7.8** (ver secção 19) |
-| §7 | Sync contínuo de fase | ⚠️ metade na v0.7.8 — a matemática está testada, a ligação ao acompanhamento contínuo não (ver secção 19) |
+| §7 | Sync contínuo de fase | ✅ **Fechado na v0.7.11** — matemática testada **e** ligada ao acompanhamento contínuo (ver secção 21 e 22) |
 | §7 | Hot cue persistente | ausente — os pads guardam posição em memória; depende de escolher onde gravar (ainda aberto em 2026-12-03) |
 | §7 | BPM/Tom na tabela da playlist | ~~ausente~~ — **alegação errada**: as colunas existiam em `c038b55` (ver secção 7) |
 | §7 | Fonte customizada na UI | ausente |
@@ -521,7 +521,7 @@ utilizador, âmbito **API-only**) e o plano
 
 | # | Item | Situação |
 |---|---|---|
-| 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**, no clique do MASTER; `alignPhaseSeconds` está testado mas **sem chamador em produção** (código morto) |
+| 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**, no clique do MASTER; `alignPhaseSeconds` está testado mas **sem chamador em produção** (código morto) — fechado na v0.7.11 (ver secção 22) |
 | 2 | **Botão KEY físico** | sem nó no Figma — o modo é activável por API (`setSpeedMode` + `setSpeed`) |
 | 3 | **Filtro na UI** (knob LP/HP) | o estágio DSP existe no `DeckPlayer`; falta o controlo |
 | 4 | **Espectro / feedback visual de amplitude** | ausente |
@@ -579,7 +579,7 @@ silêncio dá um salto de zero). A suite mede também o **nível por bloco**.
 
 | # | Item | Situação |
 |---|---|---|
-| 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**, no clique do MASTER; `alignPhaseSeconds` está testado mas **sem chamador em produção** |
+| 1 | **Sync contínuo + alinhamento de fase** | ✅ **Fechado na v0.7.11** — contínuo no `timerCallback()` (30 Hz) e fase por deriva (`phaseCorrectionRatio`, testado) |
 | 2 | **Hot cue persistente** | posições só em memória; falta decidir o formato de gravação |
 | 3 | **Caminhos Unicode** | ✅ **Fechado na v0.7.10** — o teste com uma faixa em caminho acentuado existe e passa |
 | 4 | **Fonte customizada** | o código pede "Inter" pelo nome; nenhum `.ttf` é distribuído |
@@ -659,3 +659,65 @@ aberto, e **inalterado**:
 - Suite executada duas vezes seguidas (mesmo resultado).
 - Zero avisos nos dois builds; configure com testes OFF a sair com 0.
 - `git diff --check` limpo.
+
+## 22. Estado depois da v0.7.11 (SYNC contínuo + fase, 2026-12-04)
+
+O item 1 da tabela anterior fecha aqui. E, como em todas as verificações contra
+o código de hoje, apareceu mais do que o previsto.
+
+### O que foi encontrado ao verificar o plano contra o código
+
+**O botão SYNC do cabeçalho ainda usava o caminho antigo.** A v0.7.8 substituiu
+o *one-shot* do sync pela máquina de estado do MASTER — mas só no caminho do
+MASTER. O `onSyncToggled` continuava a chamar `setPitchPercent`, que truncava a
+±16% **em silêncio** e deixava a faixa do escravo desafinada (sem key lock).
+Dois caminhos para a mesma intenção, um deles errado — o sintoma de que uma
+mudança ficou a meio.
+
+### O que se entrega
+
+- **Um caminho só** — `DeckMasterState::setSyncFollower` ("este deck segue o
+  outro"; quem é seguido passa a master). Regra pura, testada sem GUI.
+- **Contínuo** — o `timerCallback()` (30 Hz) repete o que o clique faz, pelo
+  que o escravo segue o mestre quando ele muda de faixa.
+- **Fase por deriva** — `DeckSyncController::phaseCorrectionRatio`: velocidade
+  relativa somada à razão, banda morta de 10 ms, saturação em ±2%, catch-up em
+  8 batidas. **A decisão do utilizador foi a deriva, não o salto**: o salto é a
+  mesma classe de defeito de que se queixou no key lock.
+- **O SYNC manda no tempo** (decisão do utilizador, como no Serato/Rekordbox) —
+  o trim do escravo é compensado na base e o slider de pitch fica
+  **desactivado** enquanto o sync está ligado, com a etiqueta a dizer porquê. O
+  LookAndFeel diminuía os botões desactivados mas **não o slider**: um controlo
+  morto com ar de vivo.
+- **Sem tranco ao desligar** — `freezeAudibleSpeedIntoBase()` congela o tempo
+  audível na base; o trim continua onde o utilizador o deixou.
+
+### Os dois defeitos que o teste da etapa apanhou
+
+1. **A fase empurrava a razão para além do limite do motor** (2,0 + 0,02 =
+   2,02) e o motor truncava em silêncio — o defeito que a v0.7.8 corrigiu,
+   reaberto por esta feature. A razão total volta a ser limitada e o `clamped`
+   reporta a truncatura **final**.
+2. **A fase vira a meia batida**: o `alignPhaseSeconds` reduz o deslocamento a
+   ±meio beat, e um teste meu leu as posições sem a redução — afirmaria o
+   contrário do que a matemática faz.
+
+### Fica em aberto (e o que ficou conhecido)
+
+| # | Item | Situação |
+|---|---|---|
+| 1 | **Hot cue persistente** | posições só em memória; falta decidir o formato de gravação |
+| 2 | **Fonte customizada** | o código pede "Inter" pelo nome; nenhum `.ttf` é distribuído |
+| 3 | **Filtro (knob de UI)** | o estágio LP/HP existe; falta o controlo e a decisão de layout |
+| 4 | **Segunda saída de áudio (PFL/fone)** | ausente |
+| 5 | **DVS / timecode** | ⛔ fora de escopo por decisão explícita |
+
+**Limitação conhecida do que se fecha:** a fase é alinhada pelas **posições**,
+o que pressupõe que ambas as grades começam em 0. Não há marcador de *downbeat*
+persistido — a entrega alinha "batida contra batida", não "compasso contra
+compasso".
+
+**Os números da fase não são medidos.** Banda morta, saturação e catch-up são
+constantes nomeadas num único sítio, propostas como ponto de partida: a previsão
+é a fórmula (fechar `d` segundos a uma velocidade relativa `c` leva `d / c`
+segundos; meio beat a 120 BPM fecha-se em ~12,5 s a 2%).

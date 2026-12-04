@@ -65,8 +65,16 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 - [x] **SYNC e MASTER funcionais** — o escravo segue o mestre pelo
   `DeckSyncController` (matemática pura), sem o limite de ±16% que truncava o
   comando em silêncio. Ver `reports/auditoria-2026-11-30.md`, §6.3.
-- [ ] **Sync contínuo** — hoje o SYNC iguala o tempo no clique do MASTER; não
-  acompanha mudanças posteriores do mestre (próximo incremento).
+- [x] **Sync contínuo + alinhamento de fase** — entregue na v0.7.11: o
+  escravo recalcula a razão a cada quadro do timer (30 Hz), por isso segue o
+  mestre quando ele muda de faixa, e entra na fase das batidas **por deriva**
+  (uma correcção proporcional somada à razão, com banda morta e saturação) em
+  vez de saltar com `setPosition`. Com o SYNC ligado, o SYNC é quem manda no
+  tempo: o pitch do escravo é compensado na base e o slider fica desactivado
+  enquanto o sync está ligado. Desligar o SYNC não dá tranco — o tempo audível
+  é congelado na base e o trim do utilizador continua onde estava.
+  **Limitação conhecida:** a fase é alinhada pelas **posições**, o que pressupõe
+  que ambas as grades começam em 0; não há marcador de *downbeat* persistido.
 - [x] **Testes automatizados** — suíte com Catch2 v3.5.2 (`tests/`):
   `test_song.cpp`, `test_deckplayer.cpp`, `test_crossfader.cpp`,
   `test_waveform.cpp`, `test_bpm_detector.cpp` e `test_deckheader.cpp`.
@@ -186,6 +194,24 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Entregues da v0.7.11 (SYNC contínuo + alinhamento de fase):**
+
+- [x] **Um caminho só** — o botão SYNC do cabeçalho passou a usar a máquina de
+  estado do MASTER (`DeckMasterState::setSyncFollower`), em vez do *one-shot*
+  de ±16% em silêncio (e sem key lock) que a v0.7.8 dizia ter substituído.
+- [x] **Contínuo** — o `timerCallback()` (30 Hz) repete o que o clique faz:
+  o escravo segue o mestre quando ele muda de faixa, sem novo clique.
+- [x] **Fase por deriva** — `DeckSyncController::phaseCorrectionRatio` (puro,
+  testado): banda morta de 10 ms, saturação em ±2%, catch-up em 8 batidas.
+  O desalinhamento é fechado por uma velocidade relativa somada à razão, não
+  por um salto do transporte.
+- [x] **O SYNC manda no tempo** — com o sync ligado, o trim do escravo é
+  compensado na base; o slider de pitch fica desactivado enquanto o sync manda
+  (e o LookAndFeel diminui-o — antes só os botões eram diminuídos).
+- [x] **Sem tranco ao desligar** — `DeckPlayer::freezeAudibleSpeedIntoBase()`
+  congela o tempo audível na base; o trim continua onde o utilizador o deixou.
+- [x] Versão 0.7.11 / `versionNumber = 711` em `CMakeLists.txt` e `Source/Main.cpp`.
 
 **Entregues da v0.7.10 (validação dos caminhos Unicode):**
 
