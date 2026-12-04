@@ -65,7 +65,11 @@ juce::File writeIdenticalStereoWav()
         buffer.setSample (1, i, v);
     }
 
-    auto file = tempFile ("djdeck_hotfix_a2_estéreo.wav");
+    // `u8` + `fromUTF8`: com o literal cru, o MSVC entregava o nome na
+    // codepage do sistema e o ficheiro em disco nascia em mojibake
+    // ("djdeck_hotfix_a2_estÃ©reo.wav"). Era inofensivo — mas era um bug
+    // real a espreitar, e a guarda de UTF-8 agora apanha-o.
+    auto file = tempFile (juce::String::fromUTF8 (u8"djdeck_hotfix_a2_estéreo.wav"));
 
     juce::WavAudioFormat wav;
     juce::AudioFormatWriterOptions options;

@@ -65,6 +65,43 @@ std::string bytesUtf8 (const juce::String& texto)
 // Varredura estática: todo literal não-ASCII em Source/ precisa declarar
 // explicitamente sua codificação (u8"..." em C++17, L"..." para wide).
 // Um literal nu com acento volta a usar String(const char*) e quebra.
+// O NOME de um caso de teste e' um literal nao-ASCII legitimo: nunca vai
+// para a tela da aplicacao — vai para o relatorio do Catch2. O que interessa
+// guardar e' o VALOR (um nome de ficheiro, uma string comparada).
+//
+// A distincao: o literal e' o PRIMEIRO argumento de uma macro de nomeacao
+// (TEST_CASE, SECTION, ...). Nesse caso e' um nome.
+bool eNomeDeCaso (const std::string& fonte, size_t posicaoDoLiteral)
+{
+    static const char* const macrosDeNomeacao[] = {
+        "TEST_CASE", "TEST_CASE_METHOD", "SECTION", "SCENARIO", "GIVEN", "WHEN", "THEN"
+    };
+
+    // O inicio da linha: entre o `(` da macro e o literal so pode haver
+    // espaco em branco (o literal e' o primeiro argumento).
+    const auto inicioDaLinha = fonte.rfind ('\n', posicaoDoLiteral);
+    const auto inicio = (inicioDaLinha == std::string::npos) ? 0 : inicioDaLinha + 1;
+    const std::string ate = fonte.substr (inicio, posicaoDoLiteral - inicio);
+
+    for (const auto* macro : macrosDeNomeacao)
+    {
+        // A macro pode vir seguida de espaco ou nao: `TEST_CASE ("...")` e
+        // `TEST_CASE("...")` sao as duas formas.
+        const std::string nome = std::string (macro);
+        const auto pos = ate.rfind (nome);
+        if (pos == std::string::npos)
+            continue;
+
+        // Entre a macro e o literal so pode haver o parentese e espaco — entao
+        // o literal e' o primeiro argumento.
+        const std::string meio = ate.substr (pos + nome.size());
+        if (meio.find_first_not_of (" (\t") == std::string::npos)
+            return true;
+    }
+
+    return false;
+}
+
 std::vector<std::string> literaisNaoCodificados (const std::string& fonte)
 {
     std::vector<std::string> encontrados;
@@ -138,7 +175,8 @@ std::vector<std::string> literaisNaoCodificados (const std::string& fonte)
         const bool temNaoAscii = std::any_of (literal.begin(), literal.end(),
                                              [] (unsigned char b) { return b > 0x7F; });
 
-        if (aspas == '"' && temNaoAscii && ! prefixado)
+        // Um literal que e' o NOME de um caso de teste nao e' um problema.
+        if (aspas == '"' && temNaoAscii && ! prefixado && ! eNomeDeCaso (fonte, inicio))
             encontrados.push_back (literal);
     }
 
@@ -177,6 +215,22 @@ TEST_CASE("Nenhum rótulo não-ASCII em Source/ usa literal sem codificação ex
     diretorio.findChildFiles (arquivos, juce::File::findFiles, false, "*.h");
     REQUIRE (arquivos.size() > 0);
 
+    // Os TESTES tambem entram na varredura.
+    //
+    // Motivo (medido): um literal cru com acentos num TESTE nasce em
+    // mojibake (o MSVC le-o na codepage do sistema). Num valor ESPERADO isso
+    // fabrica um bug que nao existe — e num valor lido de um ficheiro, masca
+    // um bug que existe. Durante o trabalho do caminho Unicode, um literal
+    // assim no album causou um "mojibake" que era do teste, nao do produto.
+    const juce::File diretorioTestes { DJDECK_TEST_DIR };
+    REQUIRE (diretorioTestes.isDirectory());
+
+    juce::Array<juce::File> arquivosTestes;
+    diretorioTestes.findChildFiles (arquivosTestes, juce::File::findFiles, false, "*.cpp");
+    diretorioTestes.findChildFiles (arquivosTestes, juce::File::findFiles, false, "*.h");
+    REQUIRE (arquivosTestes.size() > 0);
+    arquivos.addArray (arquivosTestes);
+
     int verificados = 0;
 
     for (const auto& arquivo : arquivos)
@@ -188,9 +242,17 @@ TEST_CASE("Nenhum rótulo não-ASCII em Source/ usa literal sem codificação ex
                                  std::istreambuf_iterator<char>());
 
         const auto literais = literaisNaoCodificados (fonte);
-        for (const auto& literal : literais)
-            INFO (arquivo.getFileName().toStdString() << ": " << literal);
 
+        // O relatorio vai JUNTO com a asercao: um `INFO` dentro do `for`
+        // fecha o seu escopo antes do `CHECK` e a falha sai sem dizer QUAL
+        // ficheiro nem QUAL literal — uma guarda que nao diz o que apanhou
+        // obriga a ir procurar a la. Aqui o `INFO` esta no escopo do bloco,
+        // portanto continua activo durante o `CHECK`.
+        std::string relatorio;
+        for (const auto& literal : literais)
+            relatorio += "\n    " + arquivo.getFileName().toStdString() + ": " + literal;
+
+        INFO (relatorio);
         CHECK (literais.empty());
         ++verificados;
     }

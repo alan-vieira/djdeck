@@ -479,6 +479,7 @@ if (DJDECK_ENABLE_TESTS)
 
         # Raiz de Source/ para a varredura de literais nao-ASCII (teste de UI).
         "DJDECK_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/Source\""
+        "DJDECK_TEST_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests\""
     )
 
     # Os testes rodam como console app (sem janela GUI).

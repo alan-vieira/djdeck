@@ -302,7 +302,9 @@ TEST_CASE ("KeyAnalyzer: inferencia real — C major e A minor (requer modelo ON
 {
     if (! KeyModelSession::get().isReady())
     {
-        SKIP ("modelo openkeyscan3.onnx nao disponível (execute tools/export_keynet_onnx.py)");
+        // `u8` + `fromUTF8`: a codificacao fica explicita (literal cru e'
+        // lido na codepage do sistema).
+        SKIP (juce::String::fromUTF8 (u8"modelo openkeyscan3.onnx nao disponível (execute tools/export_keynet_onnx.py)").toStdString());
     }
 
     KeyAnalyzer analyser;
@@ -336,7 +338,7 @@ TEST_CASE ("KeyAnalyzer: inferencia real — ruido branco tem confianca baixa (r
 {
     if (! KeyModelSession::get().isReady())
     {
-        SKIP ("modelo openkeyscan3.onnx nao disponível");
+        SKIP (juce::String::fromUTF8 (u8"modelo openkeyscan3.onnx nao disponível").toStdString());
     }
 
     KeyAnalyzer analyser;
