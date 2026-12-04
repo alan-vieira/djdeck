@@ -2544,17 +2544,28 @@ O **MASTER** escolhe o mestre (`DeckMasterState`). O **SYNC** no escravo:
 Sem o key lock, o SYNC seria o *one-shot* de ±16% que era, com o pitch a subir e
 a faixa desafinada.
 
-### 11b.5 Não há botão para o modo Key Lock
+### 11b.5 O botão do Key Lock (o cadeado)
 
-**Não existe nó no Figma** para esse controlo, e a regra do projecto é não
-inventar geometria fora do Figma. Nesta release o modo é **activável por API**:
+Desde a **v0.7.9** o modo tem botão: um **cadeado ao lado do slider de
+pitch**, como no Serato. Sem moldura — o glifo *é* o botão.
+
+| | |
+|---|---|
+| **Onde** | nós do Figma `keyLock1`/`keyLock2` (12×12 px), no **terço superior** do fader, **imediatamente à direita** do slider |
+| **Porquê à direita** | à esquerda do fader está a jog wheel (11 px de folga no deck 1, 7 px no deck 2); à direita há espaço nos dois decks |
+| **Desligado** | `#AEAEAE` (cinzento do texto terciário) |
+| **Ligado** | `#007DE1` (o accent — o mesmo do botão SYNC ligado) |
+| **Forma** | cadeado **fechado e preenchido**: corpo + haste em arco **rectangular** (um arco circular a 10 px lê-se como uma diagonal) |
+| **Efeito** | alterna o modo do deck entre `vinyl` e `keyLock`; o botão comanda o **modo**, o modo é a verdade de baixo |
+
+O botão **reflete** o estado: quando o SYNC aplica a razão em key lock, o
+cadeado acende sem o utilizador tocar nele.
 
 ```cpp
+// O caminho por API continua disponível (o botão usa-o):
 player->setSpeedMode (DeckPlayer::SpeedMode::keyLock);
-player->setSpeed (1.16);   // 16% mais rapido, pitch intacto
+player->setSpeed (1.16);   // 16% mais rápido, pitch intacto
 ```
-
-Quando o nó existir, o botão entra no cabeçalho e liga-se ao mesmo setter.
 
 ## 12. Navegação da biblioteca (v0.7.0)
 

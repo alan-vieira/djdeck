@@ -548,3 +548,44 @@ acima são **funcionalidades novas**, não dívida da auditoria de 2026-11-30.
 - **`juce::Slider::setValue()` notifica assincronamente** (`sendNotificationAsync`):
   o listener corre na message thread, e um teste que mexe no slider tem de a
   deixar correr antes de afirmar.
+
+
+---
+
+## 20. Estado depois da v0.7.9 (botão do Key Lock, 2026-12-03)
+
+| Item | Estado | Como |
+|---|---|---|
+| **Botão do Key Lock** (§7, "API-only") | ✅ Entregue | `Source/KeyLockButton.{h,cpp}` — o cadeado ao lado do slider de pitch, como no Serato: cinzento → cor de destaque, sem moldura. Geometria nos nós `keyLock1`/`keyLock2` do Figma → `layout.json` → codegen. O botão comanda o **modo**; um comando externo (o SYNC) acende-o sem o utilizador tocar. |
+| **§7 — "Feedback visual de amplitude ou power spectrum"** | ✅ Descartado | Não é uso comum em software de DJ (decisão do utilizador, 2026-12-03). O VU meter por canal já dá o nível de que o DJ precisa. Retirado do ROADMAP. |
+| **Tranco ao desligar o Key Lock** | ✅ Corrigido | O motor de tempo tem latência própria (~150 ms) e o buffer é descartado na troca: o áudio saltava para a frente. O transporte passa a andar pelo que a latência mudou. **Medido**: salto de 0,1096 → 0,0078; posição audível idêntica. |
+| **Tranco ao ligar o Key Lock** | ✅ Corrigido | Ao arrancar, o motor consome o **pré-roll** (`outputSeek` = `inputLatency + taxa × outputLatency` — a *mesma* expressão da latência), o que avança o transporte sem o conteúdo avançar. Como os dois se cancelam, o shift desconta o pré-roll. **Medido**: deslocamento 0,000 s. |
+| **Latência do motor convertida pela taxa errada** | ✅ Corrigido | Os samples do motor são do **dispositivo**; o código dividia pela taxa do **ficheiro**. **Medido**: a latência real é 150,0 ms (igual a 44100 e a 48000 — o STFT é temporal) e a app declarava 163,4 ms: 13,4 ms de playhead errado, em silêncio. |
+| **Playhead recua ~150 ms durante um frame** ao ligar | ✅ Corrigido | O wrapper publica o **pré-roll pendente**; a posição audível desconta-o até o motor arrancar. |
+
+### Lição do bloco (a que mais custou)
+
+**A sonda tem de ser inequívoca.** A primeira medição usou uma **rampa** (o
+valor do sample = a posição no ficheiro) e deu "81 ms de deslocamento" — mas
+o phase-vocoder embaralha a fase de uma serra, e a posição implícita que dela
+se lê é lixo. O teste da rampa foi **removido**, não afrouxado, e substituído
+por uma sonda de **impulso**: inequívoca, e com ela o deslocamento mediu-se
+0,000 s.
+
+E: **o salto entre samples não apanha um buraco de silêncio** (silêncio →
+silêncio dá um salto de zero). A suite mede também o **nível por bloco**.
+
+### Ainda em aberto depois da v0.7.9 (só funcionalidades novas)
+
+| # | Item | Situação |
+|---|---|---|
+| 1 | **Sync contínuo + alinhamento de fase** | o SYNC iguala o tempo **uma vez**, no clique do MASTER; `alignPhaseSeconds` está testado mas **sem chamador em produção** |
+| 2 | **Hot cue persistente** | posições só em memória; falta decidir o formato de gravação |
+| 3 | **Caminhos Unicode** | o adaptador `_wfopen` existe; falta o teste com uma faixa em caminho acentuado |
+| 4 | **Fonte customizada** | o código pede "Inter" pelo nome; nenhum `.ttf` é distribuído |
+| 5 | **Filtro (knob de UI)** | o estágio LP/HP existe; falta o controlo e a decisão de layout |
+| 6 | **Segunda saída de áudio (PFL/fone)** | ausente |
+| 7 | **DVS / timecode** | ⛔ fora de escopo por decisão explícita |
+
+**Nenhum achado da auditoria de 2026-11-30 continua em aberto** — este bloco
+é funcionalidade nova e correcções do que a própria v0.7.8 deixou por medir.

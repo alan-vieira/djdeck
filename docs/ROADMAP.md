@@ -59,8 +59,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 - [ ] **Fonte customizada** (open source) — hoje usa a fonte padrão do sistema.
 - [x] **Key Lock / Master Tempo + lógica de interpolação** — entregue na v0.7.8
   (`TimeStretchAudioSource`, Signalsmith Stretch 1.4.0). O modo altera o tempo com
-  o **pitch intacto** e duração constante. O botão do modo ainda não existe:
-  não há nó no Figma, e nesta release o modo é activável por API.
+  o **pitch intacto** e duração constante. O **botão** chegou na v0.7.9: um
+  cadeado ao lado do slider de pitch (nós `keyLock1`/`keyLock2` do Figma), que
+  alterna o modo do deck.
 - [x] **SYNC e MASTER funcionais** — o escravo segue o mestre pelo
   `DeckSyncController` (matemática pura), sem o limite de ±16% que truncava o
   comando em silêncio. Ver `reports/auditoria-2026-11-30.md`, §6.3.
@@ -95,8 +96,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
       (timer de ~30 fps no `DeckComponent`).
 - [x] **Sincronização visual das waveforms com o áudio audível** — VU e waveforms
   derivam da mesma posição audível; `getAudiblePositionInSeconds()` no deck.
-- [ ] **Feedback visual de amplitude ou “power spectrum”** — exibir o
-  espectro/amplitude em tempo real durante a reprodução.
+- [x] **Feedback visual de amplitude ou “power spectrum”** — **descartado**
+  (2026-12-03, pelo utilizador): não é uso comum em software de DJ. O VU meter
+  por canal já dá o nível de que o DJ precisa.
 
 ---
 
@@ -150,6 +152,8 @@ e folders aninhados.
       usa `fopen(const char*)`, que depende da codepage ANSI. O djdeck usa um
       adaptador (`TagLibFileStream`) que abre por caminho largo (`_wfopen`).
       **Pendente:** validar com uma faixa em caminho acentuado.
+- [ ] **Segunda saída de áudio (PFL/fone)** — ausente (§7 do relatório de
+  auditoria; não há entrada na interface).
 - [ ] **Hot cue persistente** — os pads já guardam a posição em memória;
       gravar no arquivo depende de definir em qual tag (o Rekordbox usa o
       banco `ANLZ`, não tags de texto).
@@ -178,6 +182,23 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Entregues da v0.7.9 (botão do Key Lock e correcções da troca de motor):**
+
+- [x] **Botão do Key Lock** — `Source/KeyLockButton.{h,cpp}`, o cadeado ao lado do
+  slider de pitch (como no Serato): cinzento → cor de destaque, sem moldura.
+  Geometria nos nós `keyLock1`/`keyLock2` do Figma → `layout.json` → codegen.
+- [x] **Tranco ao desligar o Key Lock** — o transporte passa a andar pelo que a
+  latência do motor mudou (medido: salto de 0,1096 → 0,0078; a posição audível
+  fica idêntica).
+- [x] **Tranco ao ligar o Key Lock** — o shift desconta o **pré-roll** do motor,
+  que cancela a latência dele (medido: deslocamento 0,000 s com a sonda do
+  impulso).
+- [x] **Latência do motor convertida pela taxa do dispositivo** — não pela do
+  ficheiro (medido: 13,4 ms de playhead errado quando as duas diferiam).
+- [x] **Pré-roll pendente** — o playhead já não recua ~150 ms durante um frame
+  quando o key lock arranca.
+- [x] Versão 0.7.9 / `versionNumber = 709` em `CMakeLists.txt` e `Source/Main.cpp`.
 
 **Correções da v0.7.8 (primeiro incremento de funcionalidade — Key Lock):**
 

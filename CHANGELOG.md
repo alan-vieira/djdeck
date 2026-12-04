@@ -5,6 +5,89 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.9] — 2026-12-03
+
+O **botão** do Key Lock e as correcções que o botão tornou necessárias: sem
+ele, o motor de tempo só se podia activar por API e as duas direcções da
+troca de motor davam um tranco audível.
+
+### Adicionado
+
+- **Botão do Key Lock** — um cadeado ao lado do slider de pitch, como no
+  Serato: cinzento quando desligado, a cor de destaque quando ligado, sem
+  moldura (o glifo *é* o botão). Clicar alterna o modo do deck.
+  - `Source/KeyLockButton.{h,cpp}` — o glifo é desenhado à mão (o Figma não
+    exporta SVG para o código): corpo preenchido + haste em arco
+    **rectangular**. A haste é rectangular porque, medido, um arco circular
+    a 10 px cabe em 2–3 px e lê-se como uma diagonal.
+  - A geometria vem do Figma: nós `keyLock1`/`keyLock2` (12×12, no terço
+    superior do fader) no `Source/layout.json`, com `tools/layout_codegen.py`
+    a gerar o `LayoutConfig.hpp`.
+  - O botão comanda o **modo** no player; o modo é a verdade de baixo. Um
+    comando externo (o SYNC, que aplica em key lock) actualiza o botão sem
+    o utilizador tocar nele.
+
+### Corrigido
+
+- **Tranco ao desligar o Key Lock** (reportado pelo utilizador). Medido: o
+  salto entre samples era **0,1096** contra 0,0156 de regime — 7×.
+  - Causa: o motor de tempo tem uma latência própria (~150 ms) — o que sai
+    dele é o áudio que entrou há esse tempo. Ao trocar de motor, esse buffer
+    é descartado e o outro motor lê do transporte na posição actual: o
+    áudio salta 13–150 ms **para a frente**.
+  - Correção: ao comutar, o transporte anda exactamente o que a latência do
+    motor mudou. Medido depois: **0,0078** (metade do regime) e posição
+    audível **idêntica**.
+- **Tranco ao ligar o Key Lock** (reportado pelo utilizador). Medido com um
+  impulso: o impulso saía numa posição do transporte **diferente** conforme
+  o motor já estava quente ou ainda a aquecer.
+  - Causa: ao arrancar, o motor consome da fonte o **pré-roll** (o
+    `outputSeek` = `inputLatency + taxa × outputLatency` — a *mesma*
+    expressão da latência). Esse consumo avança o transporte sem o conteúdo
+    avançar. Como o pré-roll é a mesma quantia que a latência que o motor
+    acrescenta, os dois **cancelam** — e a correcção anterior somava essa
+    quantia duas vezes.
+  - Correção: o shift desconta o pré-roll. Medido depois: deslocamento
+    **0,000 s** — o impulso sai na mesma posição do transporte, com o motor
+    quente ou a frio.
+- **A latência do motor era convertida pela taxa errada.** Os samples do
+  motor (`inputLatency`/`outputLatency`) são do **dispositivo** (o motor é
+  configurado a taxa do dispositivo) — o código convertia-os pela taxa do
+  **ficheiro**. Só coincidem quando são iguais (44100).
+  - Medido com um impulso, dispositivo a 48000 e faixa a 44100: a latência
+    real é **150,0 ms** — a mesma a 44100 e a 48000 (o STFT é temporal) — e
+    **166,0 ms** a 48000 com razão 1,16. A app declarava 163,4 ms: **13,4 ms
+    de mentira no playhead**, em silêncio.
+  - RED provado: com a conversão antiga, o teste falha
+    (`0,1633958333 == Approx(0,1500208333)`).
+- **O playhead recuava ~150 ms durante um frame** ao ligar o Key Lock (a
+  fórmula da posição audível já subtraía a latência antes do motor
+  arrancar). O wrapper passa a publicar o **pré-roll pendente** e a posição
+  audível desconta-o até o motor arrancar.
+
+### Verificação
+
+- Suite Catch2: **273 casos / 130.878 asserções**, zero falhas, zero SKIPs,
+  em Debug e Release, com faixa real e com
+  `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+- Builds Debug e Release: **zero avisos, zero erros**.
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF`: exit 0, zero avisos.
+- `git diff --check` limpo.
+
+### Notas de implementação (o que a medição ensinou)
+
+- **A sonda do impulso, não a rampa.** Com uma rampa (o valor do sample =
+  a posição no ficheiro) a medição dava "81 ms de deslocamento" — mas é
+  inválida: o phase-vocoder embaralha a fase de uma serra, e a posição
+  implícita que dela se lê é lixo. O teste da rampa foi **removido** em vez
+  de afrouxado, e substituído pelo do impulso.
+- **O salto entre samples não apanha um buraco de silêncio** (silêncio →
+  silêncio dá um salto de zero). A suite mede também o **nível por bloco**.
+- **A latência do motor é uma constante no tempo** (150 ms a 44100 e a
+  48000), não um número de samples: o STFT é temporal.
+
+---
+
 ## [0.7.8] — 2026-12-03
 
 Primeira release da série de **Key Lock / Master Tempo** — o primeiro
