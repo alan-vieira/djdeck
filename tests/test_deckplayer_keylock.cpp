@@ -240,3 +240,40 @@ TEST_CASE ("DeckPlayer: em key lock a latencia do motor depende da taxa",
 
     wav.deleteFile();
 }
+
+
+//==============================================================================
+// B3: o syncmando no tempo — e ao desligar, o deck NAO pode dar um tranco.
+//
+// Enquanto o SYNC manda, a base e' escrita por ele e o trim multiplica-a (o
+// trim fica cosmético — decisão do utilizador, como no Serato). Ao desligar,
+// o tempo audível passa a ser base x (1 + trim): se a base continuasse a do
+// sync, o tempo SALTARIA pelo factor do trim. Congela-se o tempo audível na
+// base eo trim continua onde o utilizador o deixou.
+//==============================================================================
+TEST_CASE ("DeckPlayer: desligar o sync congela o tempo audivel na base",
+           "[KeyLock][Sync]")
+{
+    juce::AudioFormatManager formatManager;
+    DeckPlayer player = makePlayer (formatManager);
+
+    // O escravo estava sincronizado: base do sync + trim do utilizador.
+    player.setSpeed (1.20);          // a base escrita pelo sync
+    player.setSpeedTrim (10.0);      // +10% de trim cosmético
+
+    const auto audivelAntes = player.getSpeed();
+
+    player.freezeAudibleSpeedIntoBase();
+
+    // O tempo AUDIVEL não muda: não há tranco ao desligar o sync.
+    REQUIRE (player.getSpeed() == Approx (audivelAntes).margin (1.0e-9));
+
+    // E o trim continua onde estava — não é apagado, só deixa de valer.
+    REQUIRE (player.getSpeedTrim() == Approx (10.0).margin (1.0e-9));
+
+    // Sem trim, congelar é um não-evento (a base já é o tempo audível).
+    player.setSpeedTrim (0.0);
+    player.setSpeed (1.20);
+    player.freezeAudibleSpeedIntoBase();
+    REQUIRE (player.getSpeed() == Approx (1.20).margin (1.0e-9));
+}

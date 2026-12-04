@@ -368,6 +368,20 @@ void DeckPlayer::setSpeed(double ratio)
 
 double DeckPlayer::getSpeed() const { return currentSpeed; }
 
+//==============================================================================
+void DeckPlayer::freezeAudibleSpeedIntoBase()
+{
+    const auto factor = 1.0 + trimPercent / 100.0;
+
+    // O tempo que se ouve agora passa a ser a base. O trim fica como está: o
+    // utilizador deixou-o ali, e o valor continua visível no slider.
+    const auto audivel = currentSpeed;
+    baseSpeed = factor > 0.0 ? juce::jlimit (0.01, 2.0, audivel / factor)
+                             : juce::jlimit (0.01, 2.0, audivel);
+
+    applyCurrentSpeed();
+}
+
 void DeckPlayer::setSpeedTrim(double percent)
 {
     // O slider de pitch tem faixa fixa (±16%): o trim não pode sair dela.

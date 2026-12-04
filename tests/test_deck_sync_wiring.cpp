@@ -180,3 +180,30 @@ TEST_CASE ("Sync: o botao SYNC do cabecalho chega ao callback, ligado e desligad
     REQUIRE (recebido);
     REQUIRE_FALSE (estado);
 }
+
+
+//==============================================================================
+// B3: com o SYNC ligado, o pitch do escravo deixa de comandar o tempo.
+//
+// O sync manda no tempo (decisão do utilizador, como no Serato/Rekordbox): o
+// trim é compensado na base. Um controlo que parece funcionar e não funciona
+// é pior que um desactivado — por isso o slider fica desactivado enquanto o
+// sync estiver ligado, e a etiqueta diz porquê.
+//==============================================================================
+TEST_CASE ("Sync: com o sync ligado o pitch do escravo fica desactivado",
+           "[SyncWiring]")
+{
+    DeckFixture fixture;
+
+    REQUIRE (fixture.deck.isPitchSliderEnabled());
+
+    fixture.deck.setSyncEngaged (true);
+    REQUIRE_FALSE (fixture.deck.isPitchSliderEnabled());
+    REQUIRE (fixture.deck.getPitchSliderTooltip().containsIgnoreCase ("SYNC"));
+
+    // Ao desligar, o controlo volta a ser do utilizador — e a etiqueta é a
+    // original.
+    fixture.deck.setSyncEngaged (false);
+    REQUIRE (fixture.deck.isPitchSliderEnabled());
+    REQUIRE_FALSE (fixture.deck.getPitchSliderTooltip().containsIgnoreCase ("SYNC"));
+}

@@ -55,6 +55,14 @@ void RekordboxLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
                                              float sliderPos, float /*minSliderPos*/, float /*maxSliderPos*/,
                                              juce::Slider::SliderStyle style, juce::Slider& slider)
 {
+    // Um controlo desactivado tem de PARECER desactivado. Sem isto, um slider
+    // que não responde continua com o aspecto de um vivo — e o utilizador
+    // tenta mexer num controlo morto. (Os botões já eram diminuídos; o slider
+    // não era.) Quem desactiva hoje é o SYNC do escravo (DeckComponent::
+    // setSyncEngaged), enquanto o sync manda no tempo.
+    if (! slider.isEnabled())
+        g.setOpacity (0.35f);
+
     const auto isVertical = style == juce::Slider::LinearVertical;
     const auto name = slider.getName();
     const auto isMixerVolume  = name == "mixerVolume";

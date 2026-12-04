@@ -202,6 +202,28 @@ public:
     juce::Rectangle<int> getKeyLockButtonBounds() const { return keyLockButton.getBounds(); }
     juce::Rectangle<int> getPitchSliderBounds() const { return pitchSlider.getBounds(); }
 
+    //==========================================================================
+    // O SYNC está a mandar no tempo deste deck.
+    //
+    // Com o sync ligado, a BASE é escrita pelo sync e o trim do utilizador é
+    // compensado (decisão do utilizador, como no Serato/Rekordbox): mexer no
+    // pitch já não muda o que se ouve. Um controlo que parece funcionar e não
+    // funciona é pior que um desactivado — por isso o slider fica desactivado
+    // enquanto o sync estiver ligado, e a etiqueta passa a dizê-lo. O trim em
+    // si não é apagado: volta a valer quando o sync se desliga.
+    void setSyncEngaged (bool engaged)
+    {
+        pitchSlider.setEnabled (! engaged);
+        pitchSlider.setTooltip (engaged
+            ? juce::String::fromUTF8 (u8"Pitch — o SYNC manda no tempo (desactivo)")
+            : juce::String::fromUTF8 (u8"Pitch / velocidade (+-16%)"));
+    }
+
+    [[nodiscard]] bool isPitchSliderEnabled() const { return pitchSlider.isEnabled(); }
+    // `juce::SettableTooltipClient::getTooltip()` não é const, logo este
+    // acesso também não pode ser.
+    [[nodiscard]] juce::String getPitchSliderTooltip() { return pitchSlider.getTooltip(); }
+
 private:
     void loadFileURL (juce::URL audioURL, double bpm = 0.0,
                       const juce::String& title = {},

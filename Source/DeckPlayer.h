@@ -112,6 +112,19 @@ public:
     // base em vez de a destruir.
     void setSpeedTrim(double percent);
 
+    // O trim em vigor (o valor do slider de pitch).
+    [[nodiscard]] double getSpeedTrim() const noexcept { return trimPercent; }
+
+    //==========================================================================
+    // Congela o tempo AUDÍVEL na base.
+    //
+    // Chamado quando um comando externo que mandava no tempo (o SYNC) se
+    // desliga. Enquanto o sync manda, ele escreve a BASE e o trim multiplica-a;
+    // ao desligar, se a base ficasse a do sync o tempo saltaria pelo factor do
+    // trim. Aqui a base passa a ser o que se ouve agora, e o trim continua
+    // onde o utilizador o deixou (deixa de ser cosmético, mas não salta).
+    void freezeAudibleSpeedIntoBase();
+
     // BPM efectivo: o BPM da faixa × a razão do player. Fonte de verdade única
     // (o jog passa a ler daqui, em vez de calcular a partir do slider).
     double getEffectiveBpm() const;

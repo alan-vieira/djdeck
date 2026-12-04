@@ -64,6 +64,11 @@ private:
     // Aplica o estado master/escravo aos decks: o escravo segue o tempo do
     // master e o SYNC fica ligado.
     void applyMasterState();
+
+    // Aplica o sync a um escravo concreto (a razão pela matemática do sync,
+    // com a fase por deriva). Chamada no clique do SYNC/MASTER e — porque o
+    // sync é contínuo — a cada quadro do timer.
+    void applySyncToSlave (DeckComponent* slave, DeckComponent* master);
     // Áudio.
     // NOTA: juce::AudioAppComponent já possui um member `AudioDeviceManager& deviceManager`
     // (protected) que é o manager realmente usado por setAudioChannels(). Declarar outro

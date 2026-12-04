@@ -197,7 +197,7 @@ MainComponent::MainComponent()
             if (deck == nullptr || other == nullptr)
                 return;
 
-            deck->getHeader().onSyncToggled = [this, ownDeckId] (bool enabled)
+            deck->getHeader().onSyncToggled = [this, deck, ownDeckId] (bool enabled)
             {
                 if (enabled)
                 {
@@ -206,7 +206,16 @@ MainComponent::MainComponent()
                 }
                 else
                 {
-                    // Desligar o SYNC acaba com a relacao master/escravo.
+                    // Desligar o SYNC acaba com a relacao master/escravo — e o deck
+                    // NÃO pode dar um tranco: enquanto o sync mandou, a BASE era
+                    // dele e o trim multiplicava-a (o trim era cosmético). Sem o
+                    // congelamento, o tempo saltaria pelo factor do trim no quadro
+                    // em que o sync parasse de aplicar a razão.
+                    auto* ownPlayer = deck != nullptr ? deck->getPlayer() : nullptr;
+
+                    if (ownPlayer != nullptr)
+                        ownPlayer->freezeAudibleSpeedIntoBase();
+
                     const int masterId = masterState.getMasterDeck();
 
                     if (masterId != 0)
@@ -359,6 +368,51 @@ MainComponent::~MainComponent()
 // aproximar do instante que o VU representa, nao o contrario.
 //==============================================================================
 //==============================================================================
+// B3: aplica o sync a um escravo concreto.
+//
+// E' a mesma computação no clique do SYNC/MASTER e em cada quadro do timer:
+// o sync é CONTÍNUO (sem isso, o escravo só seguia o mestre no clique —
+// carregar outra faixa no mestre deixava-o com a razão velha, e a fase nunca
+// era fechada).
+//
+// A razão vem da matemática do sync (`matchBpm` + a fase por deriva) e o trim
+// do escravo é compensado na base: com o SYNC ligado, o SYNC é quem manda no
+// tempo (decisão do utilizador, como no Serato/Rekordbox). A fase só corre com
+// os dois decks a tocar — a deriva precisa de áudio a andar dos dois lados.
+void MainComponent::applySyncToSlave (DeckComponent* slave, DeckComponent* master)
+{
+    if (slave == nullptr || master == nullptr)
+        return;
+
+    auto* ownPlayer    = slave->getPlayer();
+    auto* masterPlayer = master->getPlayer();
+
+    if (ownPlayer == nullptr || masterPlayer == nullptr)
+        return;
+
+    const bool ambosTocando = ownPlayer->isPlaying() && masterPlayer->isPlaying();
+
+    const auto target = DeckSyncController::syncRatioFor (
+        ownPlayer->getBpm(),
+        ownPlayer->getSpeedTrim(),
+        masterPlayer->getEffectiveBpm(),
+        ambosTocando ? ownPlayer->getAudiblePositionInSeconds() : 0.0,
+        ambosTocando ? masterPlayer->getAudiblePositionInSeconds() : 0.0,
+        ambosTocando);
+
+    if (target.clamped)
+        juce::Logger::writeToLog ("djdeck: razao de sync truncada aos limites do motor: "
+                                  + juce::String (target.ratio, 4));
+
+    slave->applySpeedRatio (target.ratio, true);
+
+    // O pitch do escravo deixa de comandar o tempo. Só quando muda (o quadro
+    // do timer repete isto 30 vezes por segundo).
+    if (slave->isPitchSliderEnabled())
+        slave->setSyncEngaged (true);
+}
+
+//==============================================================================
 // M1: aplica o estado master/escravo aos decks.
 //
 // O deck master e a referencia de tempo; o escravo passa a seguir o seu
@@ -382,49 +436,51 @@ void MainComponent::applyMasterState()
         // O cabecalho mostra quem e o master.
         deck->getHeader().setMasterActive (isMaster);
 
-        if (masterId == 0)
+        // Sem escravo: este deck e o master, ou nao ha master. O pitch volta a
+        // ser do utilizador (e' assim que sai do estado "sincronizado").
+        if (masterId == 0 || isMaster)
         {
-            // Sem master, nenhum deck esta a seguir o outro.
             deck->getHeader().setSyncActive (false);
+
+            if (! deck->isPitchSliderEnabled())
+                deck->setSyncEngaged (false);
+
             continue;
         }
 
-        if (isMaster)
-        {
-            // O master nao segue ninguem.
-            deck->getHeader().setSyncActive (false);
-            continue;
-        }
-
-        // O escravo segue o master: SYNC ligado (estado visivel) e o tempo
-        // igualado ao do master.
+        // O escravo segue o master: SYNC ligado (estado visivel) e a razao
+        // aplicada pela matematica do sync (B3: com a fase por deriva).
         deck->getHeader().setSyncActive (true);
 
-        auto* ownPlayer   = deck->getPlayer();
-        auto* otherPlayer = other->getPlayer();
-
-        if (ownPlayer == nullptr || otherPlayer == nullptr)
-            continue;
-
-        // A5: a razao vem da matematica do sync, aplicada DIRECTAMENTE no
-        // player e em modo Key Lock — o pitch do escravo fica intacto.
-        //
-        // O caminho antigo passava por `setPitchPercent()`, que truncava a
-        // +-16% em silencio: o sync falhava quando a diferenca de BPM pedia
-        // mais, e o slider mostrava um valor que nao era o real.
-        const auto ratio = DeckSyncController::matchBpm (ownPlayer->getBpm(),
-                                                         otherPlayer->getEffectiveBpm());
-
-        if (ratio.clamped)
-            juce::Logger::writeToLog ("djdeck: razao de sync truncada aos limites do motor: "
-                                      + juce::String (ratio.ratio, 4));
-
-        deck->applySpeedRatio (ratio.ratio, true);
+        applySyncToSlave (deck, other);
     }
 }
 
 void MainComponent::timerCallback()
 {
+    // B3: o sync é CONTÍNUO — o quadro do timer (30 Hz) repete o que o clique
+    // do SYNC/MASTER faz. Sem isto, o escravo só seguia o mestre uma vez: se o
+    // mestre carregasse outra faixa (outro BPM), o escravo ficava com a razão
+    // velha, e a fase nunca era fechada.
+    const int masterId = masterState.getMasterDeck();
+
+    if (masterId != 0)
+    {
+        auto* masterDeck = (masterId == 1) ? deck1.get() : deck2.get();
+        auto* slaveDeck  = (masterId == 1) ? deck2.get() : deck1.get();
+
+        applySyncToSlave (slaveDeck, masterDeck);
+    }
+    else if (deck1 != nullptr || deck2 != nullptr)
+    {
+        // Sem master, o pitch de cada deck volta a ser do utilizador.
+        if (deck1 != nullptr && ! deck1->isPitchSliderEnabled())
+            deck1->setSyncEngaged (false);
+
+        if (deck2 != nullptr && ! deck2->isPitchSliderEnabled())
+            deck2->setSyncEngaged (false);
+    }
+
     const auto updateDeck = [this] (int deckId,
                                      DeckComponent* deck,
                                      DeckPlayer* player)

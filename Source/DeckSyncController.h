@@ -40,6 +40,12 @@ public:
     // ouve, e mexer no que já está alinhado é pior que o desalinhamento.
     static constexpr double phaseDeadbandSeconds = 0.010;
 
+    // Constantes do alinhamento de fase POR DERIVA. Ponto de partida, a
+    // ajustar depois de as ouvir — NÃO são medidas: a previsão é a fórmula
+    // (fechar d segundos a uma velocidade relativa c leva d / c segundos).
+    static constexpr double phaseCatchUpBeats = 8.0;  // ~4 s a 120 BPM
+    static constexpr double phaseMaxRatio = 0.02;     // 1/3 de semitom
+
     //==========================================================================
     // Razão que iguala o BPM do escravo ao do mestre.
     //
@@ -76,6 +82,37 @@ public:
     // `phaseDeadbandSeconds`.
     //
     // Dentro da banda morta ou com BPM desconhecido: 0.0.
+    // `maxCorrection` NAO se chama `maxRatio`: isso esconderia o membro da
+    // classe (o limite do MOTOR) e o C4458 que a v0.7.3 eliminou voltava.
     static double phaseCorrectionRatio (double offsetSeconds, double masterBpm,
-                                        double catchUpBeats, double maxRatio);
+                                        double catchUpBeats, double maxCorrection);
+
+    //==========================================================================
+    // A razão COMPLETA a aplicar ao escravo num quadro de sync contínuo: a
+    // do `matchBpm` mais a correcção de fase, quando a fase segue.
+    //
+    // `alignPhase` é do lado de quem chama: a deriva precisa de áudio a andar
+    // dos DOIS lados (com o escravo parado a posição não fecha). Com
+    // `alignPhase == false` a razão é só a do `matchBpm` (ajustada pelo trim).
+    //
+    // `slaveTrimPercent` é o trim do escravo: com o SYNC ligado, o SYNC é quem
+    // manda no tempo (decisão do utilizador, como no Serato/Rekordbox). O trim
+    // multiplica a BASE no `DeckPlayer` (`applyCurrentSpeed`), por isso a base
+    // desce pelo factor do trim e o tempo AUDÍVEL continua a ser o do mestre —
+    // sem isso, mexer no pitch do escravo afastava a faixa e o sync deixava de
+    // ser sync.
+    //
+    // `clamped` reporta a truncatura FINAL aos limites do motor — seja a do
+    // `matchBpm`, seja a que a fase ou o trim provocaram. Nunca é silenciosa.
+    struct SyncTarget
+    {
+        double ratio = 1.0;
+        bool   clamped = false;
+    };
+
+    static SyncTarget syncRatioFor (double slaveBpm, double slaveTrimPercent,
+                                    double masterBpm,
+                                    double slavePositionSeconds,
+                                    double masterPositionSeconds,
+                                    bool alignPhase);
 };

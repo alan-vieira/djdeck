@@ -12,7 +12,7 @@
 double DeckSyncController::phaseCorrectionRatio (double offsetSeconds,
                                                 double masterBpm,
                                                 double catchUpBeats,
-                                                double maxRatio)
+                                                double maxCorrection)
 {
     if (masterBpm <= 0.0 || catchUpBeats <= 0.0)
         return 0.0;
@@ -29,13 +29,70 @@ double DeckSyncController::phaseCorrectionRatio (double offsetSeconds,
     // (ali, positivar o offset era RECUAR o escravo).
     const auto desejada = -offsetSeconds / catchUpSeconds;
 
-    const auto limite = maxRatio < 0.0 ? -maxRatio : maxRatio;
+    const auto limite = maxCorrection < 0.0 ? -maxCorrection : maxCorrection;
     if (desejada > limite)
         return limite;
     if (desejada < -limite)
         return -limite;
 
     return desejada;
+}
+
+//==============================================================================
+DeckSyncController::SyncTarget DeckSyncController::syncRatioFor (
+    double slaveBpm, double slaveTrimPercent, double masterBpm,
+    double slavePositionSeconds, double masterPositionSeconds,
+    bool alignPhase)
+{
+    SyncTarget target;
+    const auto match = matchBpm (slaveBpm, masterBpm);
+
+    target.ratio   = match.ratio;
+    target.clamped = match.clamped;
+
+    // Sem BPM não há o que alinhar (o matchBpm já devolveu a razão neutra).
+    if (slaveBpm <= 0.0 || masterBpm <= 0.0)
+        return target;
+
+    // O trim multiplica a base; o SYNC manda no tempo, por isso a razão que se
+    // pede ao motor tem de descer pelo factor do trim. O trim está limitado a
+    // ±16% (DeckPlayer::setSpeedTrim), logo o factor nunca é zero — mas um
+    // valor degenerado não pode dividir a razão.
+    const auto factor = 1.0 + slaveTrimPercent / 100.0;
+
+    if (factor <= 0.0)
+        return target;
+
+    auto desejada = match.ratio;
+
+    if (alignPhase)
+    {
+        const auto offset = alignPhaseSeconds (slaveBpm, masterBpm,
+                                               slavePositionSeconds, masterPositionSeconds);
+
+        const auto correccao = phaseCorrectionRatio (offset, masterBpm,
+                                                     phaseCatchUpBeats, phaseMaxRatio);
+
+        desejada += correccao;
+    }
+
+    desejada /= factor;
+
+    // A razão TOTAL volta a ser limitada aos limites do MOTOR.
+    //
+    // Sem isto, a correcção de fase empurrava a razão para lá do limite
+    // (2,0 + 0,02 = 2,02) e o motor truncava em silêncio — exactamente o
+    // defeito que a v0.7.8 corrigiu. O `clamped` passa a reportar a
+    // truncadura FINAL, seja a do matchBpm ou a que a fase ou o trim
+    // provocaram.
+    const auto limitada = desejada < minRatio ? minRatio
+                       : desejada > maxRatio ? maxRatio
+                       : desejada;
+
+    target.ratio   = limitada;
+    target.clamped = match.clamped || limitada != desejada;
+
+    return target;
 }
 
 //==============================================================================
