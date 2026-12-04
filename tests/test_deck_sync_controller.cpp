@@ -12,6 +12,9 @@
 //      o truncamento aconteceu, para o produto poder avisar.
 //   4. O alinhamento de fase: o deslocamento a aplicar ao escravo para o
 //      alinhar com o mestre, limitado a meio beat.
+//   5. A correcção de fase por DERIVA (`phaseCorrectionRatio`): a velocidade
+//      relativa com que o escravo entra na fase sem dar salto — o SYNC
+//      contínuo da v0.7.11.
 //
 // A matemática é testada aqui; quem a orquestra (o MainComponent) é a A5.
 //==============================================================================
@@ -158,4 +161,87 @@ TEST_CASE ("DeckSyncController: BPM desconhecido nao alinha nada",
     const auto semMestre = DeckSyncController::alignPhaseSeconds (120.0, 0.0,
                                                                   10.0, 10.1);
     REQUIRE (semMestre == Approx (0.0).margin (1.0e-9));
+}
+
+//==============================================================================
+// B1: a correcção de fase por DERIVA.
+//
+// Alinhar a fase por salto (`setPosition`) ouve-se: é a mesma classe de defeito
+// de que o utilizador se queixou no key lock. A deriva fecha o desalinhamento
+// a uma velocidade relativa pequena, que se soma à razão do BPM.
+//==============================================================================
+TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
+           "[SyncMath]")
+{
+    // 120 BPM: batida = 0,5 s. offset de meia batida.
+    const auto adiantado = DeckSyncController::phaseCorrectionRatio (+0.25, 120.0, 8.0, 0.02);
+    const auto atrasado  = DeckSyncController::phaseCorrectionRatio (-0.25, 120.0, 8.0, 0.02);
+
+    REQUIRE (adiantado < 0.0);   // adiantado -> abrandar
+    REQUIRE (atrasado > 0.0);    // atrasado -> acelerar
+    REQUIRE (atrasado == Approx (-adiantado));
+}
+
+TEST_CASE ("DeckSyncController: dentro da banda morta nao se mexe",
+           "[SyncMath]")
+{
+    // 10 ms de desalinhamento nao se ouvem: mover o que está alinhado é pior
+    // que o desalinhamento.
+    REQUIRE (DeckSyncController::phaseCorrectionRatio (+0.005, 120.0, 8.0, 0.02)
+             == Approx (0.0).margin (1.0e-12));
+    REQUIRE (DeckSyncController::phaseCorrectionRatio (-0.005, 120.0, 8.0, 0.02)
+             == Approx (0.0).margin (1.0e-12));
+
+    // Exactamente no limite da banda morta: valor PEDIDO (a banda é inclusiva),
+    // não truncado.
+    REQUIRE (DeckSyncController::phaseCorrectionRatio (
+                 DeckSyncController::phaseDeadbandSeconds, 120.0, 8.0, 0.02)
+             == Approx (0.0).margin (1.0e-12));
+
+    // Um lado de fora da banda morta já corrige.
+    REQUIRE (DeckSyncController::phaseCorrectionRatio (
+                 DeckSyncController::phaseDeadbandSeconds * 2.0, 120.0, 8.0, 0.02)
+             != Approx (0.0).margin (1.0e-12));
+}
+
+TEST_CASE ("DeckSyncController: a correccao satura em ±maxRatio",
+           "[SyncMath]")
+{
+    // Um desalinhamento que pediria 50% de correcção: satura em maxRatio.
+    // O sinal segue a regra: offset POSITIVO (escravo adiantado) -> abrandar,
+    // logo a correcção é NEGATIVA.
+    const auto grande = DeckSyncController::phaseCorrectionRatio (+2.0, 120.0, 8.0, 0.02);
+    REQUIRE (grande == Approx (-0.02).margin (1.0e-12));
+
+    const auto grandeNegativo = DeckSyncController::phaseCorrectionRatio (-2.0, 120.0, 8.0, 0.02);
+    REQUIRE (grandeNegativo == Approx (0.02).margin (1.0e-12));
+}
+
+TEST_CASE ("DeckSyncController: a correccao segue a formula do catch-up",
+           "[SyncMath]")
+{
+    // 120 BPM: batida = 0,5 s. catch-up em 8 batidas = 4 s.
+    // Fechar 0,04 s de desalinhamento em 4 s -> 0,01 de velocidade relativa.
+    // O escravo está adiantado, por isso a correcção é negativa.
+    const auto dentro = DeckSyncController::phaseCorrectionRatio (+0.04, 120.0, 8.0, 0.02);
+    REQUIRE (dentro == Approx (-0.04 / 4.0).margin (1.0e-12));
+    REQUIRE (std::abs (dentro) < 0.02);   // não saturado
+
+    // Meio beat de desalinhamento a 120 BPM fecha-se em ~12,5 s a 2%:
+    // 0,25 / 0,02 = 12,5 s (a fórmula, não uma medição).
+    REQUIRE (0.25 / 0.02 == Approx (12.5).margin (1.0e-9));
+
+    // O mesmo desalinhamento com um catch-up mais curto corrige MAIS (e satura).
+    const auto curto = DeckSyncController::phaseCorrectionRatio (+0.04, 120.0, 1.0, 0.02);
+    REQUIRE (curto < dentro);
+    REQUIRE (curto == Approx (-0.02).margin (1.0e-12));   // saturado
+}
+
+TEST_CASE ("DeckSyncController: BPM desconhecido nao corrige a fase",
+           "[SyncMath]")
+{
+    REQUIRE (DeckSyncController::phaseCorrectionRatio (+0.25, 0.0, 8.0, 0.02)
+             == Approx (0.0).margin (1.0e-12));
+    REQUIRE (DeckSyncController::phaseCorrectionRatio (+0.25, -120.0, 8.0, 0.02)
+             == Approx (0.0).margin (1.0e-12));
 }
