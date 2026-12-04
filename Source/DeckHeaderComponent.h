@@ -63,6 +63,12 @@ public:
         syncButton.setToggleState (shouldBeActive, juce::dontSendNotification);
     }
 
+    // Acciona o botao SYNC como um clique do utilizador (o botao alterna o
+    // estado). Existe para os testes provarem o caminho botao -> callback:
+    // sem ele, ninguem de fora consegue distinguir "o SYNC nao faz nada" de
+    // "o SYNC faz e nao chama ninguem".
+    void clickSyncButton() { syncButton.triggerClick(); }
+
     void setMasterActive (bool shouldBeActive)
     {
         masterButton.setToggleState (shouldBeActive, juce::dontSendNotification);

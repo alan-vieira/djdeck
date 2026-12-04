@@ -16,6 +16,19 @@ class DeckMasterState
 public:
     void setMaster (int deckId, bool isMaster);
 
+    //==========================================================================
+    // SYNC: "este deck passa a seguir o outro".
+    //
+    // O botao SYNC do cabecalho significa isso, e o resultado passa a ser
+    // EXACTAMENTE o do MASTER: quem e seguido passa a master (so ha um), e a
+    // maquina de estado aplica a razao ao escravo. Antes, o SYNC era um
+    // caminho proprio — um one-shot pelo slider de pitch, que truncava a
+    // +-16% em silencio e deixava a faixa do escravo desafinada.
+    //
+    // A app tem dois decks, por isso o par de um deck e o outro. Devolve o id
+    // do novo master (0 se o deck nao existir; nesse caso o estado nao mexe).
+    int setSyncFollower (int deckId);
+
     // 0 = nenhum deck e master.
     [[nodiscard]] int getMasterDeck() const noexcept { return masterDeck; }
     [[nodiscard]] bool isMaster (int deckId) const noexcept { return masterDeck == deckId; }

@@ -141,3 +141,42 @@ TEST_CASE ("Sync: o BPM efectivo do jog vem do player",
 
     REQUIRE (fixture.player.getEffectiveBpm() == Approx (128.0 * 1.20));
 }
+
+
+//==============================================================================
+// B2: o caminho do botao SYNC ate quem o orquestra.
+//
+// Ate aqui NINGUEM provava que o botao do cabecalho chega ao `onSyncToggled`
+// — e esse callback e' onde agora vive a decisao (B2: o SYNC passa a marcar o
+// escravo na maquina de estado do MASTER). Um botao que nao chega ao callback
+// e' um botao morto, e nao ha como ve-lo de fora sem um acesso como este.
+//==============================================================================
+TEST_CASE ("Sync: o botao SYNC do cabecalho chega ao callback, ligado e desligado",
+           "[SyncWiring]")
+{
+    DeckFixture fixture;
+
+    bool recebido = false;
+    bool estado = false;
+
+    fixture.deck.getHeader().onSyncToggled = [&recebido, &estado] (bool isSync)
+    {
+        recebido = true;
+        estado = isSync;
+    };
+
+    // Primeiro clique: liga. O clique chega pela message thread (como o
+    // slider, que tambem notifica de forma assincrona) — sem bombear, o teste
+    // falha por um motivo que nao e' o que se esta a testar.
+    fixture.deck.getHeader().clickSyncButton();
+    pumpMessageThread (200);
+    REQUIRE (recebido);
+    REQUIRE (estado);
+
+    // Segundo clique: desliga — e o callback tem de saber distinguir os dois
+    // (e' assim que o SYNC se apaga).
+    fixture.deck.getHeader().clickSyncButton();
+    pumpMessageThread (200);
+    REQUIRE (recebido);
+    REQUIRE_FALSE (estado);
+}

@@ -53,3 +53,44 @@ TEST_CASE ("M1: ids de deck invalidos sao ignorados", "[hotfix][M1]")
     state.setMaster (-3, true);
     REQUIRE_FALSE (state.hasMaster());
 }
+
+
+//==============================================================================
+// B2: o SYNC do cabecalho passa a usar a MESMA maquina de estado do MASTER.
+//
+// O caminho antigo (um one-shot de +-16% em silencio, sem key lock) E' AINDA
+// a razao que a v0.7.8 ja tinha substituido noutro lugar. A regra fica aqui,
+// fora da GUI: carregar no SYNC de um deck significa "este deck segue o
+// outro" — quem e seguido passa a master.
+//==============================================================================
+TEST_CASE ("M1: SYNC num deck faz o OUTRO passar a master", "[hotfix][M1]")
+{
+    DeckMasterState state;
+
+    // Sem master: SYNC no deck 1 -> o deck 2 passa a master.
+    REQUIRE (state.setSyncFollower (1) == 2);
+    REQUIRE (state.getMasterDeck() == 2);
+    REQUIRE_FALSE (state.isMaster (1));
+
+    // SYNC no outro deck: os papeis trocam (so ha um master).
+    REQUIRE (state.setSyncFollower (2) == 1);
+    REQUIRE (state.getMasterDeck() == 1);
+    REQUIRE (state.isMaster (2) == false);
+}
+
+TEST_CASE ("M1: SYNC com deck invalido nao mexe no estado", "[hotfix][M1]")
+{
+    DeckMasterState state;
+    state.setSyncFollower (1);
+    REQUIRE (state.getMasterDeck() == 2);
+
+    // Um deck que nao existe (a app tem dois): nao ha par, nao ha master novo.
+    REQUIRE (state.setSyncFollower (0) == 0);
+    REQUIRE (state.getMasterDeck() == 2);
+
+    REQUIRE (state.setSyncFollower (3) == 0);
+    REQUIRE (state.getMasterDeck() == 2);
+
+    REQUIRE (state.setSyncFollower (-1) == 0);
+    REQUIRE (state.getMasterDeck() == 2);
+}

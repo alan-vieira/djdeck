@@ -180,36 +180,45 @@ MainComponent::MainComponent()
     if (deck2 != nullptr)
         deck2->onTrackIdResolved = resolveDroppedTrack;
 
-    // SYNC: iguala o tempo deste deck ao do outro. O resultado aparece no
-    // jog porque setPitchPercent() atualiza o pitch e o BPM efetivo.
-    auto wireSync = [this] (DeckComponent* deck, DeckComponent* other)
-    {
-        if (deck == nullptr || other == nullptr)
-            return;
-
-        deck->getHeader().onSyncToggled = [deck, other] (bool enabled)
+    // SYNC: este deck passa a seguir o outro (B2).
+        //
+        // O caminho antigo era um one-shot pelo slider de pitch
+        // (`setPitchPercent`): truncava a +-16% em SILENCIO e deixava a faixa do
+        // escravo desafinada (sem key lock). Era o one-shot que a v0.7.8 dizia ter
+        // substituido — noutro sitio (o MASTER), que e exactamente o defeito: dois
+        // caminhos para a mesma intencao.
+        //
+        // Agora o SYNC usa a MESMA maquina de estado do MASTER: quem e seguido
+        // passa a master, e `applyMasterState()` aplica a razao pela matematica do
+        // `DeckSyncController` em modo Key Lock — o pitch do escravo fica intacto.
+        // `setSyncActive` usa `dontSendNotification`, pelo que nao ha reentrada.
+        auto wireSync = [this] (DeckComponent* deck, DeckComponent* other, int ownDeckId)
         {
-            if (! enabled)
+            if (deck == nullptr || other == nullptr)
                 return;
 
-            auto* ownPlayer = deck->getPlayer();
-            auto* otherPlayer = other->getPlayer();
+            deck->getHeader().onSyncToggled = [this, ownDeckId] (bool enabled)
+            {
+                if (enabled)
+                {
+                    // "Este deck segue o outro": quem e seguido passa a master.
+                    masterState.setSyncFollower (ownDeckId);
+                }
+                else
+                {
+                    // Desligar o SYNC acaba com a relacao master/escravo.
+                    const int masterId = masterState.getMasterDeck();
 
-            if (ownPlayer == nullptr || otherPlayer == nullptr)
-                return;
+                    if (masterId != 0)
+                        masterState.setMaster (masterId, false);
+                }
 
-            const double base = ownPlayer->getBpm();
-            const double target = other->getEffectiveBpm();
-
-            if (base <= 0.0 || target <= 0.0)
-                return;
-
-            deck->setPitchPercent ((target / base - 1.0) * 100.0);
+                applyMasterState();
+            };
         };
-    };
 
-    wireSync (deck1.get(), deck2.get());
-    wireSync (deck2.get(), deck1.get());
+        wireSync (deck1.get(), deck2.get(), 1);
+        wireSync (deck2.get(), deck1.get(), 2);
 
     // M1: MASTER define quem e o master (ver o plano de Key Lock/sync).
     // O botao existia e disparava `onMasterToggled`, mas NINGUEM recebia o
