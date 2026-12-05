@@ -468,9 +468,18 @@ void MainComponent::alignPhaseWithMaster (DeckComponent* slave, DeckComponent* m
     const auto ownBpm        = ownPlayer->getBpm();
     const auto masterBpm     = masterPlayer->getEffectiveBpm();
 
+    // C2: a fase mede-se a partir do PRIMEIRO PICO de cada grade (a âncora),
+    // não do 0 do ficheiro. Medido em 17 faixas reais: a âncora vai de 0,045 s
+    // a 4,5 s, e só 1 das 17 a tem em 0 — pelo que alinhar pelas posições
+    // cruas erra pela diferença das âncoras (até 4,5 s) e moveria o escravo
+    // mesmo com as batidas já coincidentes.
+    const auto ownAnchor    = beatGridAnchorSeconds (slave->getActiveGrid());
+    const auto masterAnchor = beatGridAnchorSeconds (master->getActiveGrid());
+
     // Dentro da banda morta não se mexe: 10 ms de desalinhamento não se ouvem.
-    const auto offset = DeckSyncController::alignPhaseSeconds (ownBpm, masterBpm,
-                                                              ownAudible, masterAudible);
+    const auto offset = DeckSyncController::alignPhaseToGrid (ownBpm, masterBpm,
+                                                              ownAudible, masterAudible,
+                                                              ownAnchor, masterAnchor);
 
     if (std::abs (offset) <= DeckSyncController::phaseDeadbandSeconds)
         return;
@@ -480,7 +489,7 @@ void MainComponent::alignPhaseWithMaster (DeckComponent* slave, DeckComponent* m
     applySyncToSlave (slave, master);
 
     ownPlayer->setAudiblePosition (DeckSyncController::phaseAlignedPosition (
-        ownAudible, ownBpm, masterBpm, masterAudible));
+        ownAudible, ownBpm, masterBpm, masterAudible, ownAnchor, masterAnchor));
 }
 
 //==============================================================================

@@ -132,6 +132,11 @@ public:
     // waveform e ao Beat Jump, sem recarregar o audio.
     void applyLateGrid (const BeatGrid& grid);
 
+    // A grade ATIVA do deck (a que as waveforms mostram). O sync usa a sua
+    // âncora — o primeiro pico da faixa — para medir a fase: as posições
+    // cruas não bastam (a âncora vai de 0,045 s a 4,5 s nas faixas reais).
+    const BeatGrid& getActiveGrid() const { return activeGrid; }
+
     // Task 9, Step 4: carrega os picos JA PERSISTIDOS no banco.
     //
     // `blob` e o conteudo de AudioThumbnail::saveTo() ("jatm") lido de

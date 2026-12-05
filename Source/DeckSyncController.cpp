@@ -45,19 +45,57 @@ DeckSyncController::SyncTarget DeckSyncController::syncRatioFor (
 //==============================================================================
 double DeckSyncController::phaseAlignedPosition (double slavePositionSeconds,
                                                 double slaveBpm, double masterBpm,
-                                                double masterPositionSeconds)
+                                                double masterPositionSeconds,
+                                                double slaveGridAnchorSeconds,
+                                                double masterGridAnchorSeconds)
 {
     if (slaveBpm <= 0.0 || masterBpm <= 0.0)
         return slavePositionSeconds;
 
-    // `alignPhaseSeconds` devolve o deslocamento a aplicar ao escravo para o
+    // `alignPhaseToGrid` devolve o deslocamento a aplicar ao escravo para o
     // alinhar com o mestre. A posição alinhada é a posição MENOS esse
     // deslocamento: o escravo atrasado (deslocamento negativo) avança; o
     // adiantado recua.
-    const auto offset = alignPhaseSeconds (slaveBpm, masterBpm,
-                                           slavePositionSeconds, masterPositionSeconds);
+    const auto offset = alignPhaseToGrid (slaveBpm, masterBpm,
+                                          slavePositionSeconds, masterPositionSeconds,
+                                          slaveGridAnchorSeconds, masterGridAnchorSeconds);
 
     return slavePositionSeconds - offset;
+}
+
+//==============================================================================
+double DeckSyncController::alignPhaseToGrid (double slaveBpm, double masterBpm,
+                                              double slavePositionSeconds,
+                                              double masterPositionSeconds,
+                                              double slaveGridAnchorSeconds,
+                                              double masterGridAnchorSeconds)
+{
+    if (slaveBpm <= 0.0 || masterBpm <= 0.0)
+        return 0.0;
+
+    // Sem âncora conhecida (nenhuma grade), cai-se ao alinhamento pelas
+    // posições — o comportamento antigo.
+    if (slaveGridAnchorSeconds < 0.0 || masterGridAnchorSeconds < 0.0)
+        return alignPhaseSeconds (slaveBpm, masterBpm,
+                                  slavePositionSeconds, masterPositionSeconds);
+
+    const auto beatSeconds = 60.0 / masterBpm;
+
+    // A fase de cada deck: a distância da sua posição até o primeiro pico da
+    // SUA grade, dentro da batida.
+    const auto slavePhase  = std::fmod (slavePositionSeconds  - slaveGridAnchorSeconds,  beatSeconds);
+    const auto masterPhase = std::fmod (masterPositionSeconds - masterGridAnchorSeconds, beatSeconds);
+
+    auto offset = slavePhase - masterPhase;
+
+    // Reduz-se a meia batida: alinhar por uma batida inteira é o mesmo que não
+    // alinhar.
+    if (offset > beatSeconds * 0.5)
+        offset -= beatSeconds;
+    else if (offset < -beatSeconds * 0.5)
+        offset += beatSeconds;
+
+    return offset;
 }
 
 //==============================================================================

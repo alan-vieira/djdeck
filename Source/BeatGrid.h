@@ -42,6 +42,16 @@ struct BeatGrid
     bool isValid() const;
 };
 
+// O instante (em segundos) do PRIMEIRO PICO da grade — a âncora da fase.
+//
+// A fase de um deck mede-se a partir daqui, nunca a partir do 0 do ficheiro:
+// medido em 17 faixas reais da biblioteca, a âncora vai de 0,045 s a 4,5 s
+// (só 1 das 17 a tem em 0). Alinhar pelas posições cruas erra, portanto, pela
+// diferença das âncoras — até 4,5 s.
+//
+// Sem downbeat, usa o primeiro beat. Sem grade válida: -1 (desconhecido).
+double beatGridAnchorSeconds (const BeatGrid&);
+
 //==============================================================================
 // Codec versionado DJBG v1 — blob binario, little-endian, sem memcpy de structs
 // (nao depende do layout/padding nativo do compilador).

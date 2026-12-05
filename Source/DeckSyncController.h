@@ -98,5 +98,27 @@ public:
     // motor, de modo que o áudio começa exactamente onde a waveform aponta.
     static double phaseAlignedPosition (double slavePositionSeconds,
                                         double slaveBpm, double masterBpm,
-                                        double masterPositionSeconds);
+                                        double masterPositionSeconds,
+                                        double slaveGridAnchorSeconds,
+                                        double masterGridAnchorSeconds);
+
+    //==========================================================================
+    // O deslocamento a aplicar ao escravo, medido na FASE DAS BATIDAS.
+    //
+    // Cada grade tem a sua âncora — o primeiro pico da faixa (medido em 17
+    // faixas reais: de 0,045 s a 4,5 s). A fase de um deck é a distância da sua
+    // posição até a âncora da SUA grade, dentro da batida; o erro é a diferença
+    // entre as duas fases.
+    //
+    // Alinhar pelas POSIÇÕES cruas (o `alignPhaseSeconds`) assume que as duas
+    // grades começam em 0 — quando não é o caso, o "erro" medido é a diferença
+    // das âncoras, uma constante que não é diferença de fase: o alinhamento
+    // moveria o escravo mesmo com as batidas perfeitamente coincidentes.
+    //
+    // Com âncora desconhecida (-1) cai-se ao alinhamento pelas posições.
+    static double alignPhaseToGrid (double slaveBpm, double masterBpm,
+                                    double slavePositionSeconds,
+                                    double masterPositionSeconds,
+                                    double slaveGridAnchorSeconds,
+                                    double masterGridAnchorSeconds);
 };
