@@ -65,10 +65,20 @@ private:
     // master e o SYNC fica ligado.
     void applyMasterState();
 
-    // Aplica o sync a um escravo concreto (a razão pela matemática do sync,
-    // com a fase por deriva). Chamada no clique do SYNC/MASTER e — porque o
-    // sync é contínuo — a cada quadro do timer.
+    // O par de BPM a que o escravo foi aplicado pela última vez. O timer
+    // re-aplica a razão só quando este par muda — assim o motor não leva uma
+    // escrita 30 vezes por segundo.
+    double lastSyncedMasterBpm = -1.0;
+    double lastSyncedSlaveBpm = -1.0;
+
+    // Aplica a RAZÃO a um escravo concreto. Chamada no clique do SYNC/MASTER
+    // e pelo timer, mas só quando a razão muda (por evento, não a cada
+    // quadro — ver `applySyncToSlave`).
     void applySyncToSlave (DeckComponent* slave, DeckComponent* master);
+
+    // Alinha a FASE do escravo com a do mestre, com um SEEK único, e só com
+    // os dois decks a tocar.
+    void alignPhaseWithMaster (DeckComponent* slave, DeckComponent* master);
     // Áudio.
     // NOTA: juce::AudioAppComponent já possui um member `AudioDeviceManager& deviceManager`
     // (protected) que é o manager realmente usado por setAudioChannels(). Declarar outro

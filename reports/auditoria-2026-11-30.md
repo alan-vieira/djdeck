@@ -717,7 +717,57 @@ o que pressupõe que ambas as grades começam em 0. Não há marcador de *downbe
 persistido — a entrega alinha "batida contra batida", não "compasso contra
 compasso".
 
+**Corrigido na v0.7.12 — a lição desta secção estava errada.** A fase *não* se
+alinha por deriva. Um erro de POSIÇÃO nunca se fecha com VELOCIDADE, e a
+diferença permanente da latência entre o motor do escravo (key lock, ~150 ms) e
+a do mestre (vinyl, ~13 ms) aparecia sempre no erro de posição. A correcção
+saturava nos seus ±2% e afastava o BPM do escravo do mestre em vez de
+aproximar — medido no ecrã do utilizador: mestre a 128,48, escravo a 125,95, e
+a aritmética a confirmar (`128,48/126,40 = 1,01646`; `1,01646 − 0,02 =
+0,99646`; `126,40 × 0,99646 = 125,95`). **A correcção de fase por velocidade foi
+removida**: a fase alinha-se agora com um seek único, e a razão é aplicada por
+evento, não a cada quadro.
+
 **Os números da fase não são medidos.** Banda morta, saturação e catch-up são
 constantes nomeadas num único sítio, propostas como ponto de partida: a previsão
 é a fórmula (fechar `d` segundos a uma velocidade relativa `c` leva `d / c`
 segundos; meio beat a 120 BPM fecha-se em ~12,5 s a 2%).
+
+## 23. Estado depois da v0.7.12 (correcção do SYNC contínuo, 2026-12-04)
+
+O utilizador reportou: "o sync está a recalcular em relação ao master toda a
+hora, quando deveria apenas setar o mesmo número de BPM".
+
+### O que a captura de ecrã provou
+
+| | Header (BPM da faixa) | Jog (BPM efectivo) | Pitch |
+|---|---|---|---|
+| Deck 1 (MASTER) | 130.86 | **128.48** | +2.20% |
+| Deck 2 (SYNC) | 126.40 | **125.95** | 0.00% |
+
+O escravo devia estar a 128,48. A aritmética fechou o diagnóstico sem precisar
+de hipótese: `128,48 / 126,40 = 1,01646` (a razão do match), e `126,40 ×
+(1,01646 − 0,02) = 125,95` — ou seja, a correcção de fase da v0.7.11 estava
+**saturada nos seus ±2%** e a empurrar para baixo, permanentemente.
+
+### A causa raiz
+
+A correcção de fase corrigia a VELOCIDADE com base num erro de POSIÇÃO, e uma
+diferença de posição não se fecha com velocidade. O erro era permanente, não
+acidental: comparar as posições **audíveis** de dois decks cujos motores têm
+latências diferentes (escravo em key lock ~150 ms, mestre em vinyl ~13 ms) dá
+uma diferença constante de ~137 ms — que a correcção perseguia sem a poder
+fechar, saturada para sempre.
+
+### O que ficou
+
+- A razão aplica-se **por evento** (BPM do mestre ou do escravo mudou), não 30
+  vezes por segundo.
+- A fase alinha-se com um **seek único** no clique do SYNC, e só com os dois
+  decks a tocar — com o escravo parado (o fluxo de cuear), o SYNC acerta o tempo
+  e a fase alinha-se na mão.
+- `phaseCorrectionRatio` foi **removida** (verde nos testes, zero chamadores,
+  matematicamente incapaz do que prometia).
+
+Fica em aberto o mesmo da secção 22: hot cue persistente, fonte customizada,
+filtro e segunda saída PFL.

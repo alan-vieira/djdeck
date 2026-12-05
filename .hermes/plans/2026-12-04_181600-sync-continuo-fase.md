@@ -115,7 +115,30 @@ TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
 
 ---
 
-# Etapa B3 — contínuo + fase no `timerCallback`  ✅ FEITA (04249e8)
+# Etapa B3 — contínuo + fase no `timerCallback`  ⚠️ FEITA (04249e8), CORRIGIDA na v0.7.12 (ver B3')
+
+# Etapa B3' — C1: a razão por evento, a fase por seek, fora a deriva  ✅ FEITA (v0.7.12)
+
+Reportado pelo utilizador depois da v0.7.11: "o sync está a recalcular em
+relação ao master toda a hora, quando deveria apenas setar o mesmo número de
+BPM". A captura de ecrã (mestre a 128.48, escravo a 125.95) fechou o
+diagnóstico pela aritmética.
+
+**O que mudou:**
+
+- `DeckSyncController::syncRatioFor` volta a receber 3 argumentos (a razão é
+  só a razão); `phaseCorrectionRatio` e as suas constantes foram removidos.
+- `DeckSyncController::phaseAlignedPosition` (novo): a posição audível a que o
+  escravo vai — o inverso do deslocamento do `alignPhaseSeconds`.
+- `MainComponent::applySyncToSlave` aplica a razão e memoriza o par de BPM
+  aplicado; `MainComponent::alignPhaseWithMaster` faz o seek único, e só com os
+  dois a tocar.
+- O `timerCallback` aplica a razão só quando o par muda (evento, não quadro).
+- Os cliques de SYNC e MASTER chamam `alignPhaseWithMaster`.
+
+**A lição:** uma correcção de velocidade não fecha um erro de posição. Os dois
+motores têm latências diferentes e a diferença aparece sempre no erro — por
+isso a deriva saturada afastava em vez de aproximar. Fica no ROADMAP.
 
 **Files:**
 - Modify: `Source/MainComponent.cpp` (`timerCallback`)

@@ -5,6 +5,48 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.12] — 2026-12-04
+
+Correcção do **SYNC contínuo** entregue na v0.7.11. Reportado pelo utilizador:
+"o sync está a recalcular em relação ao master toda a hora, quando deveria
+apenas setar o mesmo número de BPM".
+
+### Corrigido
+
+- **O BPM do escravo já não foge do do mestre** (o sintoma: na captura do
+  utilizador, o mestre a 128,48 e o escravo a 125,95 — 2% abaixo). Causa: a
+  correcção de fase por **deriva** corrigia a *velocidade* com base num erro de
+  *posição*, e uma diferença de posição nunca se fecha com velocidade. O erro
+  era permanente: a latência do motor do escravo (key lock, ~150 ms) difere da
+  do mestre (vinyl, ~13 ms) e aparece na diferença das posições audíveis. A
+  correcção saturava nos seus ±2% e empurrava o BPM para baixo sem nunca
+  alinhar — confirmado pela aritmética da captura: `128,48/126,40 = 1,01646`,
+  `1,01646 − 0,02 = 0,99646`, e `126,40 × 0,99646 = 125,95`.
+- **A razão deixa de ser reescrita a cada quadro.** Agora aplica-se por
+  **evento**: só quando o par (BPM do mestre, BPM do escravo) muda — uma faixa
+  nova em qualquer dos decks ou um trim do mestre. Enquanto nada muda, o motor
+  fica quieto.
+
+### Alterado
+
+- **A fase alinha-se com um SEEK único**, no momento de ligar o SYNC, e só com
+  os dois decks a tocar. `DeckSyncController::phaseAlignedPosition` dá a
+  posição audível a que o escravo vai; `DeckPlayer::setAudiblePosition`
+  compensa a latência do motor, pelo que o áudio começa exactamente onde a
+  waveform aponta. O salto é no máximo meio beat. **Com o escravo parado** (o
+  fluxo clássico de cuear o ponto de entrada) não há seek: o SYNC acerta o
+  tempo e a fase alinha-se na mão, como no Serato.
+- **Removida a correcção de fase por deriva** (`phaseCorrectionRatio`) e as
+  suas constantes. Verde nos testes, zero chamadores de produção e matematicamente
+  incapaz de cumprir o que prometia: era código morto por via de um erro de
+  modelo, não por falta de ligação.
+
+### Gates
+
+Suite 286 casos / 131 015 asserções, zero falhas, em Debug e em Release e com
+`DJDECK_TEST_FORCE_SYNTHETIC=1`; zero avisos nos dois builds; `git diff --check`
+limpo. RED provado primeiro (a invariant "o BPM efectivo do escravo é o do
+mestre" falhava antes da correcção).
 ## [0.7.11] — 2026-12-04
 
 O **SYNC passa a ser contínuo** e o escravo entra **na fase** das batidas — e,

@@ -12,9 +12,17 @@
 //      o truncamento aconteceu, para o produto poder avisar.
 //   4. O alinhamento de fase: o deslocamento a aplicar ao escravo para o
 //      alinhar com o mestre, limitado a meio beat.
-//   5. A correcção de fase por DERIVA (`phaseCorrectionRatio`): a velocidade
-//      relativa com que o escravo entra na fase sem dar salto — o SYNC
-//      contínuo da v0.7.11.
+//   5. A razão do SYNC com o SYNC a mandar no tempo (`syncRatioFor`) e a
+//      posição a que o escravo vai para ficar na fase do mestre
+//      (`phaseAlignedPosition`, um SEEK único).
+//
+// NOTA (v0.7.12): a correcção de fase por DERIVA (`phaseCorrectionRatio`) foi
+// REMOVIDA. Ela corrigia a VELOCIDADE com base num erro de POSIÇÃO — e a
+// diferença constante de latência entre o motor do mestre (vinyl) e o do
+// escravo (key lock), medida nas posições audíveis, nunca se fecha com
+// velocidade. O resultado, medido no ecrã do utilizador: o escravo a 125.95
+// contra os 128.48 do mestre, porque a correcção saturada nos seus ±2%
+// empurrava o BPM para baixo. Uma posição só se fecha movendo-a.
 //
 // A matemática é testada aqui; quem a orquestra (o MainComponent) é a A5.
 //==============================================================================
@@ -164,200 +172,99 @@ TEST_CASE ("DeckSyncController: BPM desconhecido nao alinha nada",
 }
 
 //==============================================================================
-// B1: a correcção de fase por DERIVA.
+// C1: o ratio do SYNC poe o BPM efectivo do escravo EXACTAMENTE no do mestre.
 //
-// Alinhar a fase por salto (`setPosition`) ouve-se: é a mesma classe de defeito
-// de que o utilizador se queixou no key lock. A deriva fecha o desalinhamento
-// a uma velocidade relativa pequena, que se soma à razão do BPM.
-//==============================================================================
-TEST_CASE ("DeckSyncController: escravo adiantado abranda, atrasado acelera",
-           "[SyncMath]")
-{
-    // 120 BPM: batida = 0,5 s. offset de meia batida.
-    const auto adiantado = DeckSyncController::phaseCorrectionRatio (+0.25, 120.0, 8.0, 0.02);
-    const auto atrasado  = DeckSyncController::phaseCorrectionRatio (-0.25, 120.0, 8.0, 0.02);
-
-    REQUIRE (adiantado < 0.0);   // adiantado -> abrandar
-    REQUIRE (atrasado > 0.0);    // atrasado -> acelerar
-    REQUIRE (atrasado == Approx (-adiantado));
-}
-
-TEST_CASE ("DeckSyncController: dentro da banda morta nao se mexe",
-           "[SyncMath]")
-{
-    // 10 ms de desalinhamento nao se ouvem: mover o que está alinhado é pior
-    // que o desalinhamento.
-    REQUIRE (DeckSyncController::phaseCorrectionRatio (+0.005, 120.0, 8.0, 0.02)
-             == Approx (0.0).margin (1.0e-12));
-    REQUIRE (DeckSyncController::phaseCorrectionRatio (-0.005, 120.0, 8.0, 0.02)
-             == Approx (0.0).margin (1.0e-12));
-
-    // Exactamente no limite da banda morta: valor PEDIDO (a banda é inclusiva),
-    // não truncado.
-    REQUIRE (DeckSyncController::phaseCorrectionRatio (
-                 DeckSyncController::phaseDeadbandSeconds, 120.0, 8.0, 0.02)
-             == Approx (0.0).margin (1.0e-12));
-
-    // Um lado de fora da banda morta já corrige.
-    REQUIRE (DeckSyncController::phaseCorrectionRatio (
-                 DeckSyncController::phaseDeadbandSeconds * 2.0, 120.0, 8.0, 0.02)
-             != Approx (0.0).margin (1.0e-12));
-}
-
-TEST_CASE ("DeckSyncController: a correccao satura em ±maxRatio",
-           "[SyncMath]")
-{
-    // Um desalinhamento que pediria 50% de correcção: satura em maxRatio.
-    // O sinal segue a regra: offset POSITIVO (escravo adiantado) -> abrandar,
-    // logo a correcção é NEGATIVA.
-    const auto grande = DeckSyncController::phaseCorrectionRatio (+2.0, 120.0, 8.0, 0.02);
-    REQUIRE (grande == Approx (-0.02).margin (1.0e-12));
-
-    const auto grandeNegativo = DeckSyncController::phaseCorrectionRatio (-2.0, 120.0, 8.0, 0.02);
-    REQUIRE (grandeNegativo == Approx (0.02).margin (1.0e-12));
-}
-
-TEST_CASE ("DeckSyncController: a correccao segue a formula do catch-up",
-           "[SyncMath]")
-{
-    // 120 BPM: batida = 0,5 s. catch-up em 8 batidas = 4 s.
-    // Fechar 0,04 s de desalinhamento em 4 s -> 0,01 de velocidade relativa.
-    // O escravo está adiantado, por isso a correcção é negativa.
-    const auto dentro = DeckSyncController::phaseCorrectionRatio (+0.04, 120.0, 8.0, 0.02);
-    REQUIRE (dentro == Approx (-0.04 / 4.0).margin (1.0e-12));
-    REQUIRE (std::abs (dentro) < 0.02);   // não saturado
-
-    // Meio beat de desalinhamento a 120 BPM fecha-se em ~12,5 s a 2%:
-    // 0,25 / 0,02 = 12,5 s (a fórmula, não uma medição).
-    REQUIRE (0.25 / 0.02 == Approx (12.5).margin (1.0e-9));
-
-    // O mesmo desalinhamento com um catch-up mais curto corrige MAIS (e satura).
-    const auto curto = DeckSyncController::phaseCorrectionRatio (+0.04, 120.0, 1.0, 0.02);
-    REQUIRE (curto < dentro);
-    REQUIRE (curto == Approx (-0.02).margin (1.0e-12));   // saturado
-}
-
-TEST_CASE ("DeckSyncController: BPM desconhecido nao corrige a fase",
-           "[SyncMath]")
-{
-    REQUIRE (DeckSyncController::phaseCorrectionRatio (+0.25, 0.0, 8.0, 0.02)
-             == Approx (0.0).margin (1.0e-12));
-    REQUIRE (DeckSyncController::phaseCorrectionRatio (+0.25, -120.0, 8.0, 0.02)
-             == Approx (0.0).margin (1.0e-12));
-}
-
-
-//==============================================================================
-// B3: a razão COMPLETA que o escravo aplica num quadro de sync contínuo.
+// Este e' o RED do bug da v0.7.11: a correccao de fase por deriva era
+// alimentada com um ERRO DE POSICAO (a diferenca constante de latencia entre
+// o mestre em vinyl e o escravo em key lock, medida nas posicoes audiveis).
+// Uma correccao de VELOCIDADE nunca fecha um erro de posicao — por isso a
+// correccao saturava nos seus ±2% e empurrava o BPM do escravo 2% abaixo do
+// mestre, para sempre.
 //
-// `matchBpm` iguala o tempo; a fase entra por DERIVA somada à razão. Quem
-// chama por quadro é o `MainComponent` (30 Hz) — e quem decide TUDO é esta
-// função pura, para a decisão não ficar sem teste dentro da orquestração.
+// Medido no ecrã do utilizador: mestre a 128.48, escravo a 125.95, quando
+// devia estar a 128.48. A aritmetica confirmava: 128.48/126.40 = 1.01646,
+// 1.01646 - 0.02 = 0.99646, e 126.40 x 0.99646 = 125.95.
 //
-// E, com o SYNC ligado, o SYNC é quem manda no tempo (decisão do utilizador,
-// como no Serato/Rekordbox): o trim do escravo é compensado na BASE, por isso
-// as batidas não se separam quando o utilizador mexe no pitch.
+// A invariant: com o SYNC ligado, o BPM efectivo do escravo e' o do mestre.
 //==============================================================================
+TEST_CASE ("DeckSyncController: o ratio do sync poe o BPM do escravo no do mestre",
+           "[SyncMath]")
+{
+    // 126.40 no escravo, 128.48 no mestre (o mesmo par da captura).
+    const auto t = DeckSyncController::syncRatioFor (126.40, 0.0, 128.48);
+
+    REQUIRE (126.40 * t.ratio == Approx (128.48).margin (1.0e-9));
+    REQUIRE_FALSE (t.clamped);
+}
+
+TEST_CASE ("DeckSyncController: com trim, o BPM efectivo continua a ser o do mestre",
+           "[SyncMath]")
+{
+    // O SYNC manda no tempo: o trim do escravo e' compensado na base, por isso
+    // o que se OUVE e' o BPM do mestre, com ou sem trim.
+    const auto comTrim = DeckSyncController::syncRatioFor (126.40, 16.0, 128.48);
+
+    REQUIRE (126.40 * (1.0 + 0.16) * comTrim.ratio == Approx (128.48).margin (1.0e-9));
+}
+
 TEST_CASE ("DeckSyncController: sem BPM nao ha razao a aplicar", "[SyncMath]")
 {
-    const auto t = DeckSyncController::syncRatioFor (0.0, 0.0, 120.0, 1.0, 1.0, true);
+    const auto t = DeckSyncController::syncRatioFor (0.0, 0.0, 120.0);
     REQUIRE (t.ratio == Approx (1.0).margin (1.0e-12));
     REQUIRE_FALSE (t.clamped);
 
-    const auto s = DeckSyncController::syncRatioFor (120.0, 0.0, 0.0, 1.0, 1.0, true);
+    const auto s = DeckSyncController::syncRatioFor (120.0, 0.0, 0.0);
     REQUIRE (s.ratio == Approx (1.0).margin (1.0e-12));
     REQUIRE_FALSE (s.clamped);
 }
 
-TEST_CASE ("DeckSyncController: com a fase desligada a razao e' so o matchBpm",
+TEST_CASE ("DeckSyncController: o ratio e' estavel (a mesma entrada, o mesmo numero)",
            "[SyncMath]")
 {
-    // 128 escravo, 120 mestre: a razão é 120/128, e mais nada.
-    const auto t = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.0, 10.4, false);
-    REQUIRE (t.ratio == Approx (120.0 / 128.0).margin (1.0e-12));
-    REQUIRE_FALSE (t.clamped);
-}
+    // O sync NAO recalcula a cada quadro: o numero tem de ser o mesmo de
+    // frame para frame (e o motor nao pode levar uma escrita por frame).
+    const auto a = DeckSyncController::syncRatioFor (126.40, 0.0, 128.48);
+    const auto b = DeckSyncController::syncRatioFor (126.40, 0.0, 128.48);
 
-TEST_CASE ("DeckSyncController: a fase corrige a razao do lado certo",
-           "[SyncMath]")
-{
-    const auto base = DeckSyncController::matchBpm (128.0, 120.0).ratio;
-
-    // Escravo ADIANTADO (0,2 s a 120 BPM: dentro de MEIA batida, para a fase
-    // não virar): tem de abrandar -> razao MENOR.
-    const auto adiantado = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.2, 10.0, true);
-    REQUIRE (adiantado.ratio < base);
-
-    // Escravo ATRASADO (0,2 s): tem de acelerar -> razao MAIOR.
-    const auto atrasado = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.0, 10.2, true);
-    REQUIRE (atrasado.ratio > base);
-
-    // Dentro da banda morta nao se mexe: a razao fica exactamente a do
-    // matchBpm (mexer no que esta alinhado e pior que o desalinhamento).
-    const auto alinhado = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.0, 10.005, true);
-    REQUIRE (alinhado.ratio == Approx (base).margin (1.0e-12));
-
-    // E a fase VIRA a meia batida: 0,4 s de diferença é 0,8 de batida, que o
-    // alignPhaseSeconds reduz a -0,1 s — o escravo está atrasado em termos de
-    // batida, não adiantado. Um teste que lesse as posições sem a redução
-    // afirmaria o contrário do que a matemática faz.
-    const auto maisDeMeiaBatida = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.4, 10.0, true);
-    REQUIRE (maisDeMeiaBatida.ratio > base);
-}
-
-TEST_CASE ("DeckSyncController: a razao total e' matchBpm + correccao de fase",
-           "[SyncMath]")
-{
-    const auto base = DeckSyncController::matchBpm (128.0, 120.0).ratio;
-
-    // O desalinhamento que a fase corrige: 0,25 s a 120 BPM (meia batida).
-    const auto correccao = DeckSyncController::phaseCorrectionRatio (
-        DeckSyncController::alignPhaseSeconds (128.0, 120.0, 10.25, 10.0),
-        120.0,
-        DeckSyncController::phaseCatchUpBeats,
-        DeckSyncController::phaseMaxRatio);
-
-    const auto t = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.25, 10.0, true);
-
-    REQUIRE (t.ratio == Approx (base + correccao).margin (1.0e-12));
-    REQUIRE (t.ratio < base);   // e a correccao e' negativa (escravo adiantado)
-
-    // Limite do outro lado: quando o matchBpm ja saturou no limite do motor e
-    // a fase empurraria PARA ALEM dele, a razao total fica no limite — a
-    // truncadura passa a ser reportada, nunca silenciosa.
-    const auto saturado = DeckSyncController::syncRatioFor (10.0, 0.0, 120.0, 10.0, 10.25, true);
-    REQUIRE (saturado.clamped);
-    REQUIRE (saturado.ratio == Approx (DeckSyncController::maxRatio).margin (1.0e-12));
-}
-
-TEST_CASE ("DeckSyncController: com SYNC ligado o trim do escravo e' compensado",
-           "[SyncMath]")
-{
-    // O trim multiplica a BASE (DeckPlayer::applyCurrentSpeed), por isso quem
-    // manda no tempo e' o SYNC: a base desce pelo factor do trim e o tempo
-    // AUDIVEL continua a ser o do mestre. Sem isto, mexer no pitch do escravo
-    // afastava a faixa — e o sync tem de ser quem manda.
-    const auto semTrim = DeckSyncController::syncRatioFor (128.0, 0.0, 120.0, 10.0, 10.005, false);
-    const auto comTrim = DeckSyncController::syncRatioFor (128.0, 16.0, 120.0, 10.0, 10.005, false);
-
-    REQUIRE (comTrim.ratio == Approx (semTrim.ratio / 1.16).margin (1.0e-12));
-
-    // Um trim para o outro lado precisa de MAIS base (e a fase continua a
-    // corrigir do lado certo).
-    const auto trimNegativo = DeckSyncController::syncRatioFor (128.0, -16.0, 120.0, 10.2, 10.0, true);
-    REQUIRE (trimNegativo.ratio > comTrim.ratio);
-    REQUIRE_FALSE (trimNegativo.clamped);
+    REQUIRE (a.ratio == b.ratio);
 }
 
 TEST_CASE ("DeckSyncController: o trim pode levar a base ao limite do motor",
            "[SyncMath]")
 {
-    // Trim de -16% a pedir uma base acima de 2,0: a base é limitada e dito —
-    // a truncadura nunca é silenciosa (era o defeito da v0.7.8).
-    const auto t = DeckSyncController::syncRatioFor (10.0, -16.0, 120.0, 10.0, 10.005, false);
+    // Trim de -16% a pedir uma base acima de 2,0: a base e' limitada e dito —
+    // a truncadura nunca e' silenciosa (era o defeito da v0.7.8).
+    const auto t = DeckSyncController::syncRatioFor (10.0, -16.0, 120.0);
 
-    // 120/10 = 12 -> saturado em 2,0 pelo matchBpm; com o trim, 2,0/0,84 = 2,38
-    // -> fora do limite do motor.
     REQUIRE (t.clamped);
     REQUIRE (t.ratio == Approx (DeckSyncController::maxRatio).margin (1.0e-12));
+}
+
+//==============================================================================
+// A fase alinha-se com um SEEK unico, nao com uma correccao de velocidade.
+//
+// A posicao audivel a que o escravo tem de ir para ficar na fase do mestre.
+// A correccao de fase por DERIVA (phaseCorrectionRatio) saiu: um erro de
+// posicao so se fecha movendo a posicao. A deriva so conseguia impedir que
+// a fase se degradasse — e, com o erro de posicao constante da latencia entre
+// os motores, ela empurrava o BPM do escravo para longe do mestre.
+//==============================================================================
+TEST_CASE ("DeckSyncController: a posicao alinhada leva o escravo ao mestre",
+           "[SyncMath]")
+{
+    // O escravo 0,1 s atrasado (posicao 10.0, mestre 10.1) -> vai para 10.1.
+    const auto atrasado = DeckSyncController::phaseAlignedPosition (10.0, 120.0, 120.0, 10.1);
+    REQUIRE (atrasado == Approx (10.1).margin (1.0e-9));
+
+    // O escravo adiantado (posicao 10.1, mestre 10.0) -> vai para 10.0.
+    const auto adiantado = DeckSyncController::phaseAlignedPosition (10.1, 120.0, 120.0, 10.0);
+    REQUIRE (adiantado == Approx (10.0).margin (1.0e-9));
+
+    // Ja alinhado: fica onde esta.
+    const auto alinhado = DeckSyncController::phaseAlignedPosition (10.0, 120.0, 120.0, 10.0);
+    REQUIRE (alinhado == Approx (10.0).margin (1.0e-9));
+
+    // Um beat inteiro de diferenca e' o mesmo que zero: nao se mexe.
+    const auto umBeat = DeckSyncController::phaseAlignedPosition (9.5, 120.0, 120.0, 10.0);
+    REQUIRE (umBeat == Approx (9.5).margin (1.0e-9));
 }

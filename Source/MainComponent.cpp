@@ -3,6 +3,8 @@
 #include "LayoutConfig.hpp"
 #include "LibraryOpenReport.h"
 
+#include <cmath>   // std::abs: a banda morta do desalinhamento de fase
+
 //==============================================================================
 MainComponent::MainComponent()
     : deviceScanner (deviceManager)   // usa o AudioDeviceManager herdado de AudioAppComponent
@@ -197,7 +199,9 @@ MainComponent::MainComponent()
             if (deck == nullptr || other == nullptr)
                 return;
 
-            deck->getHeader().onSyncToggled = [this, deck, ownDeckId] (bool enabled)
+            // `other` tem de ser capturado: e' o mestre a quem o escravo se vai
+        // alinhar, e o lambda interno nao ve o parametro do `wireSync`.
+        deck->getHeader().onSyncToggled = [this, deck, other, ownDeckId] (bool enabled)
             {
                 if (enabled)
                 {
@@ -223,6 +227,11 @@ MainComponent::MainComponent()
                 }
 
                 applyMasterState();
+
+                // C1: ligar o SYNC acerta o tempo E alinha a fase — com um seek
+                // único, e só se os dois estiverem a tocar (ver o helper).
+                if (enabled && other != nullptr && deck != nullptr)
+                    alignPhaseWithMaster (deck, other);
             };
         };
 
@@ -237,10 +246,18 @@ MainComponent::MainComponent()
         if (deck == nullptr)
             return;
 
-        deck->getHeader().onMasterToggled = [this, deckId] (bool enabled)
+        deck->getHeader().onMasterToggled = [this, deck, deckId] (bool enabled)
         {
             masterState.setMaster (deckId, enabled);
             applyMasterState();
+
+            // C1: passar a seguir o mestre também alinha a fase (ver o
+            // `alignPhaseWithMaster`: pede os dois a tocar).
+            if (enabled && deck != nullptr)
+            {
+                auto* other = (deck == deck1.get()) ? deck2.get() : deck1.get();
+                alignPhaseWithMaster (deck, other);
+            }
         };
     };
 
@@ -368,17 +385,19 @@ MainComponent::~MainComponent()
 // aproximar do instante que o VU representa, nao o contrario.
 //==============================================================================
 //==============================================================================
-// B3: aplica o sync a um escravo concreto.
+// C1: aplica a RAZÃO a um escravo concreto — e só quando ela muda.
 //
-// E' a mesma computação no clique do SYNC/MASTER e em cada quadro do timer:
-// o sync é CONTÍNUO (sem isso, o escravo só seguia o mestre no clique —
-// carregar outra faixa no mestre deixava-o com a razão velha, e a fase nunca
-// era fechada).
+// O sync manda no tempo: o BPM efectivo do escravo passa a ser o do mestre
+// (`syncRatioFor` compensa o trim do escravo na base). A razão só é escrita
+// no motor quando o par (BPM do mestre, BPM do escravo) mudou — enquanto os
+// dois são iguais, reescrever 30 vezes por segundo é gasto e ruído, e foi
+// exactamente o defeito que o utilizador reportou: "o sync está a recalcular
+// em relação ao master toda a hora, quando deveria apenas setar o mesmo
+// número de BPM".
 //
-// A razão vem da matemática do sync (`matchBpm` + a fase por deriva) e o trim
-// do escravo é compensado na base: com o SYNC ligado, o SYNC é quem manda no
-// tempo (decisão do utilizador, como no Serato/Rekordbox). A fase só corre com
-// os dois decks a tocar — a deriva precisa de áudio a andar dos dois lados.
+// A FASE não se resolve aqui: uma diferença de posição só se fecha com um
+// seek (`alignPhaseWithMaster`).
+//==============================================================================
 void MainComponent::applySyncToSlave (DeckComponent* slave, DeckComponent* master)
 {
     if (slave == nullptr || master == nullptr)
@@ -390,15 +409,15 @@ void MainComponent::applySyncToSlave (DeckComponent* slave, DeckComponent* maste
     if (ownPlayer == nullptr || masterPlayer == nullptr)
         return;
 
-    const bool ambosTocando = ownPlayer->isPlaying() && masterPlayer->isPlaying();
+    const auto slaveBpm  = ownPlayer->getBpm();
+    const auto masterBpm = masterPlayer->getEffectiveBpm();
 
-    const auto target = DeckSyncController::syncRatioFor (
-        ownPlayer->getBpm(),
-        ownPlayer->getSpeedTrim(),
-        masterPlayer->getEffectiveBpm(),
-        ambosTocando ? ownPlayer->getAudiblePositionInSeconds() : 0.0,
-        ambosTocando ? masterPlayer->getAudiblePositionInSeconds() : 0.0,
-        ambosTocando);
+    lastSyncedSlaveBpm  = slaveBpm;
+    lastSyncedMasterBpm = masterBpm;
+
+    const auto target = DeckSyncController::syncRatioFor (slaveBpm,
+                                                          ownPlayer->getSpeedTrim(),
+                                                          masterBpm);
 
     if (target.clamped)
         juce::Logger::writeToLog ("djdeck: razao de sync truncada aos limites do motor: "
@@ -410,6 +429,58 @@ void MainComponent::applySyncToSlave (DeckComponent* slave, DeckComponent* maste
     // do timer repete isto 30 vezes por segundo).
     if (slave->isPitchSliderEnabled())
         slave->setSyncEngaged (true);
+}
+
+//==============================================================================
+// C1: alinha a FASE do escravo com a do mestre, com um SEEK único.
+//
+// A posição audível do escravo passa a ser a que o alinha com o mestre. O
+// salto é no máximo meio beat — aceite pelo utilizador como o preço de as
+// waveforms ficarem alinhadas.
+//
+// E porque a correcção por deriva foi removida: um erro de POSIÇÃO nunca se
+// fecha com VELOCIDADE. A latência do motor do escravo (key lock, ~150 ms)
+// difere da do mestre (vinyl, ~13 ms), e essa diferença permanente aparecia
+// no erro de posição — a deriva saturava nos seus ±2% e empurrava o BPM do
+// escravo 2% abaixo do mestre, sem nunca alinhar.
+//
+// Só alinha com OS DOIS A TOCAR: com o escravo parado (o fluxo clássico de
+// cuear o ponto de entrada), o seek moveria o sítio onde a faixa vai começar
+// — que é exactamente o que o utilizador preparou. Aí o SYNC acerta o tempo e
+// a fase alinha-se na mão, como no Serato.
+//==============================================================================
+void MainComponent::alignPhaseWithMaster (DeckComponent* slave, DeckComponent* master)
+{
+    if (slave == nullptr || master == nullptr)
+        return;
+
+    auto* ownPlayer    = slave->getPlayer();
+    auto* masterPlayer = master->getPlayer();
+
+    if (ownPlayer == nullptr || masterPlayer == nullptr)
+        return;
+
+    if (! (ownPlayer->isPlaying() && masterPlayer->isPlaying()))
+        return;
+
+    const auto ownAudible    = ownPlayer->getAudiblePositionInSeconds();
+    const auto masterAudible = masterPlayer->getAudiblePositionInSeconds();
+    const auto ownBpm        = ownPlayer->getBpm();
+    const auto masterBpm     = masterPlayer->getEffectiveBpm();
+
+    // Dentro da banda morta não se mexe: 10 ms de desalinhamento não se ouvem.
+    const auto offset = DeckSyncController::alignPhaseSeconds (ownBpm, masterBpm,
+                                                              ownAudible, masterAudible);
+
+    if (std::abs (offset) <= DeckSyncController::phaseDeadbandSeconds)
+        return;
+
+    // A razão primeiro: mudar a taxa muda a latência do motor, e o seek tem
+    // de compensar a latência do motor que fica a ser usado.
+    applySyncToSlave (slave, master);
+
+    ownPlayer->setAudiblePosition (DeckSyncController::phaseAlignedPosition (
+        ownAudible, ownBpm, masterBpm, masterAudible));
 }
 
 //==============================================================================
@@ -458,10 +529,11 @@ void MainComponent::applyMasterState()
 
 void MainComponent::timerCallback()
 {
-    // B3: o sync é CONTÍNUO — o quadro do timer (30 Hz) repete o que o clique
-    // do SYNC/MASTER faz. Sem isto, o escravo só seguia o mestre uma vez: se o
-    // mestre carregasse outra faixa (outro BPM), o escravo ficava com a razão
-    // velha, e a fase nunca era fechada.
+    // C1: o sync segue o mestre por EVENTO, não a cada quadro.
+    //
+    // O quadro continua a correr a 30 Hz — mas só aplica a razão quando o par
+    // (BPM do mestre, BPM do escravo) mudou: uma faixa nova em qualquer dos
+    // decks, ou um trim do mestre. Enquanto nada mudou, o motor fica quieto.
     const int masterId = masterState.getMasterDeck();
 
     if (masterId != 0)
@@ -469,9 +541,24 @@ void MainComponent::timerCallback()
         auto* masterDeck = (masterId == 1) ? deck1.get() : deck2.get();
         auto* slaveDeck  = (masterId == 1) ? deck2.get() : deck1.get();
 
-        applySyncToSlave (slaveDeck, masterDeck);
+        auto* masterPlayer = masterDeck->getPlayer();
+        auto* ownPlayer    = slaveDeck->getPlayer();
+
+        const auto masterBpm = masterPlayer != nullptr ? masterPlayer->getEffectiveBpm() : 0.0;
+        const auto slaveBpm  = ownPlayer    != nullptr ? ownPlayer->getBpm()          : 0.0;
+
+        if (masterBpm != lastSyncedMasterBpm || slaveBpm != lastSyncedSlaveBpm)
+            applySyncToSlave (slaveDeck, masterDeck);
     }
-    else if (deck1 != nullptr || deck2 != nullptr)
+    else if (lastSyncedMasterBpm != -1.0)
+    {
+        // Sem master, o par de referência deixa de valer: quando o sync voltar,
+        // tem de aplicar de novo (mesmo que os BPM sejam os mesmos).
+        lastSyncedMasterBpm = -1.0;
+        lastSyncedSlaveBpm  = -1.0;
+    }
+
+    if (deck1 != nullptr || deck2 != nullptr)
     {
         // Sem master, o pitch de cada deck volta a ser do utilizador.
         if (deck1 != nullptr && ! deck1->isPitchSliderEnabled())

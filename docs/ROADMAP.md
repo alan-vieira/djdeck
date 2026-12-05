@@ -65,16 +65,21 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 - [x] **SYNC e MASTER funcionais** — o escravo segue o mestre pelo
   `DeckSyncController` (matemática pura), sem o limite de ±16% que truncava o
   comando em silêncio. Ver `reports/auditoria-2026-11-30.md`, §6.3.
-- [x] **Sync contínuo + alinhamento de fase** — entregue na v0.7.11: o
-  escravo recalcula a razão a cada quadro do timer (30 Hz), por isso segue o
-  mestre quando ele muda de faixa, e entra na fase das batidas **por deriva**
-  (uma correcção proporcional somada à razão, com banda morta e saturação) em
-  vez de saltar com `setPosition`. Com o SYNC ligado, o SYNC é quem manda no
-  tempo: o pitch do escravo é compensado na base e o slider fica desactivado
-  enquanto o sync está ligado. Desligar o SYNC não dá tranco — o tempo audível
-  é congelado na base e o trim do utilizador continua onde estava.
+- [x] **Sync contínuo + alinhamento de fase** — entregue na v0.7.11 e
+  corrigido na v0.7.12: com o SYNC ligado, o BPM efectivo do escravo passa a ser
+  o do mestre e a razão só é aplicada **por evento** (quando o BPM do mestre ou
+  do escravo muda), não a cada quadro. A fase alinha-se com um **seek único** no
+  momento de ligar o SYNC, e só com os dois decks a tocar — com o escravo parado
+  o SYNC acerta o tempo e a fase alinha-se na mão, como no Serato. Com o SYNC
+  ligado, o SYNC é quem manda no tempo: o pitch do escravo é compensado na base
+  e o slider fica desactivado enquanto o sync está ligado. Desligar o SYNC não dá
+  tranco — o tempo audível é congelado na base e o trim continua onde estava.
   **Limitação conhecida:** a fase é alinhada pelas **posições**, o que pressupõe
   que ambas as grades começam em 0; não há marcador de *downbeat* persistido.
+  **Lição da v0.7.12:** a correcção da fase por *velocidade* (deriva) não
+  funciona — um erro de posição não se fecha com velocidade; a diferença
+  permanente da latência entre os dois motores (key lock ~150 ms, vinyl ~13 ms)
+  aparecia no erro e afastava o BPM em vez de aproximar.
 - [x] **Testes automatizados** — suíte com Catch2 v3.5.2 (`tests/`):
   `test_song.cpp`, `test_deckplayer.cpp`, `test_crossfader.cpp`,
   `test_waveform.cpp`, `test_bpm_detector.cpp` e `test_deckheader.cpp`.
@@ -194,6 +199,20 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Entregues da v0.7.12 (correcção do SYNC contínuo):**
+
+- [x] **O BPM do escravo é o do mestre** — a invariant pedida pelo utilizador
+  ("deveria apenas setar o mesmo número de BPM"), com teste que a fixa.
+- [x] **A razão aplica-se por evento** — só quando o BPM do mestre ou do escravo
+  muda; o motor deixa de levar uma escrita 30 vezes por segundo.
+- [x] **A fase alinha-se com um seek único** — `phaseAlignedPosition` +
+  `setAudiblePosition` (que compensa a latência do motor), no clique do SYNC, e
+  só com os dois a tocar.
+- [x] **Removida a correcção de fase por deriva** (`phaseCorrectionRatio`): verde
+  nos testes, zero chamadores em produção e matematicamente incapaz de fechar um
+  erro de posição.
+- [x] Versão 0.7.12 / `versionNumber = 712` em `CMakeLists.txt` e `Source/Main.cpp`.
 
 **Entregues da v0.7.11 (SYNC contínuo + alinhamento de fase):**
 
