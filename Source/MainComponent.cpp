@@ -2,6 +2,7 @@
 #include "SettingsDialog.h"
 #include "LayoutConfig.hpp"
 #include "LibraryOpenReport.h"
+#include "WaveformEnvelope.h"
 
 #include <cmath>   // std::abs: a banda morta do desalinhamento de fase
 
@@ -237,6 +238,49 @@ MainComponent::MainComponent()
 
         wireSync (deck1.get(), deck2.get(), 1);
         wireSync (deck2.get(), deck1.get(), 2);
+
+    // C3: o snap da grade ao envelope. O editor de grade pede; quem tem o
+    // envelope e' aqui (o banco tem os picos persistidos pela analise).
+    auto wireSnap = [this] (DeckComponent* deck, int deckIndex)
+    {
+        if (deck == nullptr)
+            return;
+
+        deck->onSnapRequested = [this, deck, deckIndex] (bool alignToAttack)
+        {
+            const auto trackId = deckTrackIds[deckIndex];
+
+            if (trackId < 0 || deck == nullptr)
+                return;
+
+            // O nivel MAIS FINO que a analise persiste (1024 samples por
+            // ponto = 23,2 ms a 44,1 kHz). O de 2048 e' o dobro, grosseiro.
+            juce::MemoryBlock peaks;
+
+            if (! loadPersistedPeaks (trackId, peaks, 1024))
+                return;
+
+            juce::Array<float> envelope;
+            double secondsPerPoint = 0.0;
+
+            if (! buildEnvelopeFromPeaks (peaks, envelope, secondsPerPoint))
+                return;
+
+            if (envelope.isEmpty())
+                return;
+
+            // O editor pede pelo ATAQUE; a funcao canonica alinha ao PICO
+            // quando `alignToPeak` e true — sao o mesmo interruptor, com nomes
+            // diferentes em cada ponta.
+            deck->snapActiveGridToEnvelope (envelope.getRawDataPointer(),
+                                            envelope.size(),
+                                            secondsPerPoint,
+                                            ! alignToAttack);
+        };
+    };
+
+    wireSnap (deck1.get(), 0);
+    wireSnap (deck2.get(), 1);
 
     // M1: MASTER define quem e o master (ver o plano de Key Lock/sync).
     // O botao existia e disparava `onMasterToggled`, mas NINGUEM recebia o
@@ -603,17 +647,21 @@ void MainComponent::timerCallback()
 // O nivel 2048 e o nativo da big waveform; o 1024 e o nativo da mini
 // waveform e o unico que a analise persiste hoje. Preferimos o 2048 e
 // caimos para o 1024 — a big waveform aceita-o como fallback.
-bool MainComponent::loadPersistedPeaks (juce::int64 trackId, juce::MemoryBlock& blobOut) const
+bool MainComponent::loadPersistedPeaks (juce::int64 trackId, juce::MemoryBlock& blobOut,
+                                        int preferLevel) const
 {
     blobOut.reset();
 
     if (trackId < 0)
         return false;
 
-    if (libraryDb.loadWaveformLevels (trackId, 2048, blobOut))
+    // O nivel pedido primeiro; o outro como fallback.
+    const auto outro = (preferLevel == 2048) ? 1024 : 2048;
+
+    if (libraryDb.loadWaveformLevels (trackId, preferLevel, blobOut))
         return true;
 
-    return libraryDb.loadWaveformLevels (trackId, 1024, blobOut);
+    return libraryDb.loadWaveformLevels (trackId, outro, blobOut);
 }
 
 //==============================================================================

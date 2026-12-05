@@ -137,6 +137,13 @@ public:
     // cruas não bastam (a âncora vai de 0,045 s a 4,5 s nas faixas reais).
     const BeatGrid& getActiveGrid() const { return activeGrid; }
 
+    // C3: alinha a grade ATIVA ao envelope do audio (um deslocamento global,
+    // pela mediana das diferencas — ver snapGridToEnvelope). Se a grade mexeu,
+    // aplica e publica pelo MESMO caminho do nudge: `applyBeatGrid` + o
+    // callback que o owner persiste. Se nao mexeu, nao faz nada.
+    void snapActiveGridToEnvelope (const float* envelope, int numEnvelopeSamples,
+                                   double secondsPerEnvelopeSample, bool alignToPeak);
+
     // Task 9, Step 4: carrega os picos JA PERSISTIDOS no banco.
     //
     // `blob` e o conteudo de AudioThumbnail::saveTo() ("jatm") lido de
@@ -151,7 +158,12 @@ public:
     // de picos persistidos (pode estar vazio). O MainComponent usa ambos
     // para pintar a big waveform do topo sem decodificar o arquivo.
     std::function<void (int deckId, const juce::URL&, const BeatGrid&,
-                        const juce::MemoryBlock&)> onTrackLoaded;
+                          const juce::MemoryBlock& peaks)> onTrackLoaded;
+
+    // Pedido do editor de grade: alinhar a grade ao envelope do audio
+    // (ataque ou pico). Quem tem o envelope e' o owner (o MainComponent, que
+    // ve o banco); quem aplica e' o deck (que tem a grade).
+    std::function<void (bool alignToAttack)> onSnapRequested;
 
     // Drop de arquivo do sistema operacional. Se definido, o MainComponent
     // resolve a faixa na biblioteca e carrega com metadata + grade ativa;

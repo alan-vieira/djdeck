@@ -42,6 +42,32 @@ struct BeatGrid
     bool isValid() const;
 };
 
+// Alinha a grade ao envelope do áudio, por DESLOCAMENTO GLOBAL.
+//
+// A fase não se mede pelo 0 do ficheiro: mede-se pelo primeiro pico da grade.
+// E o primeiro pico detectado pelo modelo raramente coincide com o ataque
+// real — medido em 17 faixas reais da biblioteca, as batidas da grade estão
+// cerca de 12 ms ANTES dos picos do envelope (mediana −12,4 ms).
+//
+// `alignToPeak` escolhe o que se persegue: o MÁXIMO do envelope (o pico) ou a
+// SUBA (o ataque). O deslocamento é a MEDIANA das diferenças — robusta a
+// batidas erradas uma a uma — e a grade inteira desloca (a estrutura não
+// muda). `searchWindowMs` limita a busca.
+//
+// O envelope de nível 1024 tem 23,2 ms por ponto (1024 samples a 44,1 kHz):
+// este snap alinha o desvio SISTEMÁTICO, mas não dá para milissegundos —
+// para isso é preciso um envelope mais fino ou o ajuste manual.
+//
+// Sem envelope, sem grade ou sem diferenças: não mexe em nada.
+// O envelope e' um ponteiro e uma contagem (e nao um `juce::AudioBuffer`)
+// para a grade nao arrastar o modulo de audio: e' uma funcao pura sobre um
+// array de floats.
+void snapGridToEnvelope (BeatGrid& grid,
+                         const float* envelope, int numEnvelopeSamples,
+                         double secondsPerEnvelopeSample,
+                         bool alignToPeak,
+                         juce::int64 searchWindowMs = 60);
+
 // O instante (em segundos) do PRIMEIRO PICO da grade — a âncora da fase.
 //
 // A fase de um deck mede-se a partir daqui, nunca a partir do 0 do ficheiro:

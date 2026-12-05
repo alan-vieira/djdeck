@@ -6,9 +6,13 @@
 #include "LayoutConfig.hpp"
 
 #include <juce_core/juce_core.h>
+#include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
 #include <cmath>
+#include <vector>
+
+using Catch::Approx;
 #include <cstring>
 
 namespace
@@ -1027,4 +1031,153 @@ TEST_CASE("Editor de grade tem botao X que pede o fechamento",
     juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
 
     REQUIRE (closes == 1);
+}
+
+//==============================================================================
+// C3: o snap da grade ao envelope (pico / ataque).
+//
+// A medicao nas 17 faixas reais da biblioteca deu um desvio SISTEMATICO de
+// -12,4 ms entre as batidas da grade e os picos do envelope: a grade marca a
+// batida um pouco antes do ataque. O snap alinha o conjunto pelo valor
+// MEDIANO dos desvios — robusto a batidas erradas uma a uma.
+//
+// O envelope de nivel 1024 tem 23,2 ms por ponto (1024 samples a 44,1 kHz),
+// por isso o snap alinha o sistematico mas nao da para milissegundos: o
+// ajuste fino e' da mao.
+//==============================================================================
+namespace
+{
+    // Envelope com um transiente: um pico (gaussiano) em `t0` e um ATAQUE (um
+    // degrau) 10 ms antes. O degrau e' o que distingue "a subida" do "o
+    // máximo": a gaussiana sozinha tem a subida repartida por ~30 samples e
+    // nao se distingue do pico.
+    std::vector<float> makeEnvelopeWithTransient (double sampleRate,
+                                                  double t0,
+                                                  int numSamples)
+    {
+        std::vector<float> env (static_cast<size_t> (numSamples), 0.0f);
+
+        const auto pico    = static_cast<int> (t0 * sampleRate);
+        const auto ataque  = static_cast<int> ((t0 - 0.010) * sampleRate);
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const auto dist = std::abs (i - pico);
+            env[static_cast<size_t> (i)] = static_cast<float> (
+                std::exp (-std::pow (dist / 30.0, 2.0)));
+        }
+
+        // O degrau do ataque (por cima da gaussiana).
+        env[static_cast<size_t> (ataque)] = 0.5f;
+
+        return env;
+    }
+
+    // Grade linear de 128 BPM com as batidas deslocadas `deltaMs` dos picos.
+    BeatGrid makeGridShiftedFrom (double bpm, double firstBeatSeconds,
+                                   double deltaMs, int numBeats)
+    {
+        BeatGrid grid;
+        grid.mode = BeatGridMode::linear;
+        grid.source = BeatGridSource::detected;
+        grid.bpm = bpm;
+        grid.confidence = 0.9;
+        grid.firstDownbeatMs = juce::roundToInt (firstBeatSeconds * 1000.0);
+        grid.downbeatFlags.ensureStorageAllocated (numBeats);
+
+        const auto periodMs = 60000.0 / bpm;
+
+        for (int i = 0; i < numBeats; ++i)
+        {
+            const auto t = firstBeatSeconds * 1000.0 + i * periodMs + deltaMs;
+            grid.beatTimesMs.add (juce::roundToInt (t));
+            grid.downbeatFlags.add (i % 4 == 0);
+        }
+
+        return grid;
+    }
+}
+
+TEST_CASE ("BeatGrid: o snap ao pico alinha a grade nos transientes", "[BeatGrid][Snap]")
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr double t0 = 1.0;      // o primeiro pico
+    constexpr double bpm = 128.0;
+    const auto period = 60.0 / bpm;
+
+    const auto env = makeEnvelopeWithTransient (sampleRate, t0, 44100);
+    const auto secPerSample = 1.0 / sampleRate;
+
+    // A grade está 30 ms ANTES dos picos.
+    auto grid = makeGridShiftedFrom (bpm, t0, -30.0, 16);
+
+    snapGridToEnvelope (grid, env.data(), static_cast<int> (env.size()),
+                        secPerSample, true);
+
+    // A primeira batida tem de ficar no pico (a 30 ms do sitio onde estava).
+    REQUIRE (grid.beatTimesMs.getUnchecked (0) == Approx (t0 * 1000.0).margin (1.0));
+    REQUIRE (grid.source == BeatGridSource::userEdited);
+
+    // E a grade inteira desloca (a estrutura nao muda): a segunda batida
+    // continua um periodo depois.
+    const auto periodo = grid.beatTimesMs.getUnchecked (1) - grid.beatTimesMs.getUnchecked (0);
+    REQUIRE (periodo == Approx (60000.0 / bpm).margin (1.0));
+}
+
+TEST_CASE ("BeatGrid: o snap ao ataque prefere a subida", "[BeatGrid][Snap]")
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr double t0 = 1.0;
+    constexpr double bpm = 128.0;
+
+    const auto env = makeEnvelopeWithTransient (sampleRate, t0, 44100);
+    const auto secPerSample = 1.0 / sampleRate;
+
+    auto grid = makeGridShiftedFrom (bpm, t0 - 0.010, 0.0, 16);
+
+    // Alinhar ao ATAQUE: a subida e' 10 ms antes do pico.
+    snapGridToEnvelope (grid, env.data(), static_cast<int> (env.size()),
+                        secPerSample, false);
+
+    const auto primeiro = grid.beatTimesMs.getUnchecked (0) / 1000.0;
+    REQUIRE (primeiro == Approx (t0 - 0.010).margin (0.002));
+    REQUIRE (primeiro < t0);   // o ataque e' ANTES do pico
+}
+
+TEST_CASE ("BeatGrid: o snap e' robusto a uma batida errada", "[BeatGrid][Snap]")
+{
+    constexpr double sampleRate = 44100.0;
+    constexpr double t0 = 1.0;
+    constexpr double bpm = 128.0;
+
+    const auto env = makeEnvelopeWithTransient (sampleRate, t0, 44100);
+    const auto secPerSample = 1.0 / sampleRate;
+
+    auto grid = makeGridShiftedFrom (bpm, t0, -30.0, 16);
+
+    // Uma batida errada (deslocada 40 ms): a mediana ignora o outlier.
+    grid.beatTimesMs.setUnchecked (3, grid.beatTimesMs.getUnchecked (3) + 40);
+
+    snapGridToEnvelope (grid, env.data(), static_cast<int> (env.size()),
+                        secPerSample, true);
+
+    REQUIRE (grid.beatTimesMs.getUnchecked (0) == Approx (t0 * 1000.0).margin (1.0));
+}
+
+TEST_CASE ("BeatGrid: o snap nao mexe sem envelope ou sem grade", "[BeatGrid][Snap]")
+{
+    std::vector<float> env (100, 0.0f);
+
+    auto grid = makeGridShiftedFrom (128.0, 1.0, -30.0, 8);
+    const auto antes = grid.beatTimesMs;
+
+    // Envelope vazio: a grade fica como estava.
+    snapGridToEnvelope (grid, nullptr, 0, 1.0 / 44100.0, true);
+    REQUIRE (grid.beatTimesMs == antes);
+
+    // Grade invalida: idem.
+    BeatGrid invalida;
+    snapGridToEnvelope (invalida, env.data(), static_cast<int> (env.size()),
+                        1.0 / 44100.0, true);
+    REQUIRE_FALSE (invalida.isValid());
 }

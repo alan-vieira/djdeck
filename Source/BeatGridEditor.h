@@ -35,6 +35,11 @@ public:
     std::function<void (double)> onDownbeatSet;
     std::function<void()> onClose;
 
+    // Pede o snap da grade ao envelope do audio: `true` alinha ao ATAQUE (a
+    // subida), `false` ao PICO (o maximo). Quem pode (o owner) e' que tem o
+    // envelope — o editor nao o tem.
+    std::function<void (bool alignToAttack)> onSnapRequested;
+
     // Acoes DJUCED — publicas e testaveis sem GUI (R6 do plano).
     void nudge (int deltaMs);
     void doubleBpm();
@@ -55,6 +60,8 @@ private:
     juce::TextButton bpmHalf     { u8"BPM/2" };
     juce::TextButton bpmDouble   { u8"BPMx2" };
     juce::TextButton modeButton  { u8"Linear" };
+    juce::TextButton snapAttack  { u8"Ataque" };
+    juce::TextButton snapPeak    { u8"Pico" };
     juce::TextButton closeButton { u8"X" };
     juce::Label titleLabel;
 

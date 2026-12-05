@@ -16,11 +16,18 @@ BeatGridEditor::BeatGridEditor()
     addAndMakeVisible (closeButton);
 
     for (auto* b : { &nudgeBack10, &nudgeBack1, &nudgeFwd1, &nudgeFwd10,
-                     &bpmHalf, &bpmDouble, &modeButton })
+                     &bpmHalf, &bpmDouble, &modeButton,
+                     &snapAttack, &snapPeak })
     {
         b->addListener (this);
         addAndMakeVisible (b);
     }
+
+    // O snap alinha a grade ao audio: ao ATAQUE (a subida) ou ao PICO (o
+    // maximo do envelope). Quem executa e' o owner — e' ele que tem o
+    // envelope persistido da analise.
+    snapAttack.setTooltip (u8"Alinear a grade ao ataque do audio");
+    snapPeak.setTooltip (u8"Alinear a grade ao pico do audio");
 }
 
 juce::String BeatGridEditor::getModeLabel() const
@@ -36,10 +43,11 @@ void BeatGridEditor::resized()
     titleLabel.setBounds (titleRow);
 
     auto row = area.removeFromTop (24);
-    const int n = 7;
+    const int n = 9;
     const int w = row.getWidth() / n;
     for (auto* b : { &nudgeBack10, &nudgeBack1, &nudgeFwd1, &nudgeFwd10,
-                     &bpmHalf, &bpmDouble, &modeButton })
+                     &bpmHalf, &bpmDouble, &modeButton,
+                     &snapAttack, &snapPeak })
     {
         b->setBounds (row.removeFromLeft (w).reduced (1));
     }
@@ -68,6 +76,16 @@ void BeatGridEditor::buttonClicked (juce::Button* button)
     else if (button == &bpmHalf) halfBpm();
     else if (button == &bpmDouble) doubleBpm();
     else if (button == &modeButton) toggleMode();
+    else if (button == &snapAttack)
+    {
+        if (onSnapRequested)
+            onSnapRequested (true);
+    }
+    else if (button == &snapPeak)
+    {
+        if (onSnapRequested)
+            onSnapRequested (false);
+    }
 
     modeButton.setButtonText (getModeLabel());
 }

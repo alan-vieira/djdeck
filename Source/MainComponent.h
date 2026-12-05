@@ -132,7 +132,8 @@ private:
     // Tenta primeiro o nivel 2048 (nativo da big waveform) e cai para o
     // 1024 (o unico que a analise persiste hoje, e o nativo da mini
     // waveform). Devolve false se a faixa nao tem picos persistidos.
-    [[nodiscard]] bool loadPersistedPeaks (juce::int64 trackId, juce::MemoryBlock& blobOut) const;
+    [[nodiscard]]    bool loadPersistedPeaks (juce::int64 trackId, juce::MemoryBlock& blobOut,
+                                int preferLevel = 2048) const;
 
     // Task 9: id da faixa atualmente carregada em cada deck (-1 = nenhuma).
     // Usado pelo callback de resultado tardio para saber a que deck

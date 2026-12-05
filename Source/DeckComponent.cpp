@@ -194,6 +194,13 @@ DeckComponent::DeckComponent (int deckId,
     };
     gridEditor->onGridChanged = publishGrid;
 
+    // C3: o pedido de snap vem do editor de grade; o envelope e' do owner.
+    gridEditor->onSnapRequested = [safeThis] (bool alignToAttack)
+    {
+        if (safeThis->onSnapRequested != nullptr)
+            safeThis->onSnapRequested (alignToAttack);
+    };
+
     // Botao X dentro do painel: fecha o editor e sincroniza o botao GRID.
     gridEditor->onClose = [safeThis]
     {
@@ -894,6 +901,32 @@ void DeckComponent::applyLateBpm (double bpm)
 void DeckComponent::applyLateGrid (const BeatGrid& grid)
 {
     applyBeatGrid (grid);
+}
+
+//==============================================================================
+void DeckComponent::snapActiveGridToEnvelope (const float* envelope,
+                                              int numEnvelopeSamples,
+                                              double secondsPerEnvelopeSample,
+                                              bool alignToPeak)
+{
+    if (! activeGrid.isValid() || envelope == nullptr || numEnvelopeSamples <= 0
+        || secondsPerEnvelopeSample <= 0.0)
+        return;
+
+    auto candidate = activeGrid;
+    snapGridToEnvelope (candidate, envelope, numEnvelopeSamples,
+                        secondsPerEnvelopeSample, alignToPeak);
+
+    // A mediana das diferencas pode nao mexer nada (a grade ja estava
+    // alinhada): nesse caso nao ha revisao para publicar.
+    if (candidate.beatTimesMs == activeGrid.beatTimesMs)
+        return;
+
+    activeGrid = candidate;
+    applyBeatGrid (activeGrid);
+
+    if (onGridEdited != nullptr && currentTrackId >= 0)
+        onGridEdited (id, currentTrackId, activeGrid);
 }
 
 //==============================================================================

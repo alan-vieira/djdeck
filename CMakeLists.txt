@@ -407,6 +407,10 @@ if (DJDECK_ENABLE_TESTS)
         # O detector de BPM por analise de audio (usa juce::dsp::FFT).
         Source/BpmDetector.cpp
 
+        # C3: o envelope de magnitude derivado dos picos persistidos (o snap
+        # da grade ao ataque/pico).
+        Source/WaveformEnvelope.cpp
+
         # A1: motor de tempo (Key Lock) — wrapper do Signalsmith Stretch.
         Source/TimeStretchAudioSource.cpp
 

@@ -293,6 +293,83 @@ juce::Array<BeatMarker> BeatGrid::toMarkers() const
 }
 
 //==============================================================================
+void snapGridToEnvelope (BeatGrid& grid,
+                         const float* envelope, int numEnvelopeSamples,
+                         double secondsPerEnvelopeSample,
+                         bool alignToPeak,
+                         juce::int64 searchWindowMs)
+{
+    if (! grid.isValid() || envelope == nullptr || numEnvelopeSamples <= 0
+        || secondsPerEnvelopeSample <= 0.0 || searchWindowMs <= 0)
+        return;
+
+    const auto* e = envelope;
+    const auto n = numEnvelopeSamples;
+    const auto windowSeconds = (searchWindowMs / 1000.0) / secondsPerEnvelopeSample;
+
+    juce::Array<double> deltas;
+
+    for (const auto t : grid.beatTimesMs)
+    {
+        const auto idx = (t / 1000.0) / secondsPerEnvelopeSample;
+        const auto lo = static_cast<int> (juce::jmax (0.0, std::floor (idx - windowSeconds)));
+        const auto hi = static_cast<int> (juce::jmin (static_cast<double> (n - 1),
+                                                       std::ceil (idx + windowSeconds)));
+
+        if (hi <= lo)
+            continue;
+
+        auto best = static_cast<int> (juce::jlimit (static_cast<double> (lo),
+                                                     static_cast<double> (hi), idx));
+
+        if (alignToPeak)
+        {
+            // O MAXIMO do envelope (o pico).
+            float bestVal = e[best];
+
+            for (int i = lo; i <= hi; ++i)
+                if (e[i] > bestVal)
+                {
+                    bestVal = e[i];
+                    best = i;
+                }
+        }
+        else
+        {
+            // A SUBA (o ataque): a maior subida de energia na janela.
+            float bestRise = -1.0f;
+
+            for (int i = juce::jmax (1, lo); i <= hi; ++i)
+                if (const auto rise = e[i] - e[i - 1]; rise > bestRise)
+                {
+                    bestRise = rise;
+                    best = i;
+                }
+        }
+
+        const auto deltaMs = static_cast<double> (best) * secondsPerEnvelopeSample * 1000.0
+                             - static_cast<double> (t);
+
+        if (std::abs (deltaMs) <= static_cast<double> (searchWindowMs))
+            deltas.add (deltaMs);
+    }
+
+    if (deltas.isEmpty())
+        return;
+
+    // A MEDIANA: robusta a batidas erradas uma a uma.
+    std::sort (deltas.begin(), deltas.end());
+
+    const auto count = deltas.size();
+    const auto mediana = (count % 2 == 1)
+        ? deltas[count / 2]
+        : 0.5 * (deltas[count / 2 - 1] + deltas[count / 2]);
+
+    nudgeGrid (grid, static_cast<juce::int64> (std::llround (mediana)));
+    grid.source = BeatGridSource::userEdited;
+}
+
+//==============================================================================
 double beatGridAnchorSeconds (const BeatGrid& grid)
 {
     if (! grid.isValid())
