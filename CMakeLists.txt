@@ -511,3 +511,42 @@ if (DJDECK_ENABLE_TESTS)
             # `djdeck_tests` nao regenerava o header.
             djdeck_layout_codegen()
         endif()
+
+        # ---------------------------------------------------------------------
+        # Sonda de diagnostico dos dispositivos (PFL / MIDI).
+        #
+        # Nao e' parte do produto: e' uma consola que lista os dispositivos de
+        # audio e MIDI da maquina e escuta o MIDI durante N segundos. E' como
+        # se leem as mensagens exactas de uma controladora (para um layout
+        # fixo do modelo) sem as adivinhar.
+        #
+        # A sonda VIVE em Source/Scratch/, que o .gitignore exclui — e' uma
+        # ferramenta LOCAL, por decisao do repo. Por isso o target so existe se
+        # o ficheiro estiver no disco: num clone limpo o configure tem de
+        # continuar a passar (sem esta guarda, quebraria com
+        # "Cannot find source file").
+        # ---------------------------------------------------------------------
+        if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Source/Scratch/device_probe.cpp")
+            juce_add_console_app(djdeck_device_probe
+                PRODUCT_NAME "djdeck-device-probe")
+
+            target_sources(djdeck_device_probe PRIVATE
+                Source/Scratch/device_probe.cpp)
+
+            target_link_libraries(djdeck_device_probe PRIVATE
+                juce::juce_audio_devices
+                juce::juce_audio_basics
+                juce::juce_core
+                juce::juce_events
+                juce::juce_gui_basics
+                juce::juce_graphics
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_warning_flags)
+
+            target_compile_definitions(djdeck_device_probe PRIVATE
+                JUCE_MODAL_LOOPS_PERMITTED=1)
+
+            # O target so existe localmente: um aviso deixa isso claro no
+            # configure, para ninguem procurar dele num clone.
+            message (STATUS "djdeck: sonda de dispositivos (Source/Scratch) activa — nao versionada")
+        endif()
