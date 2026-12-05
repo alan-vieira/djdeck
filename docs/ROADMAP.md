@@ -80,6 +80,15 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
   funciona — um erro de posição não se fecha com velocidade; a diferença
   permanente da latência entre os dois motores (key lock ~150 ms, vinyl ~13 ms)
   aparecia no erro e afastava o BPM em vez de aproximar.
+- [x] **Detecção e edição de grade** — a análise (Beat This! `small0`) dá a
+  grade em ms, o editor de grade (botão GRID no deck) tem nudge ±1/±10 ms,
+  ×2/÷2, Linear/Dynamic, clique na mini waveform para o downbeat e — desde a
+  **v0.7.13** — snap ao envelope do áudio pelos botões `Ataque` e `Pico`
+  (medido: a grade ficava 12,4 ms antes dos picos; o snap corrige o sistemático
+  pela mediana das diferenças). **Limitação:** o envelope persistido é de nível
+  1024 (23,2 ms por ponto a 44,1 kHz), pelo que o snap alinha o sistemático e
+  **não** o milímetro — para isso é preciso um nível mais fino ou o áudio, e o
+  ajuste fino continua a ser da mão (±1 ms).
 - [x] **Testes automatizados** — suíte com Catch2 v3.5.2 (`tests/`):
   `test_song.cpp`, `test_deckplayer.cpp`, `test_crossfader.cpp`,
   `test_waveform.cpp`, `test_bpm_detector.cpp` e `test_deckheader.cpp`.
@@ -199,6 +208,16 @@ O fluxo roda em `AnalysisService` (uma worker, conexão SQLite própria) e
 publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
+
+**Entregues da v0.7.13 (fase pelo primeiro pico + snap da grade):**
+
+- [x] **A fase do SYNC mede-se pelo primeiro pico da grade** (`beatGridAnchorSeconds`
+      + `alignPhaseToGrid`) — a âncora vai de 0,045 s a 4,5 s em 17 faixas reais,
+      e só 1 está em 0. A limitação que o ROADMAP registava fica resolvida.
+- [x] **Snap da grade ao envelope** — `snapGridToEnvelope` (mediana das
+      diferenças) + `buildEnvelopeFromPeaks` (o envelope derivado dos pares
+      min/max do "jatm") + os botões `Ataque`/`Pico` no editor de grade.
+- [x] Versão 0.7.13 / `versionNumber = 713` em `CMakeLists.txt` e `Source/Main.cpp`.
 
 **Entregues da v0.7.12 (correcção do SYNC contínuo):**
 

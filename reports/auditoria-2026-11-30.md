@@ -771,3 +771,62 @@ fechar, saturada para sempre.
 
 Fica em aberto o mesmo da secção 22: hot cue persistente, fonte customizada,
 filtro e segunda saída PFL.
+
+## 24. Estado depois da v0.7.13 (fase pelo primeiro pico + snap da grade, 2026-12-04)
+
+Duas correcções, ambas a partir da mesma investigação: **medir** nas faixas
+reais em vez de raciocinar sobre o código.
+
+### Como se mediu
+
+17 faixas da biblioteca, decodificando o blob da grade (codec DJBG v1) e o blob
+dos picos (formato "jatm" do `AudioThumbnail`: pares `int8 min/max` por canal e
+por ponto) e comparando cada batida da grade com o pico mais próximo do
+envelope. A tabela completa está no commit; a soma é esta:
+
+| | |
+|---|---|
+| âncora da grade (primeiro pico) | 0,045 s … **4,5 s** — **só 1 das 17 a tem em 0** |
+| desvio sistemático grade↔picos | **−12,4 ms** (a mediana; a gama −47 ms a +12 ms) |
+| dispersão por batida | ~40 ms — **a quantização** do envelope (1024 samples/ponto = 23,2 ms) |
+
+### O que o utilizador reportou e o que a medição confirmou
+
+Com Out Of Control como master e Pump Up The Jam como sync, "alinhei os beats e
+as grades não permaneceram alinhadas". A âncora da primeira é **0,120 s** e a da
+segunda **0,289 s** — a diferença de **169 ms** é o erro que o alinhamento pelas
+posições comete. E "não permaneceram" tem a segunda causa, já corrigida na
+v0.7.12: a correcção por deriva empurrava sem parar.
+
+Fica resolvida a limitação que o ROADMAP registava desde a v0.7.11 ("a fase é
+alinhada pelas posições, o que pressupõe que ambas as grades começam em 0").
+
+### O que ficou (a proposta do Qwen, revista)
+
+A proposta (snap ao envelope pela mediana, ataque vs. pico, o caminho de
+persistência existente) foi verificada contra o código antes de ser aceite, e
+duas premissas não se sustentavam:
+
+- **os picos persistidos não são um envelope** — são os pares `int8 min/max` do
+  "jatm". O envelope deriva-se (`max(|min|,|max|)` por ponto) e a contagem de
+  pontos vem do blob (`point_count`). E 1 dos 17 blobs tem o último ponto
+  incompleto, o que o descodificador tem de tolerar.
+- **o envelope de nível 1024 não dá milissegundos** — 23,2 ms por ponto. O snap
+  alinha o desvio **sistemático** (os −12 ms, que estão acima do ruído); para
+  ±1 ms é preciso um nível mais fino (256 → 5,8 ms) ou o áudio.
+
+E o arrasto contínuo do grid na waveform **não cabe** na big waveform: ela
+mostra a faixa inteira (~200 ms por px) e `setWindowSeconds` nunca é chamado (o
+default é 30 s → ~20 ms por px). O arrasto pertence à mini waveform, que é a
+vista ampliada do deck.
+
+### Fica em aberto
+
+O mesmo da secção 23 (hot cue, fonte, filtro, PFL) mais:
+
+- **o arrasto/fino na mini waveform** — o ajuste em tempo real e a roda para
+  ±1 ms, no sitio onde a resolução permite (a mini, não a big);
+- **um nível de picos mais fino** (256) se se quiser snap ao milímetro;
+- **o `BPM×2`/`÷2` e o downbeat persistem**, mas a fase ainda pressupõe que o
+  primeiro pico detectado é o pico musical — um downbeat errado continua a
+  desalinhar tudo com a precisão certa.

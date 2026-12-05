@@ -167,7 +167,28 @@ isso a deriva saturada afastava em vez de aproximar. Fica no ROADMAP.
 
 ---
 
-# Etapa B4 — Documentação e release  ✅ FEITA (v0.7.11)
+# Etapa C1/C2/C3 — correcção da fase e snap da grade  ✅ FEITA (v0.7.13)
+
+Reportado pelo utilizador: "o sync está a recalcular em relação ao master toda a
+hora" (v0.7.12) e, depois, "alinhei os beats e as grades não permaneceram
+alinhadas" (v0.7.13).
+
+**C2 — a fase mede-se pelo primeiro pico da grade.** Medido em 17 faixas reais
+(decodificando a grade DJBG e os picos "jatm"): a âncora vai de 0,045 s a 4,5 s
+e só 1 está em 0. `beatGridAnchorSeconds` + `alignPhaseToGrid` medem o erro na
+fase das BATIDAS; a limitação que o ROADMAP registava fica resolvida.
+
+**C3 — snap da grade ao envelope.** `snapGridToEnvelope` (mediana das
+diferenças, ataque ou pico) + `buildEnvelopeFromPeaks` (o envelope derivado dos
+pares min/max do "jatm") + os botões `Ataque`/`Pico` no editor de grade. A
+proposta (do Qwen) revista: os picos NÃO são um envelope e o nível 1024 (23,2 ms
+por ponto) não dá milissegundos.
+
+**Fica para depois:** o arrasto/fino na MINI waveform (não na big: a faixa
+inteira não tem resolução) e um nível de picos mais fino (256) se se quiser snap
+ao milímetro.
+
+# Etapa B4 — Documentação e release  ✅ FEITA (v0.7.12)
 
 **Files:**
 - Modify: `CHANGELOG.md`, `README.md`, `docs/ROADMAP.md`, `docs/DOCUMENTACAO_LAYOUT_UI.md`

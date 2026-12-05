@@ -5,6 +5,53 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.13] — 2026-12-04
+
+Duas correcções, ambas a partir da **medição nas faixas reais**: a fase do SYNC
+media-se pelo **primeiro pico** da grade, e a própria grade ganhou um snap ao
+áudio.
+
+### Corrigido
+
+- **A fase do SYNC media-se pelo primeiro pico da grade, não pelo 0 do
+  ficheiro.** Reportado pelo utilizador (Out Of Control como master, Pump Up
+  The Jam como sync: "alinhei os beats e as grades não permaneceram
+  alinhadas"). Medição nas 17 faixas da biblioteca, descodificando a grade e os
+  picos persistidos: **só 1 das 17 tem a âncora em 0** — a âncora vai de 0,045 s
+  a 4,5 s. Nas duas faixas do relato a diferença é **169 ms**, exactamente o que
+  a fase errava. `alignPhaseToGrid` mede o erro na fase das **batidas**; com
+  âncora desconhecida cai ao comportamento antigo.
+- **O beat deixa de ser medido a partir do 0** — `beatGridAnchorSeconds` dá a
+  âncora (o downbeat; senão o primeiro beat).
+
+### Adicionado
+
+- **Snap da grade ao envelope** (`snapGridToEnvelope`, canónica) — desloca a
+  grade inteira pela **mediana** das diferenças entre cada batida e o pico/ataque
+  mais próximo. Medido: a grade está **12,4 ms antes** dos picos (mediana sobre
+  as 17 faixas; a gama foi −47 ms a +12 ms).
+- **Botões `Ataque` e `Pico`** no editor de grade (o mesmo caminho do nudge e do
+  ×2/÷2: o editor pede, o deck aplica e publica, o MainComponent dá o envelope
+  do banco).
+- **`buildEnvelopeFromPeaks`** — deriva o envelope de magnitude dos picos
+  persistidos. Os picos **não são um envelope**: são os pares `int8 min/max` do
+  formato "jatm" do `AudioThumbnail`.
+
+### Notas
+
+- **O snap alinha o sistemático, não o milímetro**: o envelope de nível 1024
+  (samples_per_point = 1024) tem **23,2 ms por ponto** a 44,1 kHz. Para
+  milissegundos seria preciso um nível mais fino (256 → 5,8 ms) ou o áudio; o
+  ajuste fino continua a ser da mão (os botões ±1 ms).
+- **Fica para depois:** o arrasto contínuo do grid na waveform. Na big waveform
+  não dá (a faixa inteira, ~200 ms por px, e `setWindowSeconds` nunca é
+  chamado) — pertence à mini waveform, que é a vista ampliada do deck.
+
+### Gates
+
+Suite 294 casos / 131 033 asserções, zero falhas, em Debug e em Release e com
+`DJDECK_TEST_FORCE_SYNTHETIC=1`; suite duas vezes em Debug; zero avisos nos dois
+builds; configure com testes OFF a sair com 0; `git diff --check` limpo.
 ## [0.7.12] — 2026-12-04
 
 Correcção do **SYNC contínuo** entregue na v0.7.11. Reportado pelo utilizador:
