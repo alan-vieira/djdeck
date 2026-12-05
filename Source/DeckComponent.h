@@ -190,6 +190,13 @@ public:
     double getEffectiveBpm() const { return jogWheel.getEffectiveBpm(); }
     void setPitchPercent (double percent);
 
+    // O pitch pedido pelo JOG (o anel de pitch). E' um TRIM: NAO escreve a
+    // base — a base e' do sync (ou 1.0). Escrever a base aqui aplicava o
+    // pitch DUAS vezes (base × trim) e destruia a razao que o sync tinha
+    // escrito — o deck ficava com o tempo errado E o jog a mostrar o valor
+    // antigo.
+    void applyJogPitch (double percent);
+
     //==========================================================================
     // A5: o caminho do comando EXTERNO (o sync).
     //

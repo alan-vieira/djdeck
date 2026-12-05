@@ -600,7 +600,18 @@ void MainComponent::timerCallback()
         const auto masterBpm = masterPlayer != nullptr ? masterPlayer->getEffectiveBpm() : 0.0;
         const auto slaveBpm  = ownPlayer    != nullptr ? ownPlayer->getBpm()          : 0.0;
 
-        if (masterBpm != lastSyncedMasterBpm || slaveBpm != lastSyncedSlaveBpm)
+        // A razao tem de ser RE-DERIVADA, nao escrita uma vez. O trim do
+        // escravo multiplica a base, e a compensacao que o `syncRatioFor` faz
+        // e' uma fotografia do trim no momento da escrita: se o trim mudar
+        // depois, o tempo efectivo foge do mestre sem que nada de pelo.
+        // (Foi o que produziu os 0,2% — 130,60 contra 130,86 — que viram na
+        // captura: 0,119 s por minuto, uma batida numa faixa de 4 minutos.)
+        const auto slaveEffectiveBpm  = ownPlayer    != nullptr ? ownPlayer->getEffectiveBpm()    : 0.0;
+        const auto masterEffectiveBpm = masterPlayer != nullptr ? masterPlayer->getEffectiveBpm() : 0.0;
+
+        if (DeckSyncController::needsRatioUpdate (masterBpm, slaveBpm,
+                                                   lastSyncedMasterBpm, lastSyncedSlaveBpm,
+                                                   slaveEffectiveBpm, masterEffectiveBpm))
             applySyncToSlave (slaveDeck, masterDeck);
     }
     else if (lastSyncedMasterBpm != -1.0)
@@ -613,11 +624,20 @@ void MainComponent::timerCallback()
 
     if (deck1 != nullptr || deck2 != nullptr)
     {
-        // Sem master, o pitch de cada deck volta a ser do utilizador.
-        if (deck1 != nullptr && ! deck1->isPitchSliderEnabled())
+        // O pitch e' do utilizador em TODO o deck que nao e' escravo de um
+        // sync.
+        //
+        // DEFECTO CORRIGIDO (v0.7.14): a versao anterior re-activava o slider
+        // de qualquer deck que estivesse desactivado — 30 vezes por segundo,
+        // sem perguntar QUEM era o dono. O sync desactivava o slider do
+        // escravo (correcto) e o timer re-activava-o logo a seguir: o pitch
+        // ficava vivo enquanto o sync mandava no tempo. Um toque no slider
+        // mexia no trim, o trim multiplicava a base do sync, e o tempo do
+        // escravo derivava do mestre sem que nada de pelo.
+        if (deck1 != nullptr && DeckSyncController::pitchOwnedByUser (masterId, 1))
             deck1->setSyncEngaged (false);
 
-        if (deck2 != nullptr && ! deck2->isPitchSliderEnabled())
+        if (deck2 != nullptr && DeckSyncController::pitchOwnedByUser (masterId, 2))
             deck2->setSyncEngaged (false);
     }
 

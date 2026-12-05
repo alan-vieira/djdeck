@@ -94,12 +94,7 @@ DeckComponent::DeckComponent (int deckId,
     // de reproducao; caso contrario o disco e o audio divergem.
     jogWheel.onPitchChanged = [this] (float percent)
     {
-        if (percent < -16.0f || percent > 16.0f)
-            return;
-
-        pitchSlider.setValue (static_cast<double> (percent));
-        if (player != nullptr)
-            player->setSpeed (1.0 + static_cast<double> (percent) / 100.0);
+        applyJogPitch (static_cast<double> (percent));
     };
 
     // ---- Beat jump: move em fracoes de batida ----
@@ -517,6 +512,24 @@ void DeckComponent::setPitchPercent (double percent)
 {
     // O listener do slider aplica a velocidade ao player e atualiza o jog.
     pitchSlider.setValue (juce::jlimit (-16.0, 16.0, percent));
+}
+
+//==============================================================================
+void DeckComponent::applyJogPitch (double percent)
+{
+    if (percent < -16.0 || percent > 16.0)
+        return;
+
+    // O slider e' a UNICA fonte do trim: o seu listener aplica-o ao player
+    // (como multiplicador da base) e actualiza o jog.
+    //
+    // O jog NAO escreve a base. O caminho antigo escrevia as duas coisas — o
+    // slider punha o trim E o jog punha a base = 1 + pct/100 — e o pitch era
+    // aplicado DUAS vezes (base × trim): um toque de +1% no jog tocava a
+    // +2,01%, e com o sync ligado destruia a razao que o sync tinha escrito
+    // (o deck ficava a 125,9 em vez de 130,86, com o jog a mostrar o valor
+    // antigo).
+    pitchSlider.setValue (percent);
 }
 
 //==============================================================================

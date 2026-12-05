@@ -183,6 +183,51 @@ TEST_CASE ("Sync: o botao SYNC do cabecalho chega ao callback, ligado e desligad
 
 
 //==============================================================================
+// v0.7.14: o pitch do JOG aplica-se UMA vez.
+//
+// O caminho antigo escrevia as duas coisas: o slider punha o trim E o jog
+// punha a base = 1 + pct/100. O pitch era aplicado DUAS vezes (base × trim):
+// um toque de +1% no jog tocava a +2,01%. E, com o sync ligado, o base
+// escrevia por cima da razao que o sync tinha escrito — o deck ficava com o
+// tempo errado e o jog a mostrar o valor antigo.
+//==============================================================================
+TEST_CASE ("Sync: o pitch do jog aplica-se UMA vez (nao base x trim)",
+           "[SyncWiring]")
+{
+    DeckFixture fixture;
+    fixture.player.setBpm (126.40);
+
+    fixture.deck.applyJogPitch (1.0);
+    pumpMessageThread (400);
+
+    // +1% de pitch — e nao +2,01%.
+    REQUIRE (fixture.player.getEffectiveBpm() == Approx (126.40 * 1.01).margin (0.001));
+}
+
+//==============================================================================
+TEST_CASE ("Sync: o pitch do jog nao destroi a razao do sync", "[SyncWiring]")
+{
+    DeckFixture fixture;
+    fixture.player.setBpm (126.40);
+
+    // A razao que o sync escreve (130,86 / 126,40).
+    fixture.deck.applySpeedRatio (1.035285, true);
+
+    // O utilizador mexe no pitch do jog.
+    fixture.deck.applyJogPitch (-0.20);
+    pumpMessageThread (400);
+
+    // A base do sync intacta: o pitch e' um trim POR CIMA dela.
+    //
+    // `getSpeed()` devolve o TOTAL (base × trim), nao a base. Com o caminho
+    // antigo, o jog escrevia a base = 0,998 e o total ficava 0,998 × 0,998
+    // = 0,996 — e o deck tocava a 125,9 em vez de 130,86.
+    REQUIRE (fixture.player.getSpeed() == Approx (1.035285 * 0.998).margin (0.000001));
+    REQUIRE (fixture.player.getEffectiveBpm()
+             == Approx (126.40 * 1.035285 * 0.998).margin (0.001));
+}
+
+//==============================================================================
 // B3: com o SYNC ligado, o pitch do escravo deixa de comandar o tempo.
 //
 // O sync manda no tempo (decisão do utilizador, como no Serato/Rekordbox): o

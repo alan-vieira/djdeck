@@ -121,4 +121,39 @@ public:
                                     double masterPositionSeconds,
                                     double slaveGridAnchorSeconds,
                                     double masterGridAnchorSeconds);
+
+    //==========================================================================
+    // O escravo precisa de reescrever a razão?
+    //
+    // Duas condições, e as duas importam:
+    //
+    //  - o par (BPM do mestre, BPM do escravo) mudou: faixa nova, trim do
+    //    mestre, grade editada;
+    //  - o BPM EFECTIVO do escravo deixou de coincidir com o do mestre.
+    //
+    // A segunda fecha o buraco do TRIM. O trim multiplica a base do escravo
+    // (`DeckPlayer::applyCurrentSpeed`: base × (1 + trim/100)), e a
+    // compensação que o `syncRatioFor` faz é uma FOTOGRAFIA do trim no
+    // momento da escrita. Se o trim mudar depois, o tempo efectivo foge do
+    // mestre sem que nada dê pelo — foi o que produziu os 0,2% (130,60 contra
+    // 130,86) que apareceram na captura: 0,119 s por minuto, uma batida
+    // inteira numa faixa de 4 minutos.
+    //
+    // Com esta condição, a razão é RE-DERIVADA (não escrita uma vez), como no
+    // Mixxx: o `rate_ratio` do seguidor é reposto sempre que o líder muda.
+    static bool needsRatioUpdate (double masterBpm, double slaveBpm,
+                                  double lastMasterBpm, double lastSlaveBpm,
+                                  double slaveEffectiveBpm,
+                                  double masterEffectiveBpm,
+                                  double toleranceBpm = 0.01);
+
+    //==========================================================================
+    // O slider de pitch deste deck é do utilizador?
+    //
+    // Só o escravo de um sync perde o pitch: com o sync ligado, quem manda
+    // no tempo é o sync (e o trim é compensado na base). Todo o resto — sem
+    // mestre, ou o próprio mestre — é do utilizador.
+    //
+    // `masterDeckId`: 0 = sem mestre, 1 = deck 1, 2 = deck 2.
+    static bool pitchOwnedByUser (int masterDeckId, int deckId);
 };

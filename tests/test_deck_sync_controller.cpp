@@ -84,6 +84,72 @@ TEST_CASE ("DeckSyncController: BPM desconhecido nao produz razao",
 }
 
 //==============================================================================
+//==============================================================================
+// v0.7.14: a razao tem de ser RE-DERIVADA, nao escrita uma vez.
+//
+// O trim multiplica a base do escravo, e a compensacao do `syncRatioFor` e'
+// uma fotografia do trim no momento da escrita. Se o trim mudar depois, o
+// tempo efectivo foge do mestre sem que nada de pelo — foi o que produziu
+// os 0,2% (130,60 contra 130,86) que apareceram na captura.
+//==============================================================================
+TEST_CASE ("DeckSyncController: a razao re-deriva-se quando o tempo efectivo foge",
+           "[SyncMath]")
+{
+    // O par de BPMs NAO mudou (a mesma faixa, o mesmo mestre), mas o tempo
+    // efectivo do escravo fugiu: o trim mudou depois de a razao ser escrita.
+    REQUIRE (DeckSyncController::needsRatioUpdate (130.86, 126.40,
+                                                   130.86, 126.40,
+                                                   130.60, 130.86));
+
+    // Dentro da tolerancia: nao ha nada a fazer (o motor fica quieto).
+    REQUIRE_FALSE (DeckSyncController::needsRatioUpdate (130.86, 126.40,
+                                                          130.86, 126.40,
+                                                          130.86, 130.86));
+
+    // O par mudou (faixa nova, trim do mestre): re-derivar.
+    REQUIRE (DeckSyncController::needsRatioUpdate (130.86, 126.40,
+                                                   130.86, 126.00,
+                                                   130.86, 130.86));
+
+    // Sem BPM nenhum: nao ha o que comparar.
+    REQUIRE_FALSE (DeckSyncController::needsRatioUpdate (130.86, 126.40,
+                                                          130.86, 126.40,
+                                                          0.0, 0.0));
+}
+
+//==============================================================================
+// A invariante que o re-assert restaura: com QUALQUER trim, o tempo
+// efectivo do escravo e' o do mestre. E' o que fecha os 0,2%.
+//==============================================================================
+TEST_CASE ("DeckSyncController: com qualquer trim, o tempo efectivo e' o do mestre",
+           "[SyncMath]")
+{
+    for (const auto trim : { -16.0, -0.2, 0.0, 3.5, 16.0 })
+    {
+        const auto target = DeckSyncController::syncRatioFor (126.40, trim, 130.86);
+        const auto effective = 126.40 * target.ratio * (1.0 + trim / 100.0);
+
+        REQUIRE (effective == Approx (130.86).margin (0.001));
+    }
+}
+
+//==============================================================================
+// O pitch e' do utilizador em todo o deck que nao e' escravo de um sync.
+// (O defeito: o timer re-activava o slider do ESCRAVO 30 vezes por segundo.)
+//==============================================================================
+TEST_CASE ("DeckSyncController: o pitch e' do utilizador so fora do escravo",
+           "[SyncMath]")
+{
+    REQUIRE (DeckSyncController::pitchOwnedByUser (0, 1));   // sem mestre
+    REQUIRE (DeckSyncController::pitchOwnedByUser (0, 2));
+
+    REQUIRE (DeckSyncController::pitchOwnedByUser (1, 1));   // o mestre e' o deck 1
+    REQUIRE_FALSE (DeckSyncController::pitchOwnedByUser (1, 2));  // o deck 2 e' escravo
+
+    REQUIRE_FALSE (DeckSyncController::pitchOwnedByUser (2, 1));
+    REQUIRE (DeckSyncController::pitchOwnedByUser (2, 2));
+}
+
 TEST_CASE ("DeckSyncController: a razao e' truncada aos limites do motor",
            "[SyncMath]")
 {

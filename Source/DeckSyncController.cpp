@@ -99,6 +99,37 @@ double DeckSyncController::alignPhaseToGrid (double slaveBpm, double masterBpm,
 }
 
 //==============================================================================
+bool DeckSyncController::needsRatioUpdate (double masterBpm, double slaveBpm,
+                                           double lastMasterBpm, double lastSlaveBpm,
+                                           double slaveEffectiveBpm,
+                                           double masterEffectiveBpm,
+                                           double toleranceBpm)
+{
+    // O par de BPMs mudou: faixa nova, trim do mestre, grade editada.
+    if (masterBpm != lastMasterBpm || slaveBpm != lastSlaveBpm)
+        return true;
+
+    // O tempo EFECTIVO do escravo fugou do mestre. É aqui que o trim entra:
+    // ele multiplica a base, e a base foi escrita com a compensação de um
+    // trim anterior.
+    if (masterEffectiveBpm <= 0.0 || slaveEffectiveBpm <= 0.0)
+        return false;
+
+    return std::abs (slaveEffectiveBpm - masterEffectiveBpm) > toleranceBpm;
+}
+
+//==============================================================================
+bool DeckSyncController::pitchOwnedByUser (int masterDeckId, int deckId)
+{
+    // Sem mestre: o pitch é de todos.
+    if (masterDeckId == 0)
+        return true;
+
+    // O mestre: o pitch é dele (o sync é que o escravo segue).
+    return masterDeckId == deckId;
+}
+
+//==============================================================================
 SyncRatio DeckSyncController::matchBpm (double slaveBpm, double masterBpm)
 {
     if (slaveBpm <= 0.0 || masterBpm <= 0.0)
