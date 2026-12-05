@@ -830,3 +830,55 @@ O mesmo da secção 23 (hot cue, fonte, filtro, PFL) mais:
 - **o `BPM×2`/`÷2` e o downbeat persistem**, mas a fase ainda pressupõe que o
   primeiro pico detectado é o pico musical — um downbeat errado continua a
   desalinhar tudo com a precisão certa.
+
+## 25. Estado depois da v0.7.14 (o escravo não deriva do mestre, 2026-12-05)
+
+### O que a captura provou
+
+O utilizador fechou a v0.7.13 com uma captura: Deck 1 (mestre) a 130,86 BPM
+e Deck 2 (escravo) a **130,60 com pitch −0,20%**. A conta fecha exactamente:
+
+```
+130,60 ÷ 130,86 = 0,998          ← o trim de −0,20% por cima da razão do sync
+match.ratio puro = 1,035285      ← o que a base tinha
+× 0,998 → 1,033214 → 126,40 × 1,033214 = 130,60   ✓ a captura
+```
+
+0,2% de erro de tempo = **0,119 s por minuto** = **1,06 batidas** numa faixa
+de 4 minutos. Era o "as grades não permaneceram alinhadas" — uma deriva, não
+um offset.
+
+### Os três defeitos (e como se provaram)
+
+| # | Defeito | Como se provou |
+|---|---|---|
+| 1 | O timer re-activava o slider de pitch do **escravo** 30×/s (a cauda do `timerCallback` re-activava qualquer slider desactivado, sem perguntar quem era o dono) — o sync desactivava-o e o timer re-activava-o logo a seguir | `DeckSyncController::pitchOwnedByUser` (função pura) + teste |
+| 2 | A razão era escrita **uma vez**: a compensação do trim era uma fotografia, e o trim (multiplicador livre da base) podia mudar depois sem que o gatilho do sync dés pelo | `DeckSyncController::needsRatioUpdate` (função pura) + teste |
+| 3 | O pitch do **jog** era aplicado **duas vezes** (o slider punha o trim, o jog punha a base): +1% no jog tocava a +2,01%, e com o sync ligado destruía a razão | `DeckComponent::applyJogPitch` + dois testes ao nível do deck |
+
+**RED provado**: com o código antigo restaurado, 4 asserções falham (a
+re-derivação da razão, a propriedade do slider, e as duas do pitch do jog).
+
+### O que o Mixxx faz (e o que fica de fora)
+
+- `synccontrol.cpp:271` — o `rate_ratio` do seguidor é reposto sempre que o
+  líder muda: **derivado**, não escrito uma vez (é o defeito 2, corrigido).
+- `bpmcontrol.cpp:574-650` — o servo de fase (`calcSyncAdjustment`): erro em
+  **fração de batida**, banda morta de 1%, proporcional 0,7, tecto ±5%.
+- `bpmcontrol.cpp:481` — `shortestPercentageChange`: o erro nunca luta através
+  de meia batida.
+- `bpmcontrol.cpp:600-607` — o toque do utilizador no pitch vira
+  `m_dUserOffset` (um **alvo de fase**), não uma quebra do sync.
+
+O servo de fase **fica de fora** desta release, e a razão está escrita no
+ROADMAP: no djdeck a fase alinha-se com um seek único e, com os BPMs iguais,
+o erro de fase é **constante** (não cresce) — o servo só é preciso para
+*recuperar* a fase depois de um seek, sem um salto audível. É o próximo passo.
+
+### Gates
+
+299 casos / 131 051 asserções, zero falhas, Debug duas vezes + sintético;
+Release (testes) verde; zero avisos nos dois builds; `git diff --check` limpo.
+O link do binário Release do app ficou bloqueado pelo `djdeck.exe` que o
+utilizador tinha aberto — todo o código Release compilou e linkou (o target
+dos testes linka todo o `Source/` excepto `Main.cpp`, que não mudou).

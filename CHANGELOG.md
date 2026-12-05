@@ -5,6 +5,56 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.14] — 2026-12-05
+
+O escravo do sync **derivava do mestre** sem que nada de pelo. Medido na
+captura do utilizador: Deck 1 (mestre) a 130,86 BPM e Deck 2 (escravo) a
+**130,60 com pitch −0,20%** — a conta fecha exactamente (130,60 ÷ 130,86 =
+0,998), e 0,2% de erro de tempo são **0,119 s por minuto**, ou seja **1,06
+batidas numa faixa de 4 minutos**. Era o "as grades não permaneceram
+alinhadas".
+
+### Corrigido
+
+- **O slider de pitch do escravo ficava vivo.** O timer re-activava o slider
+  de qualquer deck que estivesse desactivado, 30 vezes por segundo, sem
+  perguntar quem era o dono: o sync desactivava o slider do escravo (o sync
+  manda no tempo) e o timer re-activava-o logo a seguir. Um toque no slider
+  mexia no trim, e o trim multiplicava a base do sync. Agora a regra é uma
+  função pura (`DeckSyncController::pitchOwnedByUser`): o pitch é do utilizador
+  em todo o deck que **não** é escravo de um sync.
+- **A razão passa a ser re-derivada, não escrita uma vez.** A compensação do
+  trim (que divide a razão pelo factor do trim) era uma *fotografia* do trim
+  no momento da escrita; se o trim mudasse depois, o tempo efectivo fugia do
+  mestre sem que o gatilho do sync — que só olhava para o par de BPMs — dés
+  pelo. Agora `needsRatioUpdate` pede uma nova escrita quando o par de BPMs
+  muda **ou** quando o BPM efectivo do escravo deixou de coincidir com o do
+  mestre. É o que o Mixxx faz (`synccontrol.cpp:271`: o `rate_ratio` do
+  seguidor é reposto sempre que o líder muda).
+- **O pitch do jog era aplicado duas vezes.** O caminho antigo punha o trim
+  (no slider) **e** a base (no jog): o pitch ficava `base × trim`, e um toque
+  de +1% no jog tocava a +2,01% — com o sync ligado, destruía a razão que o
+  sync tinha escrito e o deck ficava com o tempo errado enquanto o jog
+  mostrava o valor antigo. O jog escreve agora só o trim.
+
+### Testes
+
+RED primeiro (com o código antigo, 4 asserções falham): a re-derivação da
+razão, a propriedade do slider, e as duas do pitch do jog. A invariante nova
+fica num teste: **com qualquer trim** (−16, −0,2, 0, +3,5, +16%), o tempo
+efectivo do escravo é o do mestre.
+
+Suite: 299 casos / 131 051 asserções, zero falhas.
+
+### Notas
+
+- **Fica em aberto:** o servo de fase contínuo do Mixxx (`calcSyncAdjustment`,
+  `bpmcontrol.cpp:574`) — uma correcção limitada à *fração de batida*, com
+  banda morta de 1% de batida e tecto de ±5%. No djdeck a fase alinha-se com
+  um seek único e, com os BPMs iguais, o erro é constante (não cresce), por
+  isso não é a causa do que se viu. Fica como o próximo passo para recuperar
+  a fase sem um salto audível depois de um seek.
+
 ## [0.7.13] — 2026-12-04
 
 Duas correcções, ambas a partir da **medição nas faixas reais**: a fase do SYNC

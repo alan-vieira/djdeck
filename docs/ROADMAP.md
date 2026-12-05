@@ -209,6 +209,23 @@ publica o resultado na message thread. A faixa é decodificada **uma vez por
 job**, em blocos sequenciais — nunca carregada inteira em memória. O cache
 evita re-inferência de análise válida após reabrir o app.
 
+**Entregues da v0.7.14 (o escravo não deriva do mestre):**
+
+- [x] **O slider de pitch do escravo fica morto enquanto o sync manda no
+      tempo** — o timer re-activava-o 30 vezes por segundo sem perguntar quem
+      era o dono (`DeckSyncController::pitchOwnedByUser`).
+- [x] **A razão é re-derivada, não escrita uma vez** — a compensação do trim
+      deixou de ser uma fotografia (`DeckSyncController::needsRatioUpdate`); o
+      invariante "o tempo efetivo do escravo é o do mestre, com qualquer trim"
+      fica num teste.
+- [x] **O pitch do jog aplica-se uma vez** (o caminho antigo punha o trim *e*
+      a base: +1% no jog tocava a +2,01%).
+- [ ] **O servo de fase contínuo** (o `calcSyncAdjustment` do Mixxx): uma
+      correcção limitada à fração de batida, com banda morta de 1% de batida e
+      tecto de ±5%. No djdeck a fase alinha-se com um seek único e, com os
+      BPMs iguais, o erro é constante — por isso não é a causa do que se viu.
+      Fica para recuperar a fase depois de um seek, sem um salto audível.
+
 **Entregues da v0.7.13 (fase pelo primeiro pico + snap da grade):**
 
 - [x] **A fase do SYNC mede-se pelo primeiro pico da grade** (`beatGridAnchorSeconds`

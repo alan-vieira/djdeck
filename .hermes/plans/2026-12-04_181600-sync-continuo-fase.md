@@ -167,6 +167,18 @@ isso a deriva saturada afastava em vez de aproximar. Fica no ROADMAP.
 
 ---
 
+# Etapa D — o escravo não deriva do mestre  ✅ FEITA (v0.7.14)
+
+A captura do utilizador (mestre 130,86 / escravo 130,60 com pitch −0,20%)
+fechou o diagnóstico: 0,2% de erro de tempo = 0,119 s por minuto = 1 batida
+numa faixa de 4 minutos. Três defeitos: o timer re-activava o slider de pitch
+do escravo 30×/s; a razão era escrita uma vez (a compensação do trim era uma
+fotografia); e o pitch do jog era aplicado duas vezes.
+
+**Fica para depois:** o servo de fase contínuo do Mixxx (`calcSyncAdjustment`),
+para recuperar a fase depois de um seek sem um salto audível — no djdeck a
+fase alinha-se com um seek único e, com os BPMs iguais, o erro é constante.
+
 # Etapa C1/C2/C3 — correcção da fase e snap da grade  ✅ FEITA (v0.7.13)
 
 Reportado pelo utilizador: "o sync está a recalcular em relação ao master toda a
