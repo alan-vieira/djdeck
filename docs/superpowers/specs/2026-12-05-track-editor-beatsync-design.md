@@ -73,7 +73,7 @@ operação atómica, não dois passos com latência obsoleta.
 
 A separação entre sincronização de BPM e sincronização de batida é consistente
 com a documentação do djay Pro, que distingue igualmente Master Tempo/Key Lock
-de Beat Sync.[^1][^2][^3]
+de Beat Sync.[7][6][28]
 
 ### 5.2 Métrica de fase
 
@@ -259,6 +259,42 @@ Todos os controlos de edição precisam de nó próprio antes de existir em JUCE
 
 ## 9. Validação
 
+### 9.0 Referência externa independente (CSV do utilizador)
+
+O utilizador forneceu como referência a saída de um detector independente de
+tom/BPM (vocalremover.org) sobre as três faixas de validação reais.[27] Para não
+tomar a referência como verdade por sim mesma, cada valor foi arbitrado contra
+medição própria do áudio (filtro combinator sobre o envelope de onsets para o
+BPM, e perfil de cromagrama Krumhansl-Schmuckler para a tonalidade):
+
+| Faixa | BPM referência | BPM medido no áudio | BPM no djdeck | desvio djdeck |
+|---|---:|---:|---:|---:|
+| The Chemical Brothers — Out Of Control | 132 | 131,97 | 130,86 | −1,10 (0,8%) |
+| The Chemical Brothers — Hey Boy Hey Girl | 127 | 126,94 | 126,40 | −0,54 (0,4%) |
+| Technotronic — Pump Up The Jam | 125 | 124,78 | 126,40 | +1,62 (1,3%) |
+
+| Faixa | Tom referência | Tom medido no áudio | Tom no djdeck |
+|---|---|---|---|
+| Out Of Control | C minor (5A) | C minor (5A) | E minor (9A) |
+| Hey Boy Hey Girl | D minor (7A) | D minor (7A) | C# minor (12A) |
+| Pump Up The Jam | C minor (5A) | C minor (5A) | E minor (9A) |
+
+Conclusões que esta tabela fixa no projecto:
+
+1. **A referência externa coincide com o áudio nas seis medições** (desvio
+   máximo 0,22 BPM, e a tonalidade mais pontuada é a mesma nos três casos). A
+   referência é usada como verdade de validação.
+2. **A análise que o djdeck tem persistida está errada nas três faixas** — BPM
+   com desvio de 0,4% a 1,3% e tonalidade diferente em todas. A confiança
+   registada é baixa (0,099–0,131 para o BPM; 0,11–0,34 para o tom).
+3. A grade **activa** de cada uma dessas faixas é `userEdited` e uniforme, mas
+   construída sobre esse BPM errado — ou seja, o erro persiste depois da
+   revisão manual. É exactamente o cenário que o editor e a matriz manual
+   abaixo existem para cobrir, e a razão pela qual o Analysis Lock não bloqueia
+   a edição manual (Secção 7.4).
+4. A citação [27] descreve a ferramenta; os números da tabela vêm do CSV
+   fornecido pelo utilizador, e as medições são próprias e reproduzíveis.
+
 ### 9.1 Cenário sintético canónico
 
 ```text
@@ -298,21 +334,22 @@ desligado depois.
 - Não há metrónomo interno.
 - A correcção de fase não salta posição; apenas deriva.
 - Analysis Lock do djdeck permite edição manual; o manual do rekordbox bloqueia
-  também a edição de grade, e esta é uma divergência explícita.[^4]
+  também a edição de grade, e esta é uma divergência explícita.[24]
 - A métrica suportada é apenas 3/4 e 4/4.
 
 ---
 
 ## Sources
 
-[^1]: https://help.algoriddim.com/user-manual/djay-pro-windows/preparing-your-music/track-analysis/beatgrid-editor
-[^2]: https://help.algoriddim.com/user-manual/djay-pro-windows/mixing/mixing-basics/sync
-[^3]: https://help.algoriddim.com/user-manual/djay-pro-windows/mixing/key/key-lock
-[^4]: https://cdn.rekordbox.com/files/20250313121537/rekordbox7.1.0_manual_EN.pdf
-[^5]: https://github.com/mixxxdj/mixxx
-[^6]: https://stemboxdj.com
-[^7]: https://www.djuced.com/kb/how-to-use-linear-and-dynamic-beat-grids/
-[^8]: https://battleaxe.co/beatgrid
-[^9]: https://dspace.mit.edu/bitstreams/06b8a503-d2ab-415c-a248-f35f3abdfa4b/download
-[^10]: https://community.pioneerdj.com/hc/en-us/community/posts/22979074104857-BPM-Sync-vs-Beat-Sync-What-s-the-difference
-[^11]: https://community.pioneerdj.com/hc/en-us/community/posts/22979827410073-Doubts-about-sync-types
+[7] https://help.algoriddim.com/user-manual/djay-pro-windows/preparing-your-music/track-analysis/beatgrid-editor — djay Pro beatgrid editor
+[6] https://help.algoriddim.com/user-manual/djay-pro-windows/mixing/mixing-basics/sync — djay Pro Beat Sync
+[28] https://help.algoriddim.com/user-manual/djay-pro-windows/mixing/key/key-lock — djay Pro Key Lock / Master Tempo
+[24] https://cdn.rekordbox.com/files/20250313121537/rekordbox7.1.0_manual_EN.pdf — rekordbox 7.1.0 Instruction Manual
+[4] https://github.com/mixxxdj/mixxx — Mixxx (referência de implementação)
+[5] https://stemboxdj.com — Stembox (referência de editor)
+[8] https://www.djuced.com/kb/how-to-use-linear-and-dynamic-beat-grids/ — DJUCED grades Linear/Dynamic
+[9] https://battleaxe.co/beatgrid — Battle Axe (referência de UX de TAP)
+[10] https://dspace.mit.edu/bitstreams/06b8a503-d2ab-415c-a248-f35f3abdfa4b/download — tese MIT (metodologia de validação)
+[25] https://community.pioneerdj.com/hc/en-us/community/posts/22979074104857-BPM-Sync-vs-Beat-Sync-What-s-the-difference — AlphaTheta BPM Sync vs Beat Sync
+[26] https://community.pioneerdj.com/hc/en-us/community/posts/22979827410073-Doubts-about-sync-types — AlphaTheta tipos de sync
+[27] https://vocalremover.org/pt/key-bpm-finder — vocalremover.org key & BPM finder (fonte do CSV de referência do utilizador)
