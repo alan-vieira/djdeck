@@ -1,6 +1,10 @@
 #include "LibraryDatabase.h"
 
+#include "TempoEstimator.h"
+
 #include <sqlite3.h>
+
+#include <vector>
 
 //==============================================================================
 Statement::~Statement()
@@ -190,6 +194,12 @@ bool LibraryDatabase::open (const juce::File& file)
         close();
         return false;
     }
+
+    // P0, Task 4: repara as grades gravadas com o estimador antigo (BPM de
+    // histograma ao lado de timestamps Dynamic corretos). Uma falha do
+    // backfill NAO impede a abertura: a biblioteca continua legivel e a
+    // proxima abertura tenta de novo.
+    (void) repairBeatGrids();
 
     lastError.clear();
     return true;
@@ -1044,6 +1054,151 @@ bool LibraryDatabase::loadAnalysisTempo (juce::int64 trackId,
 
     s.reset();
     return found;
+}
+
+//==============================================================================
+// Backfill das grades gravadas com o estimador ANTIGO (P0, Task 4).
+//
+// O estimador antigo gravava o centro de uma bin de histograma log2 como
+// BPM — 1,3% de erro numa faixa de 126 BPM — ao lado de timestamps Dynamic
+// CORRETOS. Como a analise e cacheada, a biblioteca do utilizador precisa
+// de reparacao sem re-correr o ML: o BPM e derivado dos proprios
+// timestamps, que sao a fonte da verdade do periodo.
+bool LibraryDatabase::repairBeatGrids()
+{
+    if (dbHandle == nullptr)
+        return false;
+
+    struct Row
+    {
+        juce::int64 trackId = 0;
+        juce::MemoryBlock detected;
+        juce::MemoryBlock active;
+    };
+
+    // Le as linhas primeiro: a descodificacao nao precisa de transacao e o
+    // conjunto e uma linha por faixa da biblioteca.
+    std::vector<Row> rows;
+    {
+        Statement s;
+        if (! prepare ("SELECT track_id, detected_grid, active_grid FROM beat_grids", s))
+            return false;
+
+        while (s.step())
+        {
+            Row row;
+            row.trackId = s.columnInt64 (0);
+            row.detected = s.columnBlob (1);
+            row.active = s.columnBlob (2);
+            rows.push_back (row);
+        }
+
+        s.reset();
+    }
+
+    if (rows.empty())
+        return true;
+
+    if (! execute ("BEGIN IMMEDIATE"))
+        return false;
+
+    bool ok = true;
+    int repaired = 0;
+
+    for (const auto& row : rows)
+    {
+        if (! ok)
+            break;
+
+        // Detectada corrompida ou nao Dynamic: a linha fica como esta.
+        BeatGrid detected{};
+        if (! decodeBeatGrid (row.detected, detected))
+            continue;
+
+        if (detected.mode != BeatGridMode::dynamic)
+            continue;
+
+        // Os timestamps detectados sao a fonte da verdade do periodo.
+        juce::Array<double> beatSeconds;
+        beatSeconds.ensureStorageAllocated (detected.beatTimesMs.size());
+        for (juce::int64 ms : detected.beatTimesMs)
+            beatSeconds.add (static_cast<double> (ms) / 1000.0);
+
+        const auto tempo = estimateTempo (beatSeconds);
+        if (! tempo.valid || tempo.bpm <= 0.0)
+            continue;
+
+        BeatGrid repairedDetected = detected;
+        repairedDetected.bpm = tempo.bpm;
+
+        const auto detectedBlob = encodeBeatGrid (repairedDetected);
+        juce::MemoryBlock activeBlob = row.active;
+
+        // A activa manual (userEdited) e preservada byte a byte. Qualquer
+        // outra activa — incluindo uma corrompida — passa a ser a Dynamic
+        // detectada reparada.
+        BeatGrid active{};
+        if (! decodeBeatGrid (row.active, active)
+            || active.source != BeatGridSource::userEdited)
+        {
+            activeBlob = detectedBlob;
+        }
+
+        // Idempotencia por CONTEUDO: se nada muda, nada e escrito.
+        if (detectedBlob == row.detected && activeBlob == row.active)
+            continue;
+
+        Statement upd;
+        if (! prepare ("UPDATE beat_grids SET detected_grid = ?, active_grid = ?, updated_at = ? "
+                       "WHERE track_id = ?", upd))
+        {
+            ok = false;
+            break;
+        }
+
+        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+        if (! upd.bindBlob (1, detectedBlob)
+            || ! upd.bindBlob (2, activeBlob)
+            || ! upd.bindInt64 (3, now)
+            || ! upd.bindInt64 (4, row.trackId)
+            || upd.stepRaw() != SQLITE_DONE)
+        {
+            ok = false;
+            break;
+        }
+
+        upd.reset();
+
+        // O registo da analise passa a reflectir a derivacao nova (auditoria
+        // da DETECCAO). `tracks.tagged_bpm` nao e tocada: pode ser a edicao
+        // manual do utilizador.
+        Statement analysis;
+        if (prepare ("UPDATE analysis_results SET bpm = ?, bpm_confidence = ? "
+                     "WHERE track_id = ? AND bpm IS NOT NULL", analysis))
+        {
+            (void) analysis.bindDouble (1, tempo.bpm);
+            (void) analysis.bindDouble (2, tempo.confidence);
+            (void) analysis.bindInt64 (3, row.trackId);
+            (void) analysis.stepRaw();
+            analysis.reset();
+        }
+
+        ++repaired;
+    }
+
+    if (ok)
+        ok = execute ("COMMIT");
+    else
+        (void) execute ("ROLLBACK");
+
+    if (! ok)
+        return false;
+
+    if (repaired > 0)
+        juce::Logger::writeToLog ("[LibraryDatabase] backfill de grades: "
+                                  + juce::String (repaired) + " linha(s) reparada(s)");
+
+    return true;
 }
 
 //==============================================================================

@@ -291,6 +291,14 @@ private:
                                           double& confidenceOut,
                                           juce::String& sourceOut) const;
 
+    // Backfill idempotente das grades gravadas com o estimador antigo
+    // (P0, Task 4). Redeve o BPM dos timestamps detectados, promove a
+    // activa AUTOMATICA a Dynamic detectada e preserva a activa manual
+    // (userEdited) byte a byte. Linhas corrompidas ou com detectada nao
+    // Dynamic ficam intactas. Chamado em open() depois de initSchema();
+    // uma falha faz ROLLBACK completo e nao impede a abertura do banco.
+    [[nodiscard]] bool repairBeatGrids();
+
     [[nodiscard]] void recordError (int resultCode) const;
 
     sqlite3* dbHandle = nullptr;

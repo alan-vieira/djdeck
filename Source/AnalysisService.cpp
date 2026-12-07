@@ -13,6 +13,7 @@
 // COMMIT. Ver o plano da Task 8, Step 3 e Step 5.
 #include "AnalysisService.h"
 
+#include "AnalysisVersion.h"
 #include "BeatThisDetector.h"
 #include "FileHash.h"
 #include "KeyAnalyzer.h"
@@ -23,9 +24,9 @@
 //==============================================================================
 namespace
 {
-    // Versao do analisador: entra na chave de cache (Step 4). Incrementar
-    // quando a logica de analise muda, para invalidar resultados antigos.
-    constexpr int analyzerVersion = 1;
+    // Versao do analisador: entra na chave de cache (Step 4). A fonte unica
+    // e AnalysisVersion.h — incrementar la invalida os resultados antigos.
+    constexpr int analyzerVersion = currentAnalysisVersion;
 
     // Identificacao do modelo usado na chave de cache. O manifesto do
     // Beat This declara "model_id": "beat_this_small0", "model_version": "1".

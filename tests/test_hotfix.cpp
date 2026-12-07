@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include "AnalysisVersion.h"
 #include "LibraryDatabase.h"
 #include "Song.h"
 #include "DeckPlayer.h"
@@ -237,7 +238,7 @@ TEST_CASE ("A5: cache so e reutilizado quando o content_hash bate", "[hotfix][A5
     AnalysisCacheKey key;
     key.fileSize = 1024;
     key.fileMtimeMs = 1000;
-    key.analyzerVersion = 1;
+    key.analyzerVersion = currentAnalysisVersion;
     key.modelId = "beat_this_small0";
     key.modelVersion = "1";
     key.contentHash = "abc123";
@@ -269,7 +270,7 @@ TEST_CASE ("A5: AnalysisService consulta o cache e nao reanalisa", "[hotfix][A5]
         AnalysisCacheKey key;
         key.fileSize = wav.getSize();
         key.fileMtimeMs = wav.getLastModificationTime().toMilliseconds();
-        key.analyzerVersion = 1;
+        key.analyzerVersion = currentAnalysisVersion;
         key.modelId = "beat_this_small0";
         key.modelVersion = "1";
         REQUIRE (FileHash::sha256File (wav, key.contentHash));
@@ -402,7 +403,7 @@ TEST_CASE ("M5: loadTracks prefere a tonalidade e o BPM analisados", "[hotfix][M
     AnalysisCacheKey key;
     key.fileSize = 1024;
     key.fileMtimeMs = 1000;
-    key.analyzerVersion = 1;
+    key.analyzerVersion = currentAnalysisVersion;
     key.modelId = "beat_this_small0";
     key.modelVersion = "1";
     key.contentHash = "m5hash";
@@ -572,7 +573,7 @@ AnalysisCacheKey m7Key (const juce::String& hash)
     AnalysisCacheKey key;
     key.fileSize = 1024;
     key.fileMtimeMs = 1000;
-    key.analyzerVersion = 1;
+    key.analyzerVersion = currentAnalysisVersion;
     key.modelId = "beat_this_small0";
     key.modelVersion = "1";
     key.contentHash = hash;
