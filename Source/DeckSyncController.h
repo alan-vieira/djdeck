@@ -49,19 +49,6 @@ public:
     static SyncRatio matchBpm (double slaveBpm, double masterBpm);
 
     //==========================================================================
-    // Deslocamento (em segundos) a aplicar ao escravo para o alinhar com o
-    // mestre.
-    //
-    // O resultado está sempre dentro de meio beat: alinhar por um beat
-    // inteiro seria o mesmo que não alinhar, e o escravo ficaria meio beat
-    // fora de fase em relação ao que o ouvinte espera.
-    //
-    // Negativo = o escravo está atrasado (tem de recuar).
-    static double alignPhaseSeconds (double slaveBpm, double masterBpm,
-                                      double slavePositionSeconds,
-                                      double masterPositionSeconds);
-
-    //==========================================================================
     // A razão que o escravo aplica para ter o BPM efectivo do mestre.
     //
     // Com o SYNC ligado, o SYNC é quem manda no tempo (decisão do
@@ -83,65 +70,25 @@ public:
                                     double masterBpm);
 
     //==========================================================================
-    // A posição audível a que o escravo tem de ir para ficar na fase do
-    // mestre.
+    // O deslocamento (segundos) a aplicar ao escravo, a partir das FRACÇÕES de
+    // batida de cada deck (D3 da spec v0.8.0).
     //
-    // A fase alinha-se com um SEEK único, não com uma correcção de
-    // velocidade: uma diferença de POSIÇÃO só se fecha movendo a posição. A
-    // correcção por deriva (que existiu na v0.7.11) só conseguia impedir que
-    // a fase se degradasse — e, com o erro de posição constante da latência
-    // entre o motor do mestre e o do escravo, ela empurrava o BPM do escravo
-    // para longe do mestre em vez de o alinhar.
+    // Cada deck mede a sua fracção na SUA grade (ver `beatPhaseAt`): a fracção
+    // é a posição dentro do beat, e é isso que tem de coincidir para as
+    // batidas baterem certo. O erro é a diferença mais curta entre as duas
+    // fracções, traduzida para segundos com o período do ESCRAVO — porque é o
+    // escravo que se move.
     //
-    // A posição é a AUDÍVEL (a que se ouve), porque é essa que as waveforms
-    // mostram: o `DeckPlayer::setAudiblePosition` compensa a latência do
-    // motor, de modo que o áudio começa exactamente onde a waveform aponta.
-    static double phaseAlignedPosition (double slavePositionSeconds,
-                                        double slaveBpm, double masterBpm,
-                                        double masterPositionSeconds,
-                                        double slaveGridAnchorSeconds,
-                                        double masterGridAnchorSeconds);
-
-    //==========================================================================
-    // O deslocamento a aplicar ao escravo, medido na FASE DAS BATIDAS.
+    // Comparar FRACÇÕES (e não posições em segundos) é o que fecha o defeito:
+    // com períodos diferentes, medir os dois decks pelo período do MESTRE dá
+    // um erro que não é de fase nenhuma — e ele CRESCE com a posição, porque
+    // a fase do escravo avança com o período dele.
     //
-    // Cada grade tem a sua âncora — o primeiro pico da faixa (medido em 17
-    // faixas reais: de 0,045 s a 4,5 s). A fase de um deck é a distância da sua
-    // posição até a âncora da SUA grade, dentro da batida; o erro é a diferença
-    // entre as duas fases.
-    //
-    // Alinhar pelas POSIÇÕES cruas (o `alignPhaseSeconds`) assume que as duas
-    // grades começam em 0 — quando não é o caso, o "erro" medido é a diferença
-    // das âncoras, uma constante que não é diferença de fase: o alinhamento
-    // moveria o escravo mesmo com as batidas perfeitamente coincidentes.
-    //
-    // Com âncora desconhecida (-1) cai-se ao alinhamento pelas posições.
-    static double alignPhaseToGrid (double slaveBpm, double masterBpm,
-                                    double slavePositionSeconds,
-                                    double masterPositionSeconds,
-                                    double slaveGridAnchorSeconds,
-                                    double masterGridAnchorSeconds);
-
-        //==========================================================================
-        // O deslocamento (segundos) a aplicar ao escravo, a partir das FRACÇÕES de
-        // batida de cada deck (D3 da spec v0.8.0).
-        //
-        // Cada deck mede a sua fracção na SUA grade (ver `beatPhaseAt`): a fracção
-        // é a posição dentro do beat, e é isso que tem de coincidir para as
-        // batidas baterem certo. O erro é a diferença mais curta entre as duas
-        // fracções, traduzida para segundos com o período do ESCRAVO — porque é o
-        // escravo que se move.
-        //
-        // Comparar FRACÇÕES (e não posições em segundos) é o que fecha o defeito:
-        // com períodos diferentes, medir os dois decks pelo período do MESTRE dá
-        // um erro que não é de fase nenhuma — e ele CRESCE com a posição, porque
-        // a fase do escravo avança com o período dele.
-        //
-        // Negativo = o escravo está atrasado (tem de avançar, como no
-        // `alignPhaseSeconds`).
-        static double alignPhaseByBeatFraction (double masterBeatFraction,
-                                                double slaveBeatFraction,
-                                                double slavePeriodSeconds);
+        // Negativo = o escravo está atrasado: tem de avançar.
+    // Positivo = o escravo está adiantado: tem de recuar.
+    static double alignPhaseByBeatFraction (double masterBeatFraction,
+                                            double slaveBeatFraction,
+                                            double slavePeriodSeconds);
 
     //==========================================================================
     // O escravo precisa de reescrever a razão?

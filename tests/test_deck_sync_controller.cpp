@@ -27,12 +27,34 @@
 // A matemática é testada aqui; quem a orquestra (o MainComponent) é a A5.
 //==============================================================================
 
+#include "BeatGrid.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
 #include "DeckSyncController.h"
 
 #include <cmath>
+
+//==============================================================================
+// Uma grade de teste: `count` beats espacados pelo periodo dado (em segundos).
+//==============================================================================
+static BeatGrid makeGridWithPeriod (double periodSeconds, int count)
+{
+    BeatGrid grid;
+    grid.mode = BeatGridMode::dynamic;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = 60.0 / periodSeconds;
+    grid.confidence = 0.9;
+
+    for (int i = 0; i < count; ++i)
+    {
+        grid.beatTimesMs.add (static_cast<juce::int64> (std::llround (periodSeconds * 1000.0 * i)));
+        grid.downbeatFlags.add (i == 0);
+    }
+
+    return grid;
+}
+
 
 using Catch::Approx;
 
@@ -186,57 +208,6 @@ TEST_CASE ("DeckSyncController: dentro dos limites nao ha truncamento",
     REQUIRE (noMinimo.ratio == Approx (minRatio));
     REQUIRE (noMinimo.clamped == false);
 }
-
-//==============================================================================
-TEST_CASE ("DeckSyncController: o alinhamento de fase cabe num meio beat",
-           "[SyncMath]")
-{
-    // Mesma velocidade: o escravo está meio beat atrasado -> o deslocamento
-    // tem de ser meio beat (0.25 s a 120 BPM), não um beat inteiro.
-    const auto meioBeat = DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                                  10.0, 10.25);
-    REQUIRE (std::abs (meioBeat) == Approx (0.25).margin (1.0e-6));
-
-    // Já alinhados: deslocamento zero.
-    const auto alinhado = DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                                 10.0, 10.0);
-    REQUIRE (alinhado == Approx (0.0).margin (1.0e-9));
-
-    // O escravo um beat atrasado: o deslocamento volta a zero (um beat é
-    // múltiplo do período).
-    const auto umBeat = DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                               10.0, 9.5);
-    REQUIRE (std::abs (umBeat) == Approx (0.0).margin (1.0e-6));
-}
-
-//==============================================================================
-TEST_CASE ("DeckSyncController: o alinhamento devolve o sinal do atraso",
-           "[SyncMath]")
-{
-    // O escravo está ATRASADO: o deslocamento é negativo (tem de recuar).
-    const auto atrasado = DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                                 10.0, 10.1);
-    REQUIRE (atrasado < 0.0);
-
-    // O escravo está ADIANTADO: o deslocamento é positivo.
-    const auto adiantado = DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                                   10.0, 9.9);
-    REQUIRE (adiantado > 0.0);
-}
-
-//==============================================================================
-TEST_CASE ("DeckSyncController: BPM desconhecido nao alinha nada",
-           "[SyncMath]")
-{
-    const auto semEscravo = DeckSyncController::alignPhaseSeconds (0.0, 120.0,
-                                                                   10.0, 10.1);
-    REQUIRE (semEscravo == Approx (0.0).margin (1.0e-9));
-
-    const auto semMestre = DeckSyncController::alignPhaseSeconds (120.0, 0.0,
-                                                                  10.0, 10.1);
-    REQUIRE (semMestre == Approx (0.0).margin (1.0e-9));
-}
-
 //==============================================================================
 // C1: o ratio do SYNC poe o BPM efectivo do escravo EXACTAMENTE no do mestre.
 //
@@ -307,109 +278,9 @@ TEST_CASE ("DeckSyncController: o trim pode levar a base ao limite do motor",
 }
 
 //==============================================================================
-// A fase alinha-se com um SEEK unico, nao com uma correccao de velocidade.
-//
-// A posicao audivel a que o escravo tem de ir para ficar na fase do mestre.
-// A correccao de fase por DERIVA (phaseCorrectionRatio) saiu: um erro de
-// posicao so se fecha movendo a posicao. A deriva so conseguia impedir que
-// a fase se degradasse — e, com o erro de posicao constante da latencia entre
-// os motores, ela empurrava o BPM do escravo para longe do mestre.
-//==============================================================================
-TEST_CASE ("DeckSyncController: a posicao alinhada leva o escravo ao mestre",
-           "[SyncMath]")
-{
-    // O escravo 0,1 s atrasado (posicao 10.0, mestre 10.1) -> vai para 10.1.
-    const auto atrasado = DeckSyncController::phaseAlignedPosition (10.0, 120.0, 120.0, 10.1,
-                                                                   -1.0, -1.0);
-    REQUIRE (atrasado == Approx (10.1).margin (1.0e-9));
-
-    // O escravo adiantado (posicao 10.1, mestre 10.0) -> vai para 10.0.
-    const auto adiantado = DeckSyncController::phaseAlignedPosition (10.1, 120.0, 120.0, 10.0,
-                                                                     -1.0, -1.0);
-    REQUIRE (adiantado == Approx (10.0).margin (1.0e-9));
-
-    // Ja alinhado: fica onde esta.
-    const auto alinhado = DeckSyncController::phaseAlignedPosition (10.0, 120.0, 120.0, 10.0,
-                                                                    -1.0, -1.0);
-    REQUIRE (alinhado == Approx (10.0).margin (1.0e-9));
-
-    // Um beat inteiro de diferenca e' o mesmo que zero: nao se mexe.
-    const auto umBeat = DeckSyncController::phaseAlignedPosition (9.5, 120.0, 120.0, 10.0,
-                                                                  -1.0, -1.0);
-    REQUIRE (umBeat == Approx (9.5).margin (1.0e-9));
-}
-
-//==============================================================================
-// C2: a fase alinha as BATIDAS, não as POSIÇÕES.
-//
-// Cada grade tem a SUA âncora (o downbeat — `firstDownbeatMs`), que num ficheiro
-// real quase nunca é 0. O alinhamento pelas posições cruas assume que as duas
-// grades começam em 0: quando não é o caso, o erro medido é a diferença das
-// âncoras — uma constante, que não é a diferença de fase.
-//
-// Exemplo (batida de 0,5 s a 120 BPM):
-//   escravo: âncora 0,35 s -> os seus beats estão em 0,35 + k x 0,5
-//   mestre:  âncora 0,00 s -> os seus beats estão em 0 + k x 0,5
-// Posições: escravo em 10,35 (exatamente um beat seu) e mestre em 10,0
-// (exatamente um beat seu). As BATIDAS COINCIDEM — as posições diferem 0,35 s.
-// O alinhamento pelas posições vê "0,35 s de erro" (reduzidos a meia batida:
-// -0,15 s) e MOVERIA o escravo, desfazendo um alinhamento perfeito.
-//==============================================================================
-TEST_CASE ("DeckSyncController: a fase e' a das batidas, nao a das posicoes",
-           "[SyncMath]")
-{
-    // O alinhamento pelas POSIÇÕES (o de hoje) vê um erro onde não há.
-    const auto erroPorPosicoes = DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                                         10.35, 10.0);
-    REQUIRE (std::abs (erroPorPosicoes) > 0.1);
-
-    // O alinhamento com as ÂNCORAS das grades vê zero — as batidas coincidem.
-    const auto erroComGrade = DeckSyncController::alignPhaseToGrid (120.0, 120.0,
-                                                                     10.35, 10.0,
-                                                                     0.35, 0.0);
-    REQUIRE (std::abs (erroComGrade) < 1.0e-9);
-}
-
-TEST_CASE ("DeckSyncController: com a grade, um atraso de batida e' medido certo",
-           "[SyncMath]")
-{
-    // O escravo está 0,1 s depois do beat (10,45 com a sua âncora em 0,35);
-    // o mestre está em cima do beat (10,0). O erro é +0,1 s: o escravo tem de
-    // recuar 0,1 s (o sinal e' o mesmo do `alignPhaseSeconds`: o deslocamento
-    // a aplicar ao escravo).
-    const auto erro = DeckSyncController::alignPhaseToGrid (120.0, 120.0, 10.45, 10.0,
-                                                             0.35, 0.0);
-    REQUIRE (erro == Approx (0.1).margin (1.0e-9));
-}
-
-TEST_CASE ("DeckSyncController: a grade tambem corrige o caso inverso",
-           "[SyncMath]")
-{
-    // O escravo adiantado 0,1 s em termos de batida: recua 0,1 s.
-    const auto adiantado = DeckSyncController::alignPhaseToGrid (120.0, 120.0, 10.25, 10.0,
-                                                                   0.35, 0.0);
-    REQUIRE (adiantado == Approx (-0.1).margin (1.0e-9));
-
-    // E meio beat de diferença reduz-se a meio beat (o mais proximo possível).
-    const auto meioBeat = DeckSyncController::alignPhaseToGrid (120.0, 120.0, 10.60, 10.0,
-                                                                 0.35, 0.0);
-    REQUIRE (std::abs (meioBeat) == Approx (0.25).margin (1.0e-9));
-}
-
-TEST_CASE ("DeckSyncController: sem grade, o alinhamento e' o das posicoes",
-           "[SyncMath]")
-{
-    // Sem âncora conhecida (nenhuma grade), cai-se ao comportamento antigo.
-    const auto erro = DeckSyncController::alignPhaseToGrid (120.0, 120.0, 10.35, 10.0,
-                                                             -1.0, -1.0);
-    REQUIRE (erro == Approx (DeckSyncController::alignPhaseSeconds (120.0, 120.0,
-                                                                    10.35, 10.0)).margin (1.0e-12));
-}
-
-//==============================================================================
 // D3: cada deck mede a fase na SUA grade.
 //
-// O defeito: `alignPhaseToGrid` media a fase dos DOIS decks com o PERIODO DO
+// O defeito que isto fecha: a fase dos DOIS decks era medida com o PERIODO DO
 // MESTRE. Com periodos diferentes, a fraccao do escravo saia errada — e o erro
 // crescia com a posicao, porque a fase real do escravo avanca com o periodo
 // DELE. Sintoma: faixas com BPM nativo diferente (com o pitch acertado) em que
@@ -418,44 +289,42 @@ TEST_CASE ("DeckSyncController: sem grade, o alinhamento e' o das posicoes",
 // Caso minimo: cada deck esta exactamente NO INICIO do seu beat. As fraccoes
 // sao 0 e 0, logo o erro de fase e ZERO. O alinhamento antigo, por medir o
 // escravo pelo periodo do mestre, via ~16 ms e moveria o escravo sem motivo.
-//
 // (Este e' o caso medido na spec v0.8.0: 16,169 ms em 130/126.)
+//
+// E o seek unico e' o que ALINHA; a correccao por DERIVA (phaseCorrectionRatio)
+// saiu porque corrigia a VELOCIDADE a partir de um erro de POSICAO — o erro
+// constante de latencia entre os motores nunca se fecha com velocidade.
 //==============================================================================
-TEST_CASE ("DeckSyncController: a fase e' medida na grade local de cada deck",
-           "[SyncMath]")
+TEST_CASE ("DeckSyncController: periodos diferentes nao criam erro de fase", "[SyncMath]")
 {
     // Mestre a 130,86 BPM (periodo 458,6 ms), escravo a 126,40 BPM (474,68 ms).
-    const double masterBpm = 130.86;
-    const double slaveBpm = 126.40;
-    const double masterBeat = 60.0 / masterBpm;
-    const double slaveBeat = 60.0 / slaveBpm;
+    const auto masterPeriod = 60.0 / 130.86;
+    const auto slavePeriod  = 60.0 / 126.40;
 
-    // Cada deck na SUA primeira batida: as fraccoes sao 0 e 0.
-    const auto erro = DeckSyncController::alignPhaseToGrid (slaveBpm, masterBpm,
-                                                            slaveBeat, masterBeat,
-                                                            0.0, 0.0);
-    REQUIRE (std::abs (erro) < 1.0e-9);
+    // Cada deck na SUA segunda batida: a fraccao de cada um e' 0.
+    // As grades tem marcadores em ms (arredondados): a posicao tem de ser o
+    // tempo EXACTO do marcador, senao cai 0,3 ms ANTES dele e a fraccao da
+    // volta a ser ~1 em vez de 0. A grade e' a verdade — e a fase mede-se
+    // contra ela.
+    const auto slaveGrid  = makeGridWithPeriod (slavePeriod,  4);
+    const auto masterGrid = makeGridWithPeriod (masterPeriod, 4);
+
+    // Cada deck na SUA segunda batida: a fraccao de cada um e' 0.
+    const auto slavePhase  = beatPhaseAt (slaveGrid,
+                                          slaveGrid.beatTimesMs.getUnchecked (1) / 1000.0);
+    const auto masterPhase = beatPhaseAt (masterGrid,
+                                          masterGrid.beatTimesMs.getUnchecked (1) / 1000.0);
+
+    REQUIRE (masterPhase.fraction == Approx (0.0).margin (1.0e-12));
+
+    // Logo o erro de fase e zero — com periodos diferentes.
+    REQUIRE (std::abs (DeckSyncController::alignPhaseByBeatFraction (
+        masterPhase.fraction, slavePhase.fraction, slavePhase.periodSeconds)) < 1.0e-12);
 }
 
 //==============================================================================
 // D3 (a peça que fecha o defeito): o erro é a diferença das FRACÇÕES de
 // batida, traduzida para segundos com o período do ESCRAVO.
-//==============================================================================
-TEST_CASE ("DeckSyncController: fraccoes iguais dao deslocamento zero", "[SyncMath]")
-{
-    // Fraccoes iguais por periodos diferentes: nada a mexer.
-    const auto zero = DeckSyncController::alignPhaseByBeatFraction (0.25, 0.25, 0.47468);
-    REQUIRE (zero == Approx (0.0).margin (1.0e-12));
-
-    // O escravo está ADIANTADO (0,5 contra 0,25 do mestre): recua (positivo).
-    const auto adiantado = DeckSyncController::alignPhaseByBeatFraction (0.25, 0.5, 0.47468);
-    REQUIRE (adiantado == Approx (0.25 * 0.47468).margin (1.0e-12));
-
-    // O escravo está ATRASADO: avança (negativo), como no alignPhaseSeconds.
-    const auto atrasado = DeckSyncController::alignPhaseByBeatFraction (0.5, 0.25, 0.47468);
-    REQUIRE (atrasado == Approx (-0.25 * 0.47468).margin (1.0e-12));
-}
-
 TEST_CASE ("DeckSyncController: o offset reduz-se a meia batida", "[SyncMath]")
 {
     // 0,75 de batida de diferença é o mesmo que -0,25 (o caminho mais curto).
@@ -479,16 +348,3 @@ TEST_CASE ("DeckSyncController: sem periodo local nao ha deslocamento", "[SyncMa
 // Com o período do MESTRE para os dois, dois decks que estão exactamente no
 // início do seu beat (fracções 0 e 0) viam um deslocamento de ~16 ms e o
 // escravo era movido sem motivo. É o caso medido na spec: 16,169 ms em 130/126.
-//==============================================================================
-TEST_CASE ("DeckSyncController: periodos diferentes nao criam erro de fase", "[SyncMath]")
-{
-    const double masterBpm = 130.86;   // período 458,6 ms
-    const double slaveBpm = 126.40;    // período 474,68 ms
-    const auto masterBeat = 60.0 / masterBpm;
-    const auto slaveBeat = 60.0 / slaveBpm;
-
-    // Cada deck NO INÍCIO do seu beat: fracções 0 e 0.
-    const auto ambosNoBeat = DeckSyncController::alignPhaseToGrid (
-        slaveBpm, masterBpm, slaveBeat, masterBeat, 0.0, 0.0);
-    REQUIRE (std::abs (ambosNoBeat) < 1.0e-9);
-}

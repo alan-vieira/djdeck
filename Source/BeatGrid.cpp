@@ -370,22 +370,6 @@ void snapGridToEnvelope (BeatGrid& grid,
 }
 
 //==============================================================================
-double beatGridAnchorSeconds (const BeatGrid& grid)
-{
-    if (! grid.isValid())
-        return -1.0;
-
-    // O downbeat quando existe (é o primeiro pico); senão o primeiro beat.
-    if (grid.firstDownbeatMs >= 0)
-        return grid.firstDownbeatMs / 1000.0;
-
-    if (grid.beatTimesMs.isEmpty())
-        return -1.0;
-
-    return grid.beatTimesMs.getUnchecked (0) / 1000.0;
-}
-
-//==============================================================================
 BeatPhase beatPhaseAt (const BeatGrid& grid, double positionSeconds)
 {
     BeatPhase phase;
