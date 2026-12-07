@@ -10,7 +10,11 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.7.3` — terceiro bloco de hotfixes da auditoria: MASTER e CUE ligados, dados da playlist (M5/M6/M8), integridade das tags e thread-safety do ganho (M13).
+> **Release atual:** `v0.7.15` — **BPM, grade e fase do sync corrigidos em conjunto**: o BPM deriva dos timestamps dos beats (o histograma trocava a oitava), a grade Dynamic detectada deixa de ser substituída por uma Linear na reanálise (a manual é preservada byte a byte) e a fase mede-se na grade de cada deck. Acrescenta o **servo de fase contínua** (recupera a fase depois de um seek, por razão, sem salto audível). Backfill idempotente da biblioteca à abertura do banco.
+>
+> **Release anterior:** `v0.7.14` — **o escravo do sync já não deriva do mestre**: a razão é re-derivada sempre que o BPM efectivo do escravo se afasta do mestre (a compensação do trim deixou de ser uma fotografia), o slider de pitch do escravo ficou morto enquanto o sync manda no tempo (o timer re-activava-o 30 vezes por segundo), e o pitch do jog deixou de ser aplicado duas vezes. Medido na captura: 130,60 contra 130,86 = 0,2% = 0,119 s por minuto = 1 batida numa faixa de 4 minutos.
+>
+> **Release anterior:** `v0.7.13` — terceiro bloco de hotfixes da auditoria: MASTER e CUE ligados, dados da playlist (M5/M6/M8), integridade das tags e thread-safety do ganho (M13).
 >
 > **Release anterior:** `v0.7.2` — segundo bloco de hotfixes da auditoria: cancelamento de análise (A4), cache por conteúdo (A5), ganho inicial do crossfader (M12) e testes sem SKIP ambiental (M16). A documentação passa a declarar que o filtro LP/HP não está exposto na UI (A3).
 >

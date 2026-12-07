@@ -5,6 +5,61 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.15] — 2026-12-07
+
+O BPM, a grade e a fase do sync estavam errados **em conjunto**: com BPMs
+nativos diferentes — e o pitch já acertado para o BPM efectivo coincidir — a
+grade do escravo nunca batia com a do mestre. Esta release fecha os três ao
+mesmo tempo, e acrescenta o servo que segura a fase depois de um seek.
+
+### Corrigido
+
+- **O BPM vinha do centro de uma casa do histograma.** Quantizado em passos de
+  3,526% e depois "corrigido" para [70, 180], o valor trocava de oitava. Medido:
+  Pump Up The Jam dava **126,403 BPM** em vez de **124,766** (1,3% de erro —
+  ~2,8 s de deriva numa faixa de 4 minutos). O estimador novo (`TempoEstimator`)
+  deriva o BPM dos **timestamps** dos beats (mediana → tolerância → núcleo →
+  média), sem clamp de oitava: **124,766355 / 131,945463 / 127,022215** nas três
+  faixas de referência.
+- **A reanálise substituía a grade detectada por uma Linear.** Perdia os
+  timestamps reais do modelo, fixava 4/4 sem evidência de métrica e anulava a
+  fase. Agora a grade **Dynamic detectada fica activa**, a **editada à mão é
+  preservada byte a byte**, e uma reanálise que não devolve grade mantém o par
+  BPM/confiança anterior em vez de escrever um BPM novo ao lado de uma grade
+  velha.
+- **A fase do sync media-se pelo período do MESTRE.** A fracção de batida dos
+  dois decks era calculada com uma só unidade, e com BPMs nativos diferentes
+  (130,86 / 126,40) o escravo saía **16 ms** fora — com o erro a **crescer com
+  a posição**, que é exactamente o sintoma "a grade ainda não bate". Agora cada
+  deck mede a fase **na sua própria grade**, pelos marcadores que envolvem a
+  posição (o beat anterior e o seguinte), com o **período local** — nunca o
+  nominal e nunca o do outro deck.
+
+### Adicionado
+
+- **Servo de fase contínua** (`DeckSyncController::phaseServoFactor`). Depois de
+  um seek — ou de um salto pedido pelo utilizador — o servo recupera a fase por
+  **razão**, sem salto audível: banda morta de 1% de batida, ganho 0,7, passo
+  máximo 2% e tecto 0,95–1,05 (os números do `calcSyncAdjustment` do Mixxx).
+  O erro mede-se em **fração de batida** — limitado por construção a ±1/2
+  batida — e não em posição absoluta: é isso que o faz convergir em vez de
+  saturar e empurrar o BPM do escravo para longe do mestre, como happened na
+  v0.7.11. Dentro da banda morta o factor volta a 1,0 — o escravo corre na razão
+  limpa, sem desvio de tom residual.
+- **Backfill da biblioteca.** À abertura do banco, as linhas existentes são
+  recalculadas de forma **idempotente**: o BPM vem dos timestamps, as grades
+  detectadas são promovidas a Dynamic e as manuais não são tocadas.
+
+### Notas
+
+- A fase continua a ser **alinhada** pelo seek único (o servo é o que a
+  **segura**); os dois nunca mexem no mesmo erro ao mesmo tempo.
+- Ao abrir a app com esta release, a **biblioteca é reescrita** (BPM e grades
+  detectadas). As grades editadas à mão ficam como estão.
+- A **oitava trocada** ainda é truncada em silêncio quando a razão pedida foge
+  da faixa do motor: fica reportada como `octaveAdjusted` na spec v0.8.0
+  (§5.4), por fazer.
+
 ## [0.7.14] — 2026-12-05
 
 O escravo do sync **derivava do mestre** sem que nada de pelo. Medido na
@@ -1272,6 +1327,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.7.15]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.15
 [0.7.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.3
 [0.7.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.2
 [0.7.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.1

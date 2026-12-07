@@ -517,8 +517,6 @@ void MainComponent::alignPhaseWithMaster (DeckComponent* slave, DeckComponent* m
 
     const auto ownAudible    = ownPlayer->getAudiblePositionInSeconds();
     const auto masterAudible = masterPlayer->getAudiblePositionInSeconds();
-    const auto ownBpm        = ownPlayer->getBpm();
-    const auto masterBpm     = masterPlayer->getEffectiveBpm();
 
     // C2/D3: a fase de cada deck é medida na SUA grade, pelos marcadores que
     // envolvem a posição audível (o beat anterior e o seguinte) — não pelo
