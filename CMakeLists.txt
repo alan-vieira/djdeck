@@ -362,6 +362,7 @@ if (DJDECK_ENABLE_TESTS)
         Source/BeatGridEditor.cpp
         Source/BeatThisFeatureExtractor.cpp
         Source/BeatThisDetector.cpp   # detetor ONNX Beat This! (Task 5)
+        Source/TempoEstimator.cpp     # estimador puro do periodo observado
         Source/ort_bridge.c           # ponte C para o ONNX Runtime (compilado como C)
 
         # Task 8: servico de analise offline e colunas da playlist.
