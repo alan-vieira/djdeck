@@ -385,6 +385,63 @@ double beatGridAnchorSeconds (const BeatGrid& grid)
     return grid.beatTimesMs.getUnchecked (0) / 1000.0;
 }
 
+//==============================================================================
+BeatPhase beatPhaseAt (const BeatGrid& grid, double positionSeconds)
+{
+    BeatPhase phase;
+
+    if (! grid.isValid() || grid.beatTimesMs.size() < 2)
+        return phase;
+
+    if (! std::isfinite (positionSeconds) || positionSeconds < 0.0)
+        return phase;
+
+    const double positionMs = positionSeconds * 1000.0;
+    const int n = grid.beatTimesMs.size();
+
+    // O último beat <= posição (a busca é linear; a grade é ordenada e o custo
+    // é irrelevante contra a latência do seek que se segue).
+    int index = -1;
+    for (int i = 0; i < n; ++i)
+    {
+        if (static_cast<double> (grid.beatTimesMs.getUnchecked (i)) <= positionMs)
+            index = i;
+        else
+            break;
+    }
+
+    if (index < 0)
+        return phase; // antes do primeiro beat: não há fase a medir
+
+    const double previous = static_cast<double> (grid.beatTimesMs.getUnchecked (index));
+
+    // O beat seguinte. Depois do último beat, extrapola com o último intervalo:
+    // a reprodução continua, e a fase continuar a ser medida é melhor que
+    // perder o alinhamento no fim da faixa.
+    double next = 0.0;
+    if (index + 1 < n)
+        next = static_cast<double> (grid.beatTimesMs.getUnchecked (index + 1));
+    else
+        next = 2.0 * previous - static_cast<double> (grid.beatTimesMs.getUnchecked (index - 1));
+
+    const double periodMs = next - previous;
+    if (! (periodMs > 0.0))
+        return phase;
+
+    auto fraction = std::fmod (positionMs - previous, periodMs) / periodMs;
+
+    // Arredondamento binário pode dar exactamente 1.0.
+    if (fraction < 0.0)
+        fraction += 1.0;
+    else if (fraction >= 1.0)
+        fraction = 0.0;
+
+    phase.valid = true;
+    phase.fraction = fraction;
+    phase.periodSeconds = periodMs / 1000.0;
+    return phase;
+}
+
 bool BeatGrid::isValid() const
 {
     if (! std::isfinite (bpm) || bpm <= 0.0)

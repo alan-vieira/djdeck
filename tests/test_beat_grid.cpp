@@ -1181,3 +1181,101 @@ TEST_CASE ("BeatGrid: o snap nao mexe sem envelope ou sem grade", "[BeatGrid][Sn
                         1.0 / 44100.0, true);
     REQUIRE_FALSE (invalida.isValid());
 }
+
+//==============================================================================
+// D3: a fase dentro da grade LOCAL, medida pelos marcadores que envolvem a
+// posição — o beat anterior e o seguinte. É o período LOCAL que conta, não o
+// nominal (60/BPM) e nunca o de outro deck.
+//==============================================================================
+TEST_CASE ("BeatGrid: a fase local da' o beat e o periodo entre marcadores", "[BeatGrid][Phase]")
+{
+    BeatGrid grid;
+    grid.mode = BeatGridMode::dynamic;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = 125.0;
+    grid.confidence = 0.9;
+    grid.beatTimesMs.addArray ({ 0, 480, 960, 1440 });
+    grid.downbeatFlags.addArray ({ true, false, false, false });
+
+    // Exactamente no beat: fracção zero, período local 0,48 s.
+    const auto noBeat = beatPhaseAt (grid, 0.0);
+    REQUIRE (noBeat.valid);
+    REQUIRE (noBeat.fraction == Approx (0.0).margin (1.0e-12));
+    REQUIRE (noBeat.periodSeconds == Approx (0.48).margin (1.0e-12));
+
+    // 0,96 s está exactamente no terceiro beat: fracção zero outra vez.
+    const auto noTerceiro = beatPhaseAt (grid, 0.96);
+    REQUIRE (noTerceiro.valid);
+    REQUIRE (noTerceiro.fraction == Approx (0.0).margin (1.0e-12));
+
+    // Meio beat entre 0,48 e 0,96.
+    const auto meio = beatPhaseAt (grid, 0.72);
+    REQUIRE (meio.valid);
+    REQUIRE (meio.fraction == Approx (0.5).margin (1.0e-12));
+    REQUIRE (meio.periodSeconds == Approx (0.48).margin (1.0e-12));
+
+    // 1,0 s: entre 0,96 e 1,44 -> fracção 40/480.
+    const auto oitavo = beatPhaseAt (grid, 1.0);
+    REQUIRE (oitavo.valid);
+    REQUIRE (oitavo.fraction == Approx (40.0 / 480.0).margin (1.0e-12));
+}
+
+TEST_CASE ("BeatGrid: a fase local usa o periodo do trecho, nao o nominal", "[BeatGrid][Phase]")
+{
+    // Grade cujos marcadores alternam 460 ms e 520 ms: o período local muda,
+    // o BPM nominal (116,8) não descreve nenhum dos dois trechos.
+    BeatGrid grid;
+    grid.mode = BeatGridMode::dynamic;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = 116.8;
+    grid.confidence = 0.9;
+    grid.beatTimesMs.addArray ({ 0, 460, 980, 1440 });
+    grid.downbeatFlags.addArray ({ true, false, false, false });
+
+    // À volta de 0,23 s: dentro do intervalo 0..460.
+    const auto primeiroTrecho = beatPhaseAt (grid, 0.23);
+    REQUIRE (primeiroTrecho.valid);
+    REQUIRE (primeiroTrecho.periodSeconds == Approx (0.460).margin (1.0e-12));
+    REQUIRE (primeiroTrecho.fraction == Approx (0.23 / 0.46).margin (1.0e-12));
+
+    // À volta de 0,91 s: dentro do intervalo 460..980 (520 ms).
+    const auto segundoTrecho = beatPhaseAt (grid, 0.91);
+    REQUIRE (segundoTrecho.valid);
+    REQUIRE (segundoTrecho.periodSeconds == Approx (0.520).margin (1.0e-12));
+    REQUIRE (segundoTrecho.fraction == Approx ((0.91 - 0.46) / 0.52).margin (1.0e-12));
+}
+
+TEST_CASE ("BeatGrid: a fase local e' invalida antes do primeiro beat", "[BeatGrid][Phase]")
+{
+    BeatGrid grid;
+    grid.mode = BeatGridMode::dynamic;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = 125.0;
+    grid.confidence = 0.9;
+    grid.beatTimesMs.addArray ({ 500, 980, 1460 });
+    grid.downbeatFlags.addArray ({ true, false, false });
+
+    // Antes do primeiro marcador não há fase a medir.
+    REQUIRE_FALSE (beatPhaseAt (grid, 0.2).valid);
+
+    // Sem grade não há fase.
+    BeatGrid vazia;
+    REQUIRE_FALSE (beatPhaseAt (vazia, 1.0).valid);
+}
+
+TEST_CASE ("BeatGrid: a fase local extrapola depois do ultimo beat", "[BeatGrid][Phase]")
+{
+    BeatGrid grid;
+    grid.mode = BeatGridMode::dynamic;
+    grid.source = BeatGridSource::detected;
+    grid.bpm = 125.0;
+    grid.confidence = 0.9;
+    grid.beatTimesMs.addArray ({ 0, 480 });
+    grid.downbeatFlags.addArray ({ true, false });
+
+    // Depois do último beat, o intervalo repete-se: a fase continua medível.
+    const auto depois = beatPhaseAt (grid, 0.9);
+    REQUIRE (depois.valid);
+    REQUIRE (depois.periodSeconds == Approx (0.48).margin (1.0e-12));
+    REQUIRE (depois.fraction == Approx ((0.9 - 0.48) / 0.48).margin (1.0e-12));
+}

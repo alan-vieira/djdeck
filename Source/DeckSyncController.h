@@ -122,6 +122,27 @@ public:
                                     double slaveGridAnchorSeconds,
                                     double masterGridAnchorSeconds);
 
+        //==========================================================================
+        // O deslocamento (segundos) a aplicar ao escravo, a partir das FRACÇÕES de
+        // batida de cada deck (D3 da spec v0.8.0).
+        //
+        // Cada deck mede a sua fracção na SUA grade (ver `beatPhaseAt`): a fracção
+        // é a posição dentro do beat, e é isso que tem de coincidir para as
+        // batidas baterem certo. O erro é a diferença mais curta entre as duas
+        // fracções, traduzida para segundos com o período do ESCRAVO — porque é o
+        // escravo que se move.
+        //
+        // Comparar FRACÇÕES (e não posições em segundos) é o que fecha o defeito:
+        // com períodos diferentes, medir os dois decks pelo período do MESTRE dá
+        // um erro que não é de fase nenhuma — e ele CRESCE com a posição, porque
+        // a fase do escravo avança com o período dele.
+        //
+        // Negativo = o escravo está atrasado (tem de avançar, como no
+        // `alignPhaseSeconds`).
+        static double alignPhaseByBeatFraction (double masterBeatFraction,
+                                                double slaveBeatFraction,
+                                                double slavePeriodSeconds);
+
     //==========================================================================
     // O escravo precisa de reescrever a razão?
     //

@@ -79,6 +79,30 @@ void snapGridToEnvelope (BeatGrid& grid,
 double beatGridAnchorSeconds (const BeatGrid&);
 
 //==============================================================================
+// A fase de um deck dentro da SUA grade (D3 da spec v0.8.0).
+//
+// Medir a fase pelo período NOMINAL (60/BPM) assume que o período é constante
+// em toda a faixa. Medir pelos MARCADORES — o beat anterior e o seguinte à
+// posição — dá o período LOCAL daquele ponto, que é o que a batida realmente
+// ocupa. É a mesma razão pela qual o BPM é derivado dos timestamps e não do
+// centro de uma bin.
+//==============================================================================
+struct BeatPhase
+{
+    // false quando a grade é inválida ou a posição está antes do primeiro beat.
+    bool   valid = false;
+    // Posição dentro do beat: 0 = no beat, 0,5 = meio beat depois.
+    double fraction = 0.0;
+    // Duração (segundos) do beat que contém a posição.
+    double periodSeconds = 0.0;
+};
+
+// A fase de `positionSeconds` dentro de `grid`. Sem grade válida, ou com a
+// posição antes do primeiro beat, devolve `valid == false` — o chamador trata
+// isso como "sem beat sync possível" (spec: D2, sem grades é TEMPO-ONLY).
+BeatPhase beatPhaseAt (const BeatGrid& grid, double positionSeconds);
+
+//==============================================================================
 // Codec versionado DJBG v1 — blob binario, little-endian, sem memcpy de structs
 // (nao depende do layout/padding nativo do compilador).
 //
