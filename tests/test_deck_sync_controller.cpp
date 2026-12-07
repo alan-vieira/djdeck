@@ -348,3 +348,148 @@ TEST_CASE ("DeckSyncController: sem periodo local nao ha deslocamento", "[SyncMa
 // Com o período do MESTRE para os dois, dois decks que estão exactamente no
 // início do seu beat (fracções 0 e 0) viam um deslocamento de ~16 ms e o
 // escravo era movido sem motivo. É o caso medido na spec: 16,169 ms em 130/126.
+//==============================================================================
+// O servo de fase continua (spec v0.8.0 §5.3).
+//
+// O erro e' a FRACCAO DE BATIDA dos dois decks, nunca a posicao absoluta: uma
+// correcao de razao que perseguisse posicao saturaria (o erro de posicao nao
+// se fecha com velocidade). Em fraccao de batida o erro e' limitado por
+// construcao (+-1/2 batida) e a correcao CONVERGE.
+//==============================================================================
+TEST_CASE ("DeckSyncController: o servo corrige a fraccao de batida", "[SyncMath][servo]")
+{
+    // O escravo esta' 2% de batida ATRASADO (0,98 = -0,02 pelo caminho
+    // mais curto): tem de acelerar. 0,7 x 0,02 = 1,4% — dentro do passo.
+    const auto atrasado = DeckSyncController::phaseServoFactor (0.0, 0.98);
+    REQUIRE (atrasado.active);
+    REQUIRE (atrasado.factor > 1.0);
+    REQUIRE (atrasado.factor == Approx (1.014).margin (1.0e-12));
+
+    // O escravo esta' 2% de batida ADIANTADO: tem de abrandar.
+    const auto adiantado = DeckSyncController::phaseServoFactor (0.0, 0.02);
+    REQUIRE (adiantado.active);
+    REQUIRE (adiantado.factor < 1.0);
+    REQUIRE (adiantado.factor == Approx (0.986).margin (1.0e-12));
+
+    // Um erro de 10% de batida quereria 7% de correcao — mas o passo maximo
+    // e' 2%: o servo nunca da o empurrao inteiro.
+    const auto grande = DeckSyncController::phaseServoFactor (0.0, 0.10);
+    REQUIRE (grande.factor == Approx (0.98).margin (1.0e-12));
+}
+TEST_CASE ("DeckSyncController: o servo tem passo maximo e tecto", "[SyncMath][servo]")
+{
+    // Meia batida de erro: a correcao quereria 35%, mas o passo maximo e' 2%.
+    // Mestre a 0,5 e escravo a 0,0 -> o escravo esta' ATRASADO -> acelera.
+    const auto maximo = DeckSyncController::phaseServoFactor (0.5, 0.0);
+    REQUIRE (maximo.factor == Approx (1.02).margin (1.0e-12));
+    // E o tecto: QUALQUER erro possivel mantem o factor dentro de 0,95..1,05.
+    for (double erro = -0.5; erro <= 0.5; erro += 0.03125)
+    {
+        const auto servo = DeckSyncController::phaseServoFactor (erro, 0.0);
+        REQUIRE (servo.factor >= DeckSyncController::phaseServoMinFactor);
+        REQUIRE (servo.factor <= DeckSyncController::phaseServoMaxFactor);
+    }
+}
+TEST_CASE ("DeckSyncController: o servo tem banda morta nos dois lados do limite",
+           "[SyncMath][servo]")
+{
+    // Dentro da banda morta nao mexe: mexer no que ja' esta' alinhado e' pior
+    // que o desalinhamento.
+    const auto dentro = DeckSyncController::phaseServoFactor (0.005, 0.0);
+    REQUIRE_FALSE (dentro.active);
+    REQUIRE (dentro.factor == 1.0);
+    // EXACTAMENTE no limite — valor pedido pela banda morta, nao truncado.
+    const auto noLimite = DeckSyncController::phaseServoFactor (0.01, 0.0);
+    REQUIRE_FALSE (noLimite.active);
+    REQUIRE (noLimite.factor == 1.0);
+    // Um cabelo acima: o servo acorda.
+    const auto fora = DeckSyncController::phaseServoFactor (0.011, 0.0);
+    REQUIRE (fora.active);
+}
+TEST_CASE ("DeckSyncController: o servo reduz o erro a meia batida antes",
+           "[SyncMath][servo]")
+{
+    // 0,75 de batida de erro e' o mesmo que -0,25 (o caminho mais curto).
+    // Escravo a 0,75, mestre a 0,0: reduzido, o escravo esta' ATRASADO.
+    const auto tresQuartos = DeckSyncController::phaseServoFactor (0.0, 0.75);
+    REQUIRE (tresQuartos.active);
+    REQUIRE (tresQuartos.factor > 1.0);
+    // 0,7 x 0,25 = 0,175 de correcao — acima do passo maximo, portanto 2%.
+    REQUIRE (tresQuartos.factor == Approx (1.02).margin (1.0e-12));
+}
+
+
+//==============================================================================
+// spec v0.8.0 §5.3: o factor de fase multiplica a razao de base, e o trim
+// continua a dividir no motor — pelo que o que se OUVE passa a ser
+// `baseRatio * factor` (o trim divide no motor e volta a multiplicar no
+// DeckPlayer).
+//==============================================================================
+TEST_CASE ("DeckSyncController: o factor de fase multiplica a razao", "[SyncMath][servo]")
+{
+    // Mestre a 130, escravo a 120, trim +4% no escravo.
+    const auto sem = DeckSyncController::syncRatioFor (120.0, 4.0, 130.0);
+    REQUIRE (sem.ratio == Approx ((130.0 / 120.0) / 1.04).margin (1.0e-12));
+
+    // O servo a abrandar 2%: o motor recebe menos 2% sobre a razao de base.
+    const auto com = DeckSyncController::syncRatioFor (120.0, 4.0, 130.0, 0.98);
+    REQUIRE (com.ratio == Approx ((130.0 / 120.0) * 0.98 / 1.04).margin (1.0e-12));
+
+    // E o que se ouve e' baseRatio * factor (o trim compensado na base).
+    REQUIRE (com.ratio * 1.04 == Approx ((130.0 / 120.0) * 0.98).margin (1.0e-12));
+
+    // O servo nao muda o recorte aos limites do motor: so' desloca a razao.
+    REQUIRE_FALSE (com.clamped);
+}
+
+
+//==============================================================================
+// O servo CONVERGE e nao oscila — a simulacao que o prova.
+//
+// O cenario e' o do utilizador: pede um SEEK ao escravo e a fase fica meio
+// beat fora. O seek nao realinha (spec §5.5) — quem recupera e' o servo, por
+// razao, sem salto audivel. Um servo que empurra sem fechar satura nos seus
+// limites; um que integra o erro oscila. Este tem de fazer as duas coisas
+// nenhuma: fechar a fase e voltar a 1.0 sozinho.
+//==============================================================================
+TEST_CASE ("DeckSyncController: o servo recupera a fase sem oscilar", "[SyncMath][servo]")
+{
+    // 126,40 BPM (periodo 474,68 ms) em ambas as faixas — o par da captura.
+    const auto beat = 60.0 / 126.40;
+    const auto tick = 1.0 / 60.0;              // o timer corre a 30 Hz; simula-se a 60
+    const auto avancamento = tick / beat;      // fraccao de batida por tick
+
+    // O escravo comecou MEIO BEAT ATRASADO (o seek do utilizador).
+    auto masterFraction = 0.0;
+    auto slaveFraction  = 0.5;
+
+    auto segundoDaConvergencia = -1.0;
+    auto erroAposConvergencia  = 0.0;
+
+    for (int tickIndex = 0; tickIndex < 60 * 90; ++tickIndex)   // 90 s
+    {
+        const auto servo = DeckSyncController::phaseServoFactor (masterFraction, slaveFraction);
+
+        // Ambos avancam; o escravo com o factor do servo aplicado a razao.
+        masterFraction += avancamento;
+        slaveFraction  += avancamento * servo.factor;
+
+        if (masterFraction >= 1.0) masterFraction -= 1.0;
+        if (slaveFraction  >= 1.0) slaveFraction  -= 1.0;
+
+        auto erro = slaveFraction - masterFraction;
+        while (erro >  0.5) erro -= 1.0;
+        while (erro < -0.5) erro += 1.0;
+
+        if (segundoDaConvergencia >= 0.0)
+            erroAposConvergencia = std::max (erroAposConvergencia, std::abs (erro));
+        else if (std::abs (erro) <= DeckSyncController::phaseServoDeadband)
+            segundoDaConvergencia = tickIndex * tick;
+    }
+
+    // O servo fecha a fase.
+    REQUIRE (segundoDaConvergencia >= 0.0);
+
+    // E depois de fechar NAO oscila: o erro fica dentro da banda morta.
+    REQUIRE (erroAposConvergencia <= DeckSyncController::phaseServoDeadband + 1.0e-9);
+}

@@ -10,7 +10,8 @@
 
 //==============================================================================
 DeckSyncController::SyncTarget DeckSyncController::syncRatioFor (
-    double slaveBpm, double slaveTrimPercent, double masterBpm)
+    double slaveBpm, double slaveTrimPercent, double masterBpm,
+    double phaseFactor)
 {
     SyncTarget target;
     const auto match = matchBpm (slaveBpm, masterBpm);
@@ -31,7 +32,11 @@ DeckSyncController::SyncTarget DeckSyncController::syncRatioFor (
     if (factor <= 0.0)
         return target;
 
-    const auto desejada = match.ratio / factor;
+    // spec v0.8.0 §5.3: `ratioDoMotor = (baseRatio * factorDeFase) /
+    // trimEscravo`. O factor e' o do servo de fase (ver `phaseServoFactor`),
+    // e o trim continua a dividir — porque o que se OUVE tem de ser
+    // `baseRatio * factor`, com o trim compensado na base.
+    const auto desejada = (match.ratio * phaseFactor) / factor;
     const auto limitada = desejada < minRatio ? minRatio
                        : desejada > maxRatio ? maxRatio
                        : desejada;
@@ -91,6 +96,48 @@ bool DeckSyncController::pitchOwnedByUser (int masterDeckId, int deckId)
 
     // O mestre: o pitch é dele (o sync é que o escravo segue).
     return masterDeckId == deckId;
+}
+
+//==============================================================================
+DeckSyncController::PhaseFactor DeckSyncController::phaseServoFactor (
+    double masterBeatFraction, double slaveBeatFraction)
+{
+    // O erro e' a FRACCAO DE BATIDA, reduzida a meia batida: 0,75 de batida
+    // de desalinhamento e' o mesmo que -0,25 (o caminho mais curto).
+    auto erro = slaveBeatFraction - masterBeatFraction;
+    while (erro >  0.5)
+        erro -= 1.0;
+    while (erro < -0.5)
+        erro += 1.0;
+
+    if (! std::isfinite (erro))
+        return {};
+
+    PhaseFactor factor;
+
+    // Banda morta: abaixo de 1% de batida nao se ouve, e mexer no que ja'
+    // esta' alinhado e' pior que o desalinhamento. O factor volta a 1.0 — o
+    // escravo fica na razao limpa, sem desvio de tom residual.
+    if (std::abs (erro) <= phaseServoDeadband)
+        return factor;
+
+    // Ganho proporcional, com o passo maximo por actualizacao: um servo que
+    // da o passo inteiro de uma vez ouve-se como um empurrao.
+    auto correccao = -phaseServoGain * erro;
+    correccao = correccao >  phaseServoMaxStep ?  phaseServoMaxStep
+             : correccao < -phaseServoMaxStep ? -phaseServoMaxStep
+             : correccao;
+
+    factor.factor = 1.0 + correccao;
+
+    // O tecto total: o factor nunca sai de 0,95..1,05 (o passo maximo ja'
+    // garante a folga; a linha e' a rede, e nao a condicao que decide).
+    factor.factor = factor.factor > phaseServoMaxFactor ? phaseServoMaxFactor
+                : factor.factor < phaseServoMinFactor ? phaseServoMinFactor
+                : factor.factor;
+
+    factor.active = true;
+    return factor;
 }
 
 //==============================================================================

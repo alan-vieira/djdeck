@@ -41,6 +41,43 @@ public:
     static constexpr double phaseDeadbandSeconds = 0.010;
 
     //==========================================================================
+    // Parametros do servo de fase continua (spec v0.8.0 §5.3).
+    //
+    // O servo corrige a fase por RAZAO — nao por seek. A distincao que o
+    // torna estavel: o erro mede-se em FRACCAO DE BATIDA, nunca em posicao
+    // absoluta. Um erro de posicao (a diferenca constante da latencia entre
+    // o motor do mestre e o do escravo) nao se fecha com velocidade e faz a
+    // correccao saturar; em fraccao de batida o erro e' limitado por
+    // construcao (+-1/2 batida), e a correccao CONVERGE.
+    //
+    // Os numeros sao os do Mixxx (`BpmControl::calcSyncAdjustment`), que
+    // resolve o mesmo problema com o mesmo criterio.
+    static constexpr double phaseServoDeadband  = 0.01;  // banda morta: 1% de batida
+    static constexpr double phaseServoGain      = 0.7;   // ganho proporcional
+    static constexpr double phaseServoMaxStep   = 0.02;  // maximo por actualizacao
+    static constexpr double phaseServoMinFactor = 0.95;  // tecto total do factor
+    static constexpr double phaseServoMaxFactor = 1.05;
+
+    //==========================================================================
+    // O factor de fase: multiplica a razao de base do escravo.
+    //
+    // `ratioDoMotor = (baseRatio * factor) / trimEscravo`, pelo que o que se
+    // OUVE e' `baseRatio * factor` — o trim do escravo nao entra (o sync
+    // manda no tempo e o trim e' compensado na base).
+    //
+    // Fora da banda morta o servo corrige; dentro dela o factor vem a 1.0 —
+    // o escravo volta a correr na razao limpa, sem desvio de tom residual.
+    struct PhaseFactor
+    {
+        double factor = 1.0;
+        bool   active = false;   // o servo esta' a corrigir agora
+    };
+
+    static PhaseFactor phaseServoFactor (double masterBeatFraction,
+                                         double slaveBeatFraction);
+
+
+    //==========================================================================
     // Razão que iguala o BPM do escravo ao do mestre.
     //
     // Sem BPM num dos lados não há o que igualar: devolve a razão neutra
@@ -67,7 +104,8 @@ public:
     };
 
     static SyncTarget syncRatioFor (double slaveBpm, double slaveTrimPercent,
-                                    double masterBpm);
+                                    double masterBpm,
+                                    double phaseFactor = 1.0);
 
     //==========================================================================
     // O deslocamento (segundos) a aplicar ao escravo, a partir das FRACÇÕES de

@@ -461,13 +461,15 @@ void MainComponent::applySyncToSlave (DeckComponent* slave, DeckComponent* maste
 
     const auto target = DeckSyncController::syncRatioFor (slaveBpm,
                                                           ownPlayer->getSpeedTrim(),
-                                                          masterBpm);
+                                                          masterBpm,
+                                                          syncPhaseFactor);
 
     if (target.clamped)
         juce::Logger::writeToLog ("djdeck: razao de sync truncada aos limites do motor: "
                                   + juce::String (target.ratio, 4));
 
     slave->applySpeedRatio (target.ratio, true);
+    writtenSyncPhaseFactor = syncPhaseFactor;
 
     // O pitch do escravo deixa de comandar o tempo. Só quando muda (o quadro
     // do timer repete isto 30 vezes por segundo).
@@ -506,6 +508,12 @@ void MainComponent::alignPhaseWithMaster (DeckComponent* slave, DeckComponent* m
 
     if (! (ownPlayer->isPlaying() && masterPlayer->isPlaying()))
         return;
+
+    // O seek e' o que ALINHA: comeca com o servo solto (factor 1.0), senao o
+    // servo estaria a mover a razao ao mesmo tempo que o seek move a
+    // posicao — duas correccoes do mesmo erro, ao mesmo tempo.
+    syncPhaseFactor          = 1.0;
+    writtenSyncPhaseFactor   = 1.0;
 
     const auto ownAudible    = ownPlayer->getAudiblePositionInSeconds();
     const auto masterAudible = masterPlayer->getAudiblePositionInSeconds();
@@ -618,9 +626,51 @@ void MainComponent::timerCallback()
         const auto slaveEffectiveBpm  = ownPlayer    != nullptr ? ownPlayer->getEffectiveBpm()    : 0.0;
         const auto masterEffectiveBpm = masterPlayer != nullptr ? masterPlayer->getEffectiveBpm() : 0.0;
 
+        // O servo de fase continua (spec v0.8.0 §5.3): a correcao e' por
+        // RAZAO, e o erro mede-se em FRACCAO DE BATIDA — nunca em posicao
+        // absoluta. Um erro de posicao (a diferenca constante da latencia
+        // entre os dois motores) nao se fecha com velocidade e faria a
+        // correcao saturar; em fraccao de batida o erro e' limitado por
+        // construcao (+-1/2 batida) e o servo CONVERGE. Os parametros e os
+        // numeros sao os do Mixxx (calcSyncAdjustment).
+        //
+        // §5.5: so' com os DOIS a tocar ha' promessa de fase.
+        if (masterPlayer != nullptr && ownPlayer != nullptr
+            && masterPlayer->isPlaying() && ownPlayer->isPlaying())
+        {
+            const auto masterPhase = beatPhaseAt (masterDeck->getActiveGrid(),
+                                                  masterPlayer->getAudiblePositionInSeconds());
+            const auto ownPhase    = beatPhaseAt (slaveDeck->getActiveGrid(),
+                                                  ownPlayer->getAudiblePositionInSeconds());
+
+            if (masterPhase.valid && ownPhase.valid)
+                syncPhaseFactor = DeckSyncController::phaseServoFactor (
+                                      masterPhase.fraction, ownPhase.fraction).factor;
+            else
+                syncPhaseFactor = 1.0;   // sem grade nao ha' fase a segurar
+        }
+        else
+        {
+            syncPhaseFactor = 1.0;
+        }
+
+        // O factor so' e' escrito quando muda materialmente — o servo
+        // converge e volta a 1.0 sozinho, e reescrever a razao a cada quadro
+        // seria o gasto que o utilizador reportou ("esta' sempre a
+        // recalcular").
+        if (std::abs (syncPhaseFactor - writtenSyncPhaseFactor) > 0.0005)
+            applySyncToSlave (slaveDeck, masterDeck);
+
+        // O servo desvia o BPM efectivo do escravo DE PROPOSITO (ate' 2%):
+        // a comparacao de desvios tem de ser feita SEM o factor, senao o
+        // proprio servo dispararia a reescrita da razao 30 vezes por segundo.
+        const auto slaveSemServo = syncPhaseFactor > 0.0
+                                     ? slaveEffectiveBpm / syncPhaseFactor
+                                     : slaveEffectiveBpm;
+
         if (DeckSyncController::needsRatioUpdate (masterBpm, slaveBpm,
                                                    lastSyncedMasterBpm, lastSyncedSlaveBpm,
-                                                   slaveEffectiveBpm, masterEffectiveBpm))
+                                                   slaveSemServo, masterEffectiveBpm))
             applySyncToSlave (slaveDeck, masterDeck);
     }
     else if (lastSyncedMasterBpm != -1.0)
@@ -629,6 +679,11 @@ void MainComponent::timerCallback()
         // tem de aplicar de novo (mesmo que os BPM sejam os mesmos).
         lastSyncedMasterBpm = -1.0;
         lastSyncedSlaveBpm  = -1.0;
+
+        // Sem sync nao ha' servo que segure a fase: o factor fica limpo para
+        // a proxima vez que o engatar.
+        syncPhaseFactor        = 1.0;
+        writtenSyncPhaseFactor = 1.0;
     }
 
     if (deck1 != nullptr || deck2 != nullptr)

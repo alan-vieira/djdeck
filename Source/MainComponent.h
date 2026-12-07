@@ -71,6 +71,13 @@ private:
     double lastSyncedMasterBpm = -1.0;
     double lastSyncedSlaveBpm = -1.0;
 
+    // O factor de fase do servo (spec v0.8.0 §5.3) — e o que ficou escrito
+    // no motor. O servo desloca-se de 0,95 a 1,05 durante a correccao e
+    // volta a 1.0 na banda morta, pelo que a escrita e' por EVENTO (o factor
+    // mudou mais do que um cabelo), nao a cada quadro.
+    double syncPhaseFactor          = 1.0;
+    double writtenSyncPhaseFactor   = 1.0;
+
     // Aplica a RAZÃO a um escravo concreto. Chamada no clique do SYNC/MASTER
     // e pelo timer, mas só quando a razão muda (por evento, não a cada
     // quadro — ver `applySyncToSlave`).
