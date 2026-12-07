@@ -714,40 +714,26 @@ bool LibraryDatabase::replaceDetectedBeatGrid (juce::int64 trackId, const BeatGr
         return false;
 
     bool ok = false;
+
+    // Le a linha existente dentro da transacao. Se o active for manual, o
+    // blob CRU e preservado byte a byte; qualquer outro caso (automatico,
+    // ausente ou corrompido) recebe a Dynamic detectada nova.
+    juce::MemoryBlock existingActiveBlob;
     BeatGrid existingActive{};
-    bool hasExistingActive = false;
-
-    // Le o active existente dentro da transacao (leitura atomicamente ligada
-    // a escrita que se segue).
-    {
-        Statement s;
-        if (! prepare ("SELECT active_grid FROM beat_grids WHERE track_id = ?", s))
-        { (void) execute ("ROLLBACK"); return false; }
-        if (! s.bindInt64 (1, trackId))
-        { s.reset(); (void) execute ("ROLLBACK"); return false; }
-        if (s.step())
-        {
-            BeatGrid decoded{};
-            if (decodeBeatGrid (s.columnBlob (0), decoded))
-            {
-                existingActive = decoded;
-                hasExistingActive = true;
-            }
-        }
-        s.reset();
-    }
-
-    // Monta o blob do active: preserva o manual (userEdited) byte a byte;
-    // caso contrario (incluindo ausencia de linha), deriva um active Linear
-    // do novo detected com source = detected.
+    const bool hasExistingActive =
+        readBeatGridRow (trackId, existingActiveBlob, existingActive);
     juce::MemoryBlock activeBlob;
-    if (hasExistingActive && existingActive.source == BeatGridSource::userEdited)
-        activeBlob = encodeBeatGrid (existingActive);
+
+    if (hasExistingActive
+        && existingActive.isValid()
+        && existingActive.source == BeatGridSource::userEdited
+        && ! existingActiveBlob.isEmpty())
+    {
+        activeBlob = existingActiveBlob;
+    }
     else
     {
-        BeatGrid derived = makeLinearGrid (newlyDetected, newlyDetected.bpm);
-        derived.source = BeatGridSource::detected;
-        activeBlob = encodeBeatGrid (derived);
+        activeBlob = detectedBlob;
     }
 
     // UPSERT dos dois blobs dentro da mesma transacao.
@@ -987,6 +973,80 @@ bool LibraryDatabase::tableHasColumn (const juce::String& table,
 }
 
 //==============================================================================
+bool LibraryDatabase::readBeatGridRow (juce::int64 trackId,
+                                        juce::MemoryBlock& activeBlobOut,
+                                        BeatGrid& activeGridOut) const
+{
+    if (dbHandle == nullptr || trackId < 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("SELECT active_grid FROM beat_grids WHERE track_id = ?", s))
+        return false;
+
+    if (! s.bindInt64 (1, trackId))
+    {
+        s.reset();
+        return false;
+    }
+
+    if (! s.step())
+    {
+        s.reset();
+        return false;
+    }
+
+    activeBlobOut = s.columnBlob (0);
+    activeGridOut = BeatGrid{};
+
+    // Um blob activo corrompido nao deve impedir a escrita: o resolvedor pode
+    // cair para a grade detectada valida. A linha existe, logo devolve true.
+    BeatGrid decoded{};
+    if (decodeBeatGrid (activeBlobOut, decoded))
+        activeGridOut = decoded;
+
+    s.reset();
+    return true;
+}
+
+//==============================================================================
+bool LibraryDatabase::loadAnalysisTempo (juce::int64 trackId,
+                                         double& bpmOut,
+                                         double& confidenceOut,
+                                         juce::String& sourceOut) const
+{
+    bpmOut = 0.0;
+    confidenceOut = 0.0;
+    sourceOut.clear();
+
+    if (dbHandle == nullptr || trackId < 0)
+        return false;
+
+    Statement s;
+    if (! prepare ("SELECT bpm, bpm_confidence, bpm_source FROM analysis_results "
+                   "WHERE track_id = ?", s))
+        return false;
+
+    if (! s.bindInt64 (1, trackId))
+    {
+        s.reset();
+        return false;
+    }
+
+    bool found = false;
+    if (s.step())
+    {
+        bpmOut = s.columnDouble (0);
+        confidenceOut = s.columnDouble (1);
+        sourceOut = s.columnText (2);
+        found = bpmOut > 0.0;
+    }
+
+    s.reset();
+    return found;
+}
+
+//==============================================================================
 bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
                                              const AnalysisResult& result,
                                              const AnalysisCacheKey& cacheKey)
@@ -1004,6 +1064,46 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
 
     if (! execute ("BEGIN IMMEDIATE"))
         return false;
+
+    // Par BPM/confianca que sera realmente persistido. Quando a analise nova
+    // nao trouxe grade valida, este bloco evita o defeito de escrever um BPM
+    // novo ao lado de uma grade antiga: recupera o par que corresponde a
+    // grade que continua no banco.
+    double effectiveBpm = result.bpm;
+    double effectiveBpmConfidence = result.bpmConfidence;
+    juce::String effectiveBpmSource = result.bpmSource.isNotEmpty()
+                                        ? result.bpmSource
+                                        : juce::String ("dsp_fallback");
+    bool effectiveBpmValid = effectiveBpm > 0.0;
+
+    juce::MemoryBlock existingActiveBlob;
+    BeatGrid existingActive{};
+    const bool hasExistingActive =
+        readBeatGridRow (trackId, existingActiveBlob, existingActive);
+
+    if (! result.beatGrid.isValid() && hasExistingActive)
+    {
+        double previousBpm = 0.0;
+        double previousConfidence = 0.0;
+        juce::String previousSource;
+
+        if (loadAnalysisTempo (trackId, previousBpm, previousConfidence, previousSource))
+        {
+            effectiveBpm = previousBpm;
+            effectiveBpmConfidence = previousConfidence;
+            effectiveBpmSource = previousSource.isNotEmpty()
+                                   ? previousSource
+                                   : juce::String ("preserved_analysis");
+            effectiveBpmValid = effectiveBpm > 0.0;
+        }
+        else if (existingActive.isValid())
+        {
+            effectiveBpm = existingActive.bpm;
+            effectiveBpmConfidence = existingActive.confidence;
+            effectiveBpmSource = "beat_grid_preserved";
+            effectiveBpmValid = effectiveBpm > 0.0;
+        }
+    }
 
     // 1) analysis_results — o registo de auditoria do resultado detectado.
     {
@@ -1030,9 +1130,9 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
         const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
         if (! s.bindInt64 (1, trackId)
             || ! s.bindInt64 (2, cacheKey.analyzerVersion)
-            || ! s.bindDouble (3, result.bpm)
-            || ! s.bindDouble (4, result.bpmConfidence)
-            || ! s.bindText (5, result.bpmSource)
+            || ! s.bindDouble (3, effectiveBpm)
+            || ! s.bindDouble (4, effectiveBpmConfidence)
+            || ! s.bindText (5, effectiveBpmSource)
             || ! s.bindText (6, result.keyClassical)
             || ! s.bindText (7, result.keyCamelot)
             || ! s.bindDouble (8, result.keyConfidence)
@@ -1051,8 +1151,9 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
 
     // 2) beat_grids — detectada + ativa.
     //
-    // A grade ativa manual (userEdited) e preservada byte a byte. A nao-manual
-    // e derivada de forma Linear da nova grade detectada.
+    // A grade ativa manual (userEdited) e preservada byte a byte; a ativa
+    // automatica passa a ser a Dynamic detectada. Sem grade valida, nada
+    // aqui e escrito: a grade anterior permanece intacta.
     //
     // M7 (causa raiz provada por probe): um juce::MemoryBlock vazio tem
     // getData() == nullptr, e o sqlite3_bind_blob() com ponteiro NULL liga
@@ -1079,38 +1180,22 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
     {
         const juce::MemoryBlock detectedBlob = encodeBeatGrid (result.beatGrid);
 
-        BeatGrid existingActive{};
-        bool hasExistingActive = false;
-
-        {
-            Statement s;
-            if (! prepare ("SELECT active_grid FROM beat_grids WHERE track_id = ?", s))
-            { (void) execute ("ROLLBACK"); return false; }
-            if (! s.bindInt64 (1, trackId))
-            { s.reset(); (void) execute ("ROLLBACK"); return false; }
-            if (s.step())
-            {
-                BeatGrid decoded{};
-                if (decodeBeatGrid (s.columnBlob (0), decoded))
-                {
-                    existingActive = decoded;
-                    hasExistingActive = true;
-                }
-            }
-            s.reset();
-        }
-
-        // A grade ativa manual (userEdited) e preservada byte a byte; a
-        // nao-manual e derivada de forma Linear da nova grade detectada.
+        // A linha existente ja foi lida na mesma transacao. O blob activo CRU
+        // e reutilizado quando a grade activa e manual; qualquer outro caso
+        // (automatica, ausente ou activa corrompida) passa a receber a grade
+        // Dynamic detectada nova.
         juce::MemoryBlock activeBlob;
 
-        if (hasExistingActive && existingActive.source == BeatGridSource::userEdited)
-            activeBlob = encodeBeatGrid (existingActive);
+        if (hasExistingActive
+            && existingActive.isValid()
+            && existingActive.source == BeatGridSource::userEdited
+            && ! existingActiveBlob.isEmpty())
+        {
+            activeBlob = existingActiveBlob;
+        }
         else
         {
-            BeatGrid derived = makeLinearGrid (result.beatGrid, result.beatGrid.bpm);
-            derived.source = BeatGridSource::detected;
-            activeBlob = encodeBeatGrid (derived);
+            activeBlob = detectedBlob;
         }
 
         Statement s;
@@ -1175,7 +1260,7 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
     // Uma deteccao ausente/invalida NAO substitui o valor efetivo anterior:
     // o CASE mantem o valor antigo quando o novo nao e utilizavel.
     {
-        const bool bpmValid = result.bpm > 0.0;
+        const bool bpmValid = effectiveBpmValid;
         const bool keyValid = ! result.keyClassical.isEmpty() && result.keyConfidence > 0.0;
         const bool hashValid = ! result.contentHash.isEmpty();
 
@@ -1190,7 +1275,7 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
 
         const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
         if (! s.bindInt64 (1, bpmValid ? 1 : 0)
-            || ! s.bindDouble (2, result.bpm)
+            || ! s.bindDouble (2, effectiveBpm)
             || ! s.bindInt64 (3, keyValid ? 1 : 0)
             || ! s.bindText (4, result.keyClassical)
             || ! s.bindInt64 (5, hashValid ? 1 : 0)

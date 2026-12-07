@@ -193,9 +193,10 @@ public:
     // invalidas nao substituem o valor efetivo anterior — o campo mantem o
     // que ja estava.
     //
-    // A grade ativa manual (userEdited) e preservada byte a byte; a nao-manual
-    // e derivada de forma Linear da nova grade detectada. Uma reanalise sem
-    // grade detectada (fallback DSP) limpa apenas a grade detectada.
+    // A grade ativa manual (userEdited) e preservada byte a byte. Uma grade
+    // ativa automatica e substituida pela nova grade detectada Dynamic. Uma
+    // reanalise sem grade detectada nao combina um BPM novo com a grade
+    // anterior: preserva o par BPM/confianca que corresponde a essa grade.
     [[nodiscard]] bool persistAnalysisResult (juce::int64 trackId,
                                               const AnalysisResult& result,
                                               const AnalysisCacheKey& cacheKey);
@@ -274,6 +275,21 @@ private:
     // anterior tenha falhado a meio.
     [[nodiscard]] bool tableHasColumn (const juce::String& table,
                                        const juce::String& column) const;
+
+    // Le a linha de beat_grids da faixa. Devolve o blob activo CRU e, quando
+    // ele decodifica, tambem a grade activa. Uma linha inexistente devolve
+    // false; um blob activo corrompido devolve true com grid invalida.
+    [[nodiscard]] bool readBeatGridRow (juce::int64 trackId,
+                                        juce::MemoryBlock& activeBlobOut,
+                                        BeatGrid& activeGridOut) const;
+
+    // Le o par BPM/confianca persistido anteriormente (auditoria da analise
+    // detectada). Usado para nao escrever um BPM novo ao lado de uma grade
+    // antiga quando a nova analise nao tem grade valida.
+    [[nodiscard]] bool loadAnalysisTempo (juce::int64 trackId,
+                                          double& bpmOut,
+                                          double& confidenceOut,
+                                          juce::String& sourceOut) const;
 
     [[nodiscard]] void recordError (int resultCode) const;
 

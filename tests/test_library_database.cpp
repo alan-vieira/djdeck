@@ -1016,6 +1016,28 @@ juce::int64 insertTrack (LibraryDatabase& db, const juce::String& path)
     REQUIRE (id > 0);
     return id;
 }
+
+bool readBeatGridBlob (LibraryDatabase& db, juce::int64 trackId,
+                       int column, juce::MemoryBlock& out)
+{
+    Statement s;
+    if (! db.prepare ("SELECT detected_grid, active_grid FROM beat_grids WHERE track_id = ?", s))
+        return false;
+    if (! s.bindInt64 (1, trackId))
+    {
+        s.reset();
+        return false;
+    }
+    if (! s.step())
+    {
+        s.reset();
+        return false;
+    }
+
+    out = s.columnBlob (column);
+    s.reset();
+    return true;
+}
 } // namespace
 
 TEST_CASE ("Statement::bindBlob grava e le um blob com columnBlob", "[Database]")
@@ -1358,6 +1380,302 @@ TEST_CASE ("persistAnalysisResult sem waveform nao persiste nada (transacao abor
 
     AnalysisResult persisted;
     REQUIRE (! db.loadAnalysisResult (trackId, persisted));
+
+    db.close();
+    file.deleteFile();
+}
+
+//==============================================================================
+// ============ Task 3 (P0): a grade Dynamic detectada e a ativa por omissao ===
+
+namespace
+{
+// Chave de cache sintetica para os testes de persistencia da analise.
+AnalysisCacheKey syntheticCacheKey()
+{
+    AnalysisCacheKey cacheKey;
+    cacheKey.fileSize = 1024;
+    cacheKey.fileMtimeMs = 1000;
+    cacheKey.analyzerVersion = 1;
+    cacheKey.modelId = "beat_this_small0";
+    cacheKey.modelVersion = "1";
+    return cacheKey;
+}
+} // namespace
+
+//------------------------------------------------------------------------------
+TEST_CASE ("replaceDetectedBeatGrid usa active Dynamic detectada quando nao ha active userEdited",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_replacedetected2_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto detected = gridDetected();
+
+    // active nao e userEdited (source = detected): deve ser substituida na reanalise.
+    auto activeDetected = gridDetected();
+    activeDetected.source = BeatGridSource::detected;
+    REQUIRE (db.saveBeatGrids (trackId, detected, activeDetected));
+
+    auto newlyDetected = gridDetected();
+    newlyDetected.mode = BeatGridMode::dynamic;
+    newlyDetected.bpm = 140.0;
+    newlyDetected.beatTimesMs.clear();
+    newlyDetected.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    newlyDetected.downbeatFlags.clear();
+    newlyDetected.downbeatFlags.addArray ({ true, false, false, false });
+    newlyDetected.firstDownbeatMs = 0;
+
+    REQUIRE (db.replaceDetectedBeatGrid (trackId, newlyDetected));
+
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (newlyDetected, d2);
+
+    // A grade ativa nao-manual tem de ser exatamente a Dynamic detectada:
+    // os timestamps ML nao podem ser reconstruidos como uma grade Linear.
+    REQUIRE (a2.isValid());
+    REQUIRE (a2.mode == BeatGridMode::dynamic);
+    REQUIRE (a2.source == BeatGridSource::detected);
+    REQUIRE (a2.bpm == Catch::Approx (140.0));
+    REQUIRE (a2.beatTimesMs == newlyDetected.beatTimesMs);
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
+TEST_CASE ("replaceDetectedBeatGrid sem linha existente cria active Dynamic a partir do detected",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_replacedetected3_test.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    // Nenhuma linha em beat_grids ainda.
+
+    auto newlyDetected = gridDetected();
+    newlyDetected.mode = BeatGridMode::dynamic;
+    newlyDetected.bpm = 140.0;
+    newlyDetected.beatTimesMs.clear();
+    newlyDetected.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    newlyDetected.downbeatFlags.clear();
+    newlyDetected.downbeatFlags.addArray ({ true, false, false, false });
+    newlyDetected.firstDownbeatMs = 0;
+
+    REQUIRE (db.replaceDetectedBeatGrid (trackId, newlyDetected));
+
+    BeatGrid d2{}, a2{};
+    REQUIRE (db.loadBeatGrids (trackId, d2, a2));
+    requireSameGrid (newlyDetected, d2);
+    REQUIRE (a2.isValid());
+    REQUIRE (a2.mode == BeatGridMode::dynamic);
+    REQUIRE (a2.source == BeatGridSource::detected);
+    REQUIRE (a2.bpm == Catch::Approx (140.0));
+    REQUIRE (a2.beatTimesMs == newlyDetected.beatTimesMs);
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
+TEST_CASE ("persistAnalysisResult ativa a grade Dynamic detectada quando nao ha active anterior",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_persist_dynamic_active.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto result = syntheticAnalysisResult (trackId, "A/track.mp3");
+    REQUIRE (db.persistAnalysisResult (trackId, result, syntheticCacheKey()));
+
+    BeatGrid detected{}, active{};
+    REQUIRE (db.loadBeatGrids (trackId, detected, active));
+    requireSameGrid (result.beatGrid, detected);
+    requireSameGrid (result.beatGrid, active);
+    REQUIRE (active.mode == BeatGridMode::dynamic);
+    REQUIRE (active.source == BeatGridSource::detected);
+
+    juce::MemoryBlock detectedBlob, activeBlob;
+    REQUIRE (readBeatGridBlob (db, trackId, 0, detectedBlob));
+    REQUIRE (readBeatGridBlob (db, trackId, 1, activeBlob));
+    REQUIRE (detectedBlob == activeBlob);
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
+TEST_CASE ("persistAnalysisResult preserva active userEdited byte a byte",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_persist_user_edited.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto initial = syntheticAnalysisResult (trackId, "A/track.mp3");
+    REQUIRE (db.persistAnalysisResult (trackId, initial, syntheticCacheKey()));
+
+    auto manual = initial.beatGrid;
+    manual.source = BeatGridSource::userEdited;
+    manual.firstDownbeatMs = 938;
+    REQUIRE (db.saveActiveBeatGrid (trackId, manual));
+
+    // Reescreve o blob cru com um byte reservado diferente: o decoder ignora
+    // este byte, mas ele continua a fazer parte do blob persistido. Se o
+    // persistir fizer decode->encode, este byte e perdido.
+    auto manualBlob = encodeBeatGrid (manual);
+    auto* raw = static_cast<juce::uint8*> (manualBlob.getData());
+    raw[7] = 0x7f;
+    REQUIRE (db.execute ("UPDATE beat_grids SET active_grid = X'"
+                         + blobToHex (manualBlob) + "' WHERE track_id = "
+                         + juce::String (trackId)));
+
+    juce::MemoryBlock activeBefore;
+    REQUIRE (readBeatGridBlob (db, trackId, 1, activeBefore));
+
+    auto reanalysed = initial;
+    reanalysed.bpm = 140.0;
+    reanalysed.bpmConfidence = 0.8;
+    reanalysed.beatGrid.bpm = 140.0;
+    reanalysed.beatGrid.beatTimesMs.clear();
+    reanalysed.beatGrid.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    reanalysed.beatGrid.downbeatFlags.clear();
+    reanalysed.beatGrid.downbeatFlags.addArray ({ true, false, false, false });
+    REQUIRE (db.persistAnalysisResult (trackId, reanalysed, syntheticCacheKey()));
+
+    juce::MemoryBlock activeAfter;
+    REQUIRE (readBeatGridBlob (db, trackId, 1, activeAfter));
+    REQUIRE (activeAfter == activeBefore);
+    REQUIRE (activeAfter.getSize() == activeBefore.getSize());
+
+    BeatGrid detected{}, active{};
+    REQUIRE (db.loadBeatGrids (trackId, detected, active));
+    requireSameGrid (reanalysed.beatGrid, detected);
+    REQUIRE (active.source == BeatGridSource::userEdited);
+    REQUIRE (active.firstDownbeatMs == 938);
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
+TEST_CASE ("persistAnalysisResult substitui active automatica pela Dynamic detectada",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_persist_auto_active.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto initial = syntheticAnalysisResult (trackId, "A/track.mp3");
+    REQUIRE (db.persistAnalysisResult (trackId, initial, syntheticCacheKey()));
+
+    auto reanalysed = initial;
+    reanalysed.bpm = 140.0;
+    reanalysed.beatGrid.bpm = 140.0;
+    reanalysed.beatGrid.beatTimesMs.clear();
+    reanalysed.beatGrid.beatTimesMs.addArray ({ 0, 428, 857, 1285 });
+    reanalysed.beatGrid.downbeatFlags.clear();
+    reanalysed.beatGrid.downbeatFlags.addArray ({ true, false, false, false });
+    REQUIRE (db.persistAnalysisResult (trackId, reanalysed, syntheticCacheKey()));
+
+    BeatGrid detected{}, active{};
+    REQUIRE (db.loadBeatGrids (trackId, detected, active));
+    requireSameGrid (reanalysed.beatGrid, detected);
+    requireSameGrid (reanalysed.beatGrid, active);
+    REQUIRE (active.mode == BeatGridMode::dynamic);
+    REQUIRE (active.source == BeatGridSource::detected);
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
+TEST_CASE ("persistAnalysisResult sem grade nova nao combina BPM fallback com grade anterior",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_persist_invalid_grid.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    const auto initial = syntheticAnalysisResult (trackId, "A/track.mp3");
+    REQUIRE (db.persistAnalysisResult (trackId, initial, syntheticCacheKey()));
+
+    juce::MemoryBlock detectedBefore, activeBefore;
+    REQUIRE (readBeatGridBlob (db, trackId, 0, detectedBefore));
+    REQUIRE (readBeatGridBlob (db, trackId, 1, activeBefore));
+
+    auto fallback = initial;
+    fallback.bpm = 170.0;
+    fallback.bpmConfidence = 0.2;
+    fallback.bpmSource = "fallback_dsp";
+    fallback.beatGrid = BeatGrid{};
+    fallback.keyClassical = "D minor";
+    fallback.keyCamelot = "7A";
+    fallback.keyConfidence = 0.7;
+    REQUIRE (db.persistAnalysisResult (trackId, fallback, syntheticCacheKey()));
+
+    // O par BPM/confianca anterior continua a ser o que corresponde a grade
+    // persistida: um BPM novo sem grade criaria uma leitura incoerente.
+    AnalysisResult persisted;
+    REQUIRE (db.loadAnalysisResult (trackId, persisted));
+    REQUIRE (persisted.bpm == Catch::Approx (128.0));
+    REQUIRE (persisted.bpmConfidence == Catch::Approx (0.9));
+    REQUIRE (persisted.bpmSource == "beat_this_ml");
+
+    // O resto da analise nova tem de ser persistido normalmente.
+    REQUIRE (persisted.keyClassical == "D minor");
+    REQUIRE (persisted.keyCamelot == "7A");
+
+    BeatGrid detected{}, active{};
+    REQUIRE (db.loadBeatGrids (trackId, detected, active));
+    requireSameGrid (initial.beatGrid, detected);
+    requireSameGrid (initial.beatGrid, active);
+
+    juce::MemoryBlock detectedAfter, activeAfter;
+    REQUIRE (readBeatGridBlob (db, trackId, 0, detectedAfter));
+    REQUIRE (readBeatGridBlob (db, trackId, 1, activeAfter));
+    REQUIRE (detectedBefore == detectedAfter);
+    REQUIRE (activeBefore == activeAfter);
+
+    const auto tracks = db.loadTracks();
+    REQUIRE (tracks.size() == 1);
+    REQUIRE (tracks[0].bpm == Catch::Approx (128.0));
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
+TEST_CASE ("persistAnalysisResult sem grade anterior persiste BPM fallback e nao cria grade",
+           "[Database][BeatGridPersistence]")
+{
+    auto file = tempDbFile ("djdeck_persist_fallback_only.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    const auto trackId = insertTrack (db, "A/track.mp3");
+    auto fallback = syntheticAnalysisResult (trackId, "A/track.mp3");
+    fallback.bpm = 170.0;
+    fallback.bpmConfidence = 0.2;
+    fallback.bpmSource = "fallback_dsp";
+    fallback.beatGrid = BeatGrid{};
+    REQUIRE (db.persistAnalysisResult (trackId, fallback, syntheticCacheKey()));
+
+    AnalysisResult persisted;
+    REQUIRE (db.loadAnalysisResult (trackId, persisted));
+    REQUIRE (persisted.bpm == Catch::Approx (170.0));
+    REQUIRE (persisted.bpmSource == "fallback_dsp");
+
+    BeatGrid detected{}, active{};
+    REQUIRE (! db.loadBeatGrids (trackId, detected, active));
 
     db.close();
     file.deleteFile();
