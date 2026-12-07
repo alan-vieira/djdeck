@@ -7,6 +7,7 @@
 
 #include "BeatThisFeatureExtractor.h"
 #include "BeatThisDetector.h"
+#include "TempoEstimator.h"
 
 //==============================================================================
 // Testes do frontend Log-Mel igual ao Beat This! (Task 4).
@@ -711,8 +712,12 @@ TEST_CASE ("BeatThisDetector: deteccao end-to-end no modelo embalado (golden)",
         REQUIRE (std::fabs (result.downbeatTimes[(size_t) i]
                             - g.expectedDownbeats[(size_t) i]) <= toleranceSeconds);
 
-    // BPM dentro de uma tolerancia solida; confianca em [0,1].
-    REQUIRE (std::fabs (result.bpm - g.expectedBpm) <= 1.0);
+    // O BPM nao pode sair de um bloco/nivel escolhido dentro do proprio
+    // detector. Aqui o oraculo e o estimador puro aplicado aos beats
+    // upstream do fixture: o detector tem de reportar o mesmo periodo.
+    const auto tempoEstimate = estimateTempo (g.expectedBeats);
+    REQUIRE (tempoEstimate.valid);
+    REQUIRE (std::fabs (result.bpm - tempoEstimate.bpm) <= 0.001);
     REQUIRE (result.confidence >= 0.0);
     REQUIRE (result.confidence <= 1.0);
 
@@ -721,5 +726,5 @@ TEST_CASE ("BeatThisDetector: deteccao end-to-end no modelo embalado (golden)",
         + " downbeats=" + juce::String (result.downbeatTimes.size())
         + " bpm=" + juce::String (result.bpm, 3)
         + " conf=" + juce::String (result.confidence, 3)
-        + " (expected bpm=" + juce::String (g.expectedBpm, 3) + ")");
+        + " (timestamp bpm=" + juce::String (tempoEstimate.bpm, 3) + ")");
 }

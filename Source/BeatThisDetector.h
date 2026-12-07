@@ -32,9 +32,8 @@ struct BeatDetection
 //    por chunks (1500 frames, borda 6, keep_first) e aplica o
 //    pós-processamento minimal upstream (pico local +-3, logit > 0,
 //    deduplicacao width=1 via media, conversao /50 fps, downbeat no beat mais
-//    proximo, duplicatas removidas) mais a camada BPM/confianca propria do
-//    projeto (intervalos de beat, aliases x2 e /2, pico de histograma
-//    logaritmico, penalizacao de ambiguidade de oitava).
+//    proximo, duplicatas removidas) mais o estimador puro de BPM/periodo de
+//    `TempoEstimator`, derivado dos proprios timestamps detectados.
 class BeatThisDetector
 {
 public:
@@ -73,11 +72,9 @@ private:
                        juce::Array<double>& downbeatLogits) const;
 
     static void postprocessMinimal (const juce::Array<double>& beatLogits,
-                                    const juce::Array<double>& downbeatLogits,
-                                    juce::Array<double>& beatTimes,
-                                    juce::Array<double>& downbeatTimes);
-    static void computeBpmConfidence (const juce::Array<double>& beatTimes,
-                                      double& bpm, double& confidence);
+                                        const juce::Array<double>& downbeatLogits,
+                                        juce::Array<double>& beatTimes,
+                                        juce::Array<double>& downbeatTimes);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BeatThisDetector)
 };

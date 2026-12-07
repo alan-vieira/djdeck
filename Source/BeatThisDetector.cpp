@@ -4,6 +4,7 @@
 
 #include "FileHash.h"
 #include "ort_bridge.h"
+#include "TempoEstimator.h"
 
 #include <algorithm>
 #include <cmath>
@@ -452,118 +453,6 @@ void BeatThisDetector::postprocessMinimal (
 }
 
 //------------------------------------------------------------------------------
-// BPM e confianca a partir apenas dos intervalos de beat detectados.
-//
-// Candidatos 60/dt com aliases x2 e /2, pico de histograma logaritmico
-// (largura 0.05 em log2-BPM) e penalizacao de ambiguidade de oitava. A confianca
-// decresce com a ambiguidade de oitava. O canon [70, 180] BPM e preferido via
-// aliases quando o pico bruto ficar fora dele.
-void BeatThisDetector::computeBpmConfidence (
-    const juce::Array<double>& beatTimes, double& bpm, double& confidence)
-{
-    bpm = 0.0;
-    confidence = 0.0;
-
-    const int n = (int) beatTimes.size();
-    if (n < 2)
-        return;
-
-    juce::Array<double> intervals;
-    for (int i = 1; i < n; ++i)
-    {
-        double dt = beatTimes[(size_t) i] - beatTimes[(size_t) (i - 1)];
-        if (dt > 0.0)
-            intervals.add (dt);
-    }
-    if (intervals.size() == 0)
-        return;
-
-    // Candidatos base e aliases.
-    std::vector<double> candidates;
-    candidates.reserve (intervals.size() * 3);
-    for (int i = 0; i < intervals.size(); ++i)
-    {
-        double baseBpm = 60.0 / intervals[i];
-        candidates.push_back (baseBpm / 2.0);
-        candidates.push_back (baseBpm);
-        candidates.push_back (baseBpm * 2.0);
-    }
-
-    // Histograma logaritmico em log2(BPM), janela [30, 300], largura 0.05.
-    const double lo = std::log2 (30.0);
-    const double hi = std::log2 (300.0);
-    const double binWidth = 0.05;
-    const int numBins = (int) std::ceil ((hi - lo) / binWidth);
-    std::vector<int> counts (numBins, 0);
-    int total = 0;
-
-    for (size_t i = 0; i < candidates.size(); ++i)
-    {
-        double lb = std::log2 (candidates[(size_t) i]);
-        if (lb < lo || lb > hi)
-            continue;
-        int bin = (int) std::floor ((lb - lo) / binWidth);
-        if (bin < 0) bin = 0;
-        if (bin >= numBins) bin = numBins - 1;
-        counts[bin]++;
-        total++;
-    }
-
-    if (total == 0)
-        return;
-
-    int peakBin = 0;
-    for (int b = 1; b < numBins; ++b)
-        if (counts[b] > counts[peakBin])
-            peakBin = b;
-
-    const double peakLog = lo + (peakBin + 0.5) * binWidth;
-    bpm = std::pow (2.0, peakLog);
-
-    int peakCount = counts[peakBin];
-    double conf = (double) peakCount / (double) total;
-
-    // Ambiguidade de oitava: massa num oitava acima/abaixo do pico.
-    const double octave = 1.0; // log2(2)
-    auto massNear = [&] (double center) -> int
-    {
-        int m = 0;
-        double low = center - octave - binWidth;
-        double high = center - octave + binWidth;
-        for (int b = 0; b < numBins; ++b)
-        {
-            double bc = lo + (b + 0.5) * binWidth;
-            if (bc >= low && bc <= high)
-                m += counts[b];
-        }
-        return m;
-    };
-    int ambHigh = massNear (peakLog + octave);
-    int ambLow = massNear (peakLog - octave);
-    int ambiguity = (ambHigh > ambLow ? ambHigh : ambLow);
-    conf = conf * (1.0 - 0.5 * (double) (ambiguity < peakCount ? ambiguity : peakCount)
-                     / (double) (peakCount > 1 ? peakCount : 1));
-    if (conf < 0.0) conf = 0.0;
-    if (conf > 1.0) conf = 1.0;
-
-    // Preferencia canonica [70, 180] BPM via aliases.
-    if (!(70.0 <= bpm && bpm <= 180.0))
-    {
-        double aliases[4] = { bpm / 4.0, bpm / 2.0, bpm * 2.0, bpm * 4.0 };
-        for (double alias : aliases)
-        {
-            if (70.0 <= alias && alias <= 180.0)
-            {
-                bpm = alias;
-                break;
-            }
-        }
-    }
-
-    confidence = conf;
-}
-
-//------------------------------------------------------------------------------
 BeatDetection BeatThisDetector::detect (
     const juce::Array<BeatThisFeatureExtractor::Frame>& frames)
 {
@@ -585,13 +474,14 @@ BeatDetection BeatThisDetector::detect (
     if (beatTimes.size() == 0)
         return result;
 
-    double bpm = 0.0, confidence = 0.0;
-    computeBpmConfidence (beatTimes, bpm, confidence);
+    const auto tempo = estimateTempo (beatTimes, downbeatTimes);
+        if (! tempo.valid)
+            return result;
 
-    result.beatTimes = beatTimes;
-    result.downbeatTimes = downbeatTimes;
-    result.bpm = bpm;
-    result.confidence = confidence;
-    result.valid = true;
-    return result;
-}
+        result.beatTimes = beatTimes;
+        result.downbeatTimes = downbeatTimes;
+        result.bpm = tempo.bpm;
+        result.confidence = tempo.confidence;
+        result.valid = true;
+        return result;
+    }
