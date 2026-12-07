@@ -121,6 +121,23 @@ nunca é silenciosa.
 A correcção é por deriva contínua. Quando os decks não estão ambos a tocar, não
 há promessa de fase; o BPM pode continuar a ser igualado em TEMPO-ONLY.
 
+#### Estado da implementação (2026-12-07)
+
+Entregue na branch `feature/sync-local-phase` (commits `698dc39`, `cc49258`,
+`fa16ee8`), pendente de release:
+
+- **§5.2** implementado: `BeatGrid::beatPhaseAt` mede a fracção do deck pelos
+  marcadores da **sua** grade (beat anterior e seguinte, com o período local).
+- **§5.3** implementado: `DeckSyncController::phaseServoFactor`, banda morta de
+  1% de batida, ganho 0,7, passo máximo 2%, tecto 0,95–1,05 — com prova de
+  convergência por simulação (não oscila) e probes de ganho e de sinal.
+- **§5.5** segue em vigor: o **seek único** continua a ser o que ALINHA (a
+  lição da v0.7.11 — um erro de posição não se fecha com velocidade); o servo
+  só **segura/recupera** a fase depois, e começa sempre solto para as duas
+  correcções não mexerem no mesmo erro ao mesmo tempo.
+- **Por fazer:** §6 (editor de faixa) e §5.4 (a oitava reportada como
+  `octaveAdjusted` em vez de truncada em silêncio).
+
 ## 6. Editor de faixa
 
 ### 6.1 Operações

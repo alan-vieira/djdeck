@@ -74,8 +74,11 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
   ligado, o SYNC é quem manda no tempo: o pitch do escravo é compensado na base
   e o slider fica desactivado enquanto o sync está ligado. Desligar o SYNC não dá
   tranco — o tempo audível é congelado na base e o trim continua onde estava.
-  **Limitação conhecida:** a fase é alinhada pelas **posições**, o que pressupõe
-  que ambas as grades começam em 0; não há marcador de *downbeat* persistido.
+  A limitação que aqui se registava ("a fase é alinhada pelas posições") está
+  resolvida: a fase mede-se entre os marcadores da grade de cada deck, o que
+  também resolve a diferença de âncoras (0,045 s a 4,5 s em 17 faixas reais).
+  Nem todas as faixas têm *downbeat* persistido — sem ele o primeiro beat faz
+  de âncora.
   **Lição da v0.7.12:** a correcção da fase por *velocidade* (deriva) não
   funciona — um erro de posição não se fecha com velocidade; a diferença
   permanente da latência entre os dois motores (key lock ~150 ms, vinyl ~13 ms)
@@ -220,17 +223,26 @@ evita re-inferência de análise válida após reabrir o app.
       fica num teste.
 - [x] **O pitch do jog aplica-se uma vez** (o caminho antigo punha o trim *e*
       a base: +1% no jog tocava a +2,01%).
-- [ ] **O servo de fase contínuo** (o `calcSyncAdjustment` do Mixxx): uma
-      correcção limitada à fração de batida, com banda morta de 1% de batida e
-      tecto de ±5%. No djdeck a fase alinha-se com um seek único e, com os
-      BPMs iguais, o erro é constante — por isso não é a causa do que se viu.
-      Fica para recuperar a fase depois de um seek, sem um salto audível.
+- [x] **O servo de fase contínuo** (o `calcSyncAdjustment` do Mixxx):
+      `DeckSyncController::phaseServoFactor`, com a correcção por razão
+      limitada à **fração de batida** (banda morta de 1%, ganho 0,7, passo
+      máximo 2%, tecto 0,95–1,05). Recupera a fase depois de um seek — ou de
+      um salto pedido pelo utilizador — sem salto audível, e volta a 1.0
+      sozinho. Busca exercitada com `grep -rn "phaseServoFactor" tests/` e
+      prova de convergência por simulação a 60 Hz (não oscila).
+      ENTREGUE na branch `feature/sync-local-phase` (commits `fa16ee8`,
+      `698dc39`, `cc49258`), pendente de release: o servo só actua com os dois
+      decks a tocar (§5.5) e o seek único continua a ser o que ALINHA.
 
 **Entregues da v0.7.13 (fase pelo primeiro pico + snap da grade):**
 
-- [x] **A fase do SYNC mede-se pelo primeiro pico da grade** (`beatGridAnchorSeconds`
-      + `alignPhaseToGrid`) — a âncora vai de 0,045 s a 4,5 s em 17 faixas reais,
-      e só 1 está em 0. A limitação que o ROADMAP registava fica resolvida.
+- [x] **A fase do SYNC deixa de se medir pelas posições cruas** — mede-se
+      pelos marcadores da SUA grade (`BeatGrid::beatPhaseAt` +
+      `DeckSyncController::alignPhaseByBeatFraction`): o beat anterior e o
+      seguinte à posição audível, com o período LOCAL, nunca o do mestre. Em
+      17 faixas reais a âncora ia de 0,045 s a 4,5 s e só 1 estava em 0. Com
+      BPMs nativos diferentes (130/126) a fase errava 16 ms e o erro CRESCIA
+      com a posição — a grade do escravo nunca batia com a do mestre.
 - [x] **Snap da grade ao envelope** — `snapGridToEnvelope` (mediana das
       diferenças) + `buildEnvelopeFromPeaks` (o envelope derivado dos pares
       min/max do "jatm") + os botões `Ataque`/`Pico` no editor de grade.
@@ -244,7 +256,8 @@ evita re-inferência de análise válida após reabrir o app.
   muda; o motor deixa de levar uma escrita 30 vezes por segundo.
 - [x] **A fase alinha-se com um seek único** — `phaseAlignedPosition` +
   `setAudiblePosition` (que compensa a latência do motor), no clique do SYNC, e
-  só com os dois a tocar.
+  só com os dois a tocar. (A função foi substituída pelo contrato dos
+  marcadores em `feature/sync-local-phase`; a nota acima descreve a entrega.)
 - [x] **Removida a correcção de fase por deriva** (`phaseCorrectionRatio`): verde
   nos testes, zero chamadores em produção e matematicamente incapaz de fechar um
   erro de posição.
