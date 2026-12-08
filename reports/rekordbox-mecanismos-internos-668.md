@@ -1022,12 +1022,87 @@ sobre as 18 palavras P, e depois 128 rondas por S-box), e não inferi a ordem ex
 
 ---
 
+### 11A.10 ⭐⭐⭐ O `vd_param.pb` DESENCRIPTADO — e a resposta sobre o tom
+
+A secção 11A.9 dizia "não consegui reproduzir a desencriptação bit-exacta". **Já está
+descriptado.** As quatro causas da falha estavam todas no detalhe, e todas vieram do código
+descompilado que já existia em `scratch/rea-rb/decomp11/decomp_out.txt`:
+
+| Causa | O que era | Evidência |
+|---|---|---|
+| **endianness das palavras do bloco** | o Blowfish canónico lê o bloco como **dois `uint` big-endian**; o rekordbox lê como **dois `uint` nativos (little-endian)** | `FUN_141723b30` chama `FUN_141724080(state, blk, blk+4)` e a ronda faz `*param_2` — `uint*` em x86 |
+| **o cabeçalho de 8 bytes não é saltado** | `FUN_141537de0` aplica a desencriptação **in-place sobre o ficheiro inteiro** (`0x143fca4a0`, comprimento `0x143fca4a8`). Os 8 bytes que eu tomava por cabeçalho são apenas o primeiro bloco cifrado | `FUN_141723b30(auStack_98, lRam_…a0, lRam_…a8)` — ponteiro e comprimento do ficheiro todo |
+| **o escalonamento da chave é standard** | a suspeita de que era "próprio" era infundada: 9 rondas sobre P + 128 rondas por S-box = **521**, exactamente o Blowfish standard. E a tabela de onde sai o XOR do P (`0x14380bd80`) é **ela mesma as constantes π** | `FUN_141724880`, e leitura da tabela em `RVA 0x14380bd80` |
+| **as S-boxes** | são as 4 canónicas S0..S3 em `RVA 0x380ad80 + k*0x400` (consecutivas no fluxo de dígitos de π); a ronda usa-as com o mapeamento standard, e a adição comuta | `FUN_141724460` / `FUN_141724080`, `L4/L5/L6/L7` = slots 0x14/0x12/0x16/0x18 |
+
+A chave é a literal de **32 bytes ASCII** `9B364142A06F1B3C62703D0BF5BE76CE` (o
+`FUN_14041e970` é um codificador de bytes de alta bit — para ASCII puro copia idêntico).
+Implementação reproduzida em `scratch/rea-rb/blowfish_vd4.py`, **validada contra o vector de
+teste canónico do Blowfish** (`4EF997456198DD78` para chave/bloco de zeros) antes de ser usada.
+Resultado: `scratch/rea-rb/vd_graph_ascii32_LE_0.pb`, 6 758 758 bytes, padding PKCS#7 = 2.
+
+**O grafo é um GraphDef protobuf legítimo**: 172 489 strings distintas, 26 tipos de operação —
+`MatMul`, `BiasAdd`, `Relu`, `Softmax`, `Sigmoid`, `Tanh`, `Add`, `Mul`, `ConcatV2`, `Reshape`,
+`Transpose`, `Split`, `Identity`, `Placeholder`, `Const`, `Shape`, `StridedSlice`, `Squeeze`,
+`ExpandDims`, `Maximum`, `Minimum`, `Exp`, `Log`, `Pack`, `Range`, `Fill` — e os nomes de nó
+`InputBatch`, `LengthBatch`, `PlaceholderWithDefault`. Uma rede **totalmente ligada** com saída
+Softmax, sem nenhuma convolução: coerente com um classificador de batida/frase.
+
+**→ Resposta definitiva sobre o detector de tom: o grafo NÃO tem nenhuma saída de tom.**
+Zero das 172 489 strings contém `key`. As saídas são as que o §11A.8 já tinha lido —
+`fill_in`, `moriage`, `aori`, `beat_4`, `structure_name`. Isto fecha, por fim, a questão que o
+§2 deixou em aberto: **o mecanismo de tom do rekordbox não passa por este modelo.** Tem de ser
+DSP clássico em código livre (sem vtable, por isso ausente do RTTI), dentro do namespace
+`analyzer`.
+
+### 11A.11 ⚠️ As três funções "AnalyzeKey" não são o detector
+
+O §11A.5 localizou o detector por xref da literal `"AnalyzeKey"` e concluiu que as funções
+`0x11379f0` (6 161 B), `0x1139210`, `0x11399b0` eram "corpo grande, é o detector".
+**Está errado.** Lendo as três funções descompiladas (`scratch/rea-rb/enriched/enriched.json`):
+
+| Função | O que é realmente | Strings |
+|---|---|---|
+| `0x11379f0` | `replace into manage_tbl values(...)` — o **INSERT** | `SongID`, `AnalyzeKey`, `StreamingProvider`, `manage_tbl`, `replace into ` |
+| `0x1139210` | `select * from manage_tbl where SongID = %lu` — o **SELECT** | idem + `select * from ` |
+| `0x11399b0` | `create table manage_tbl (...)` — o **DDL** | idem + `create table `, `integer primary key, `, `text not null, ` |
+
+**"AnalyzeKey" é o nome de uma COLUNA, não de uma função.** A caça caiu no mesmo falso positivo
+das `chromaticities` — e agora o relatório tem dois exemplos do mesmo erro, o que é a lição
+verdadeira: **uma literal próximo de outra não é evidência de nada; o xref tem de ser lido no
+código.**
+
+### 11A.12 A representação do tom no binário
+
+O `.rdata` do rekordbox contém, literais, os dois vocabulários de saída do tom:
+
+- **Camelot** — `09B`, `8B`, `08B`, `11A`, `10A`, `10B`, `12B`, `11B`, `12A` (e os restantes;
+  região ≈ `0x3696d00`–`0x3697200` do ficheiro);
+- **ScaleName** — `Am`, `Bm`, `F#m`, `C#m`, `Dbm`, `Gbm`, `1m`, `1d`, `2d`, `3d`, `4d`, `5d`,
+  `3m`, `4m`, `5m`, mais os literais isolados `maj`, `min`, `Major`, `Minor`.
+
+Consequência para o djdeck: o rekordbox exporta **pelo menos duas grafias** de tom, e qualquer
+comparação precisa de um normalizador de entrada que aceite as duas (ver
+`audit-keydetector.md`, lacuna L7).
+
+**Nota sobre os nomes de tensor do §2:** `bpmvalue`/`keyvalue` estão num bloco de **nomes de
+campos de pesquisa da biblioteca** (`searchTarget`, `mytagvalue`, `ratingvalue`, `Date Added`,
+`column`, `forward`), e `keyTypeData`/`keyMap` estão no meio dos **dados ICU/CLDR**
+(`art-lojban`, `cel-gaulish`, `i-klingon`, `ucol_strcoll`). **Não são operações TensorFlow.**
+`keyMappingName`/`keyMappingXml`/`keyMappings` são configuração de mapeamento
+(pós-processamento, não detecção). O §2 deve ser lido como "nomes observados", não como
+arquitectura da rede.
+
+---
+
 ## 9. Lacunas honestas (actualizado após a Fase III)
 
-1. **`vd_param.pb` está cifrado** (ver §2 para a medição completa). A arquitectura da rede neural
-   de BPM/tom continua desconhecida; só sei os nomes dos tensores e que está protegida de
-   propósito. **Não contorna:** os algoritmos foram lidos no código, o parâmetro neural não é
-   necessário para os reproduzir.
+1. ~~**`vd_param.pb` está cifrado.**~~ **RESOLVIDO — ver §11A.10.** Descriptado (Blowfish,
+   chave ASCII de 32 bytes, palavras em little-endian, ficheiro inteiro, ECB, padding PKCS#7) e
+   validado contra o vector canónico. O grafo é uma rede totalmente ligada com saída Softmax e
+   **nenhuma saída de tom** — 0 de 172 489 strings contém `key`. Portanto: a arquitectura da rede
+   de batida/frase é conhecida e legível em Netron; o **detector de tom continua por localizar**,
+   e a conclusão do §2 de que `vd_param.pb` seria o modelo de tom fica sem suporte.
 2. ~~Algoritmos concretos ainda não lidos~~ — **RESOLVIDO.** 726 funções dos seis subsistemas
    estão descompiladas em `scratch/rea-rb/decomp/decomp_out.txt` (777 KB de C, 0 falhas) com as
    strings e chamadas resolvidas por `enrich.py`.
