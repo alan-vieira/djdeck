@@ -5,6 +5,26 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não publicado]
+
+### Corrigido
+
+- **Mexer no pitch fazia a grade recuar 14,4 ms.** A latência do motor de
+  tempo depende da taxa — `latencia(R) = inputLatency + R × outputLatency`
+  (MEDIDO a 44100, split=true: inputLatency = 2646, outputLatency = 3969), e
+  por isso a R = 1,16 ela é 635 samples maior do que a R = 1,00. Mas a
+  posição audível desconta **a latência da taxa pedida**, que muda de
+  repente: no instante em que o pitch mexia, o playhead recuava 635 samples
+  (14,4 ms) **sem que o conteúdo se mexesse**. O motor não salta — a taxa é
+  rampada em 20 ms —; o que saltava era a conta. E como a fase do sync se
+  mede na posição reportada, o servo passava a perseguir um erro de
+  14,4 ms: **2,9 % de batida** a 120 BPM, e um erro de *posição*, que a
+  velocidade não fecha. Agora a latência que se desconta é a do motor **agora**
+  (`TimeStretchAudioSource::getCurrentRate()`, a taxa a que a rampa vai
+  buscando), e a posição audível e a fase dentro da grade ficam contínuas.
+  O seek, pelo contrário, usa a latência da **taxa alvo** — porque o seek
+  reposiciona o motor na taxa alvo, e é essa que vale a seguir.
+
 ## [0.7.15] — 2026-12-07
 
 O BPM, a grade e a fase do sync estavam errados **em conjunto**: com BPMs

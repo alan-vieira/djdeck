@@ -49,6 +49,17 @@ public:
     void setPlaybackRate (double rate);
     double getPlaybackRate() const noexcept { return targetRate.load(); }
 
+    // A taxa que o motor esta' REALMENTE a correr agora.
+    //
+    // A taxa que o motor corre e' a que a RAMPA vai buscando (20 ms), e nao a
+    // taxa ALVO: durante a rampa, e' a taxa real que determina a latencia do
+    // motor — `latencia(R) = inputLatency + R * outputLatency`.
+    //
+    // E' esta a taxa que o DeckPlayer usa para saber o que se ouve AGORA.
+    // Usar a taxa alvo saltava a posicao audivel 14,4 ms no instante em que
+    // o pitch mudava — ver tests/test_deckplayer_pitch_grid.cpp.
+    double getCurrentRate() const noexcept { return publishedCurrentRate.load(); }
+
     // Realinha o motor apos um seek do transporte. O reset e' pedido para o
     // proximo bloco (nao pode ser feito de dentro da thread de audio sem
     // sincronizacao com o estado do motor).
@@ -97,6 +108,11 @@ private:
     std::atomic<double> targetRate { 1.0 };
     std::atomic<bool> resetRequested { false };
     std::atomic<int> pendingPreRollSamples { 0 };
+
+    // A taxa que o motor esta' a correr AGORA (a que a rampa vai buscando).
+    // Publicada pela thread de audio para a thread de GUI: e' a taxa que
+    // determina a latencia do motor neste instante.
+    std::atomic<double> publishedCurrentRate { 1.0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TimeStretchAudioSource)
 };

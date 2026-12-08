@@ -164,12 +164,40 @@ public:
     //
     // Sem o Key Lock o motor de tempo nao existe e a latencia dele e ZERO:
     // esta chamada passa a somar a latencia do motor quando o motor entrar.
+    //
+    // A latencia do motor e' a DE AGORA: ela depende da taxa que o motor
+    // esta' a correr, e durante uma rampa de pitch essa taxa ainda nao e' a
+    // taxa pedida. Por isso esta funcao usa a taxa ACTUAL do motor (ver
+    // `TimeStretchAudioSource::getCurrentRate`), e nao a taxa alvo.
+    //
+    // Usar a taxa alvo fazia a posicao audivel recuar 14,4 ms no instante em
+    // que o pitch mudava — enquanto o conteudo nao se mexia. O playhead
+    // saltava, a grade parecia deslizar, e a fase do sync (medida nesta
+    // posicao) ganhava um erro que o servo nao fecha. Ver
+    // tests/test_deckplayer_pitch_grid.cpp.
     virtual double getEngineLatencySeconds() const;
+
+    // A latencia TOTAL do deck na TAXA ALVO — a que o motor tera DEPOIS de
+    // um seek, porque o seek reposiciona o motor na taxa alvo.
+    //
+    // E' a que o seek usa para posicionar o transporte: se usasse a latencia
+    // de AGORA, o audio sairia do sitio quando o seek caesse dentro de uma
+    // rampa de pitch — que e' exactamente o que acontece no sync, que muda a
+    // razao e logo depois salta para alinhar a fase.
+    virtual double getTargetEngineLatencySeconds() const;
 
     // A latencia do MOTOR DE TEMPO (sem o lead do transporte) para um modo
     // dado: ZERO em vinyl. E' a base da correcao da troca de motor — ver
     // `setSpeedMode`.
     double engineLatencySecondsForMode (SpeedMode mode) const;
+
+    // A latencia do MOTOR DE TEMPO para uma TAXA dada, pela formula
+    //
+    //     latencia(R) = inputLatency + R * outputLatency
+    //
+    // (MEDIDO a 44100, split=true: inputLatency = 2646, outputLatency = 3969;
+    //  R = 1,00 -> 6615 samples, R = 1,16 -> 7250.)
+    double engineLatencySecondsAtRate (SpeedMode mode, double rate) const;
 
     // Lead do transporte (read-ahead) em SEGUNDOS DE ARQUIVO.
     //

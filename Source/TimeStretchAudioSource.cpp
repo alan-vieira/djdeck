@@ -313,6 +313,7 @@ void TimeStretchAudioSource::getNextAudioBlock (const juce::AudioSourceChannelIn
         // A taxa suavizada salta para o alvo: a rampa de uma velocidade
         // anterior nao faz sentido depois de um seek.
         impl->currentRate = impl->currentTargetRate;
+        publishedCurrentRate.store (impl->currentRate);
 
         if (impl->input != nullptr)
             impl->performOutputSeek (*impl->input, impl->currentRate);
@@ -331,6 +332,10 @@ void TimeStretchAudioSource::getNextAudioBlock (const juce::AudioSourceChannelIn
 
     if (impl->input != nullptr)
         impl->process (*impl->input, numSamples);
+
+    // A taxa que o motor esta' a correr AGORA. E' a que determina a latencia
+    // do motor neste instante — a que se desconta para saber o que se ouve.
+    publishedCurrentRate.store (impl->currentRate);
 
     // Copia a saida para o destino. O motor trabalha com 2 canais (master
     // estereo); se o destino for mono, copia so' o canal esquerdo.

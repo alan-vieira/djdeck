@@ -69,6 +69,17 @@ namespace
         formatManager.registerBasicFormats();
         return DeckPlayer (formatManager);
     }
+
+    // Puxa `blocks` blocos de audio: e' o que faz a thread de audio correr e
+    // a rampa da taxa do motor chegar ao alvo.
+    void pullBlocks (DeckPlayer& player, int blocks)
+    {
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::AudioSourceChannelInfo info (&buffer, 0, 512);
+
+        for (int b = 0; b < blocks; ++b)
+            player.getNextAudioBlock (info);
+    }
 }
 
 //==============================================================================
@@ -226,6 +237,18 @@ TEST_CASE ("DeckPlayer: em key lock a latencia do motor depende da taxa",
     const auto latencyAt1 = player.getEngineLatencySeconds();
 
     player.setSpeed (1.16);
+
+    // A latencia que o motor VAI ter (a taxa alvo) salta logo.
+    //
+    // A latencia que o motor TEM (a taxa ACTUAL) so muda quando a rampa
+    // chega ao alvo — e' essa a que se desconta para saber o que se ouve.
+    // As duas sao a MESMA coisa depois que a rampa acaba.
+    REQUIRE (player.getTargetEngineLatencySeconds() > latencyAt1);
+
+    // Deixa a rampa chegar ao alvo: o primeiro bloco faz o `outputSeek` do
+    // motor, que salta a rampa e fica na taxa pedida.
+    pullBlocks (player, 8);
+
     const auto latencyAt116 = player.getEngineLatencySeconds();
 
     // A latencia CRESCE com a taxa — e' o que a formula
@@ -237,6 +260,10 @@ TEST_CASE ("DeckPlayer: em key lock a latencia do motor depende da taxa",
     // E a diferenca e' a do MOTOR (outputLatency × 0.16), nao do transporte:
     // a 44.1 kHz, 3969 samples de outputLatency × 0.16 = ~635 samples.
     REQUIRE ((latencyAt116 - latencyAt1) * 44100.0 == Approx (635.0).margin (60.0));
+
+    // E agora a latencia ACTUAL e' a mesma que a ALVO: a rampa terminou.
+    REQUIRE (player.getEngineLatencySeconds()
+             == Approx (player.getTargetEngineLatencySeconds()).margin (1.0e-6));
 
     wav.deleteFile();
 }

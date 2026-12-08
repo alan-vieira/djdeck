@@ -577,9 +577,9 @@ double DeckPlayer::getTransportLeadSeconds() const
 // o lead do transporte. Quando o motor de tempo entrar, esta chamada passa
 // a somar a latencia dele (convertida para segundos de ARQUIVO, usando a
 // taxa do arquivo e nao a do dispositivo).
-double DeckPlayer::engineLatencySecondsForMode (SpeedMode mode) const
+double DeckPlayer::engineLatencySecondsAtRate (SpeedMode mode, double rate) const
 {
-    // A latencia do MOTOR DE TEMPO, em segundos, para um modo.
+    // A latencia do MOTOR DE TEMPO, em segundos, para uma TAXA dada.
     //
     // Em vinyl nao ha motor de tempo: a latencia dela e' ZERO. Em key lock
     // depende da taxa: latencia(R) = inputLatency + R * outputLatency.
@@ -595,10 +595,16 @@ double DeckPlayer::engineLatencySecondsForMode (SpeedMode mode) const
     if (mode != SpeedMode::keyLock || timeStretchSource == nullptr)
         return 0.0;
 
-    const auto latencySamples = timeStretchSource->getLatencyInFileSamples (currentSpeed);
+    const auto latencySamples = timeStretchSource->getLatencyInFileSamples (rate);
     const auto deviceRate = currentSampleRate > 0.0 ? currentSampleRate : 44100.0;
 
     return (double) latencySamples / deviceRate;
+}
+
+double DeckPlayer::engineLatencySecondsForMode (SpeedMode mode) const
+{
+    // A latencia na TAXA ALVO: a que o motor tera quando a rampa terminar.
+    return engineLatencySecondsAtRate (mode, currentSpeed);
 }
 
 double DeckPlayer::getEngineLatencySeconds() const
@@ -606,8 +612,37 @@ double DeckPlayer::getEngineLatencySeconds() const
     // (a) lead do transporte, em SEGUNDOS DE ARQUIVO.
     const auto transportLead = getTransportLeadSeconds();
 
-    // (b) latencia do motor de tempo, em segundos DE ARQUIVO.
-    return transportLead + engineLatencySecondsForMode (speedMode.load());
+    const auto mode = speedMode.load();
+
+    // (b) enquanto o PRE-ROLL esta' PENDENTE, o motor ainda nao comecou: a
+    // latencia dele ainda nao esta' em vigor. O que vale e' a da taxa ALVO —
+    // a que o motor tera quando arrancar — porque e' essa que CANCELA o
+    // pre-roll (o pre-roll e' a mesma quantia que a latencia: o motor consome
+    // do transporte o que depois atrasa). E' por isso que o `setSpeedMode`
+    // posiciona o transporte por `latenciaAlvo - preRoll`.
+    if (mode == SpeedMode::keyLock && timeStretchSource != nullptr
+        && timeStretchSource->getPendingPreRollSamples() > 0)
+        return transportLead + engineLatencySecondsForMode (mode);
+
+    // (c) A latencia do motor DE AGORA, em segundos DE ARQUIVO.
+    //
+    // A taxa que determina a latencia do motor e' a que o motor esta' a
+    // CORRER, e nao a que lhe foi pedida: durante a rampa de pitch (20 ms)
+    // as duas sao diferentes. Usar a taxa alvo fazia a posicao audivel
+    // recuar 14,4 ms no instante em que o pitch mudava — sem que o
+    // conteudo se mexesse. Ver tests/test_deckplayer_pitch_grid.cpp.
+    const auto rate = timeStretchSource != nullptr ? timeStretchSource->getCurrentRate()
+                                                   : currentSpeed;
+
+    return transportLead + engineLatencySecondsAtRate (mode, rate);
+}
+
+double DeckPlayer::getTargetEngineLatencySeconds() const
+{
+    // A latencia no estado DEPOIS de um seek: o seek reposiciona o motor na
+    // taxa alvo (o `outputSeek` do motor salta a rampa), e nao na taxa a que
+    // a rampa vai. E' esta a que o seek usa para posicionar o transporte.
+    return getTransportLeadSeconds() + engineLatencySecondsForMode (speedMode.load());
 }
 
 //==============================================================================
@@ -643,7 +678,14 @@ double DeckPlayer::getAudiblePositionInSeconds() const
 // colocado `alvo + lead` para que o audio que sai seja o do alvo.
 void DeckPlayer::setAudiblePosition (double secondsInFile)
 {
-    const auto latency = getEngineLatencySeconds();
+    // A latencia do motor no estado DEPOIS do seek: o `resetForSeek` faz o
+    // motor saltar a rampa e ficar na TAXA ALVO, e nao na taxa a que a rampa
+    // vai. E' essa a latencia que vale no instante seguinte.
+    //
+    // Usar a latencia de AGORA punha o audio do sitio quando o seek caesse
+    // dentro de uma rampa de pitch — que e' o caso do sync, que muda a razao
+    // e logo depois salta para alinhar a fase.
+    const auto latency = getTargetEngineLatencySeconds();
     transportSource.setPosition (secondsInFile + latency);
 
     // A3: o motor de tempo tem estado interno (FIFO, pre-roll). Depois de um
