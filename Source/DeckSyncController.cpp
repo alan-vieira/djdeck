@@ -68,6 +68,38 @@ double DeckSyncController::alignPhaseByBeatFraction (double masterBeatFraction,
 }
 
 //==============================================================================
+DeckSyncController::PhaseSeek DeckSyncController::decidePhaseSeek (double phaseErrorBeats,
+                                                                    double jumpBeats,
+                                                                    double targetSeconds,
+                                                                    double deadbandBeats,
+                                                                    double maxJumpBeats)
+{
+    PhaseSeek decision;
+    decision.deltaBeats = phaseErrorBeats;
+
+    if (! std::isfinite (phaseErrorBeats) || ! std::isfinite (jumpBeats)
+        || ! std::isfinite (targetSeconds))
+        return decision;
+
+    // Dentro da banda morta não se mexe: um desalinhamento que não se ouve
+    // não justifica um salto. É o outro lado da mesma regra do rekordbox
+    // ("abaixo do limiar, afina").
+    if (std::abs (phaseErrorBeats) <= deadbandBeats)
+        return decision;
+
+    // O tecto de salto (`param_5` do rekordbox): o salto tem de ser pequeno.
+    // Com o alvo na batida mais próxima, o salto é no máximo meia batida —
+    // mas o tecto continua a ser a rede de segurança para o caso de a grade
+    // e a fase não concordarem.
+    if (std::abs (jumpBeats) > maxJumpBeats)
+        return decision;
+
+    decision.shouldSeek = true;
+    decision.targetSeconds = targetSeconds;
+    return decision;
+}
+
+//==============================================================================
 bool DeckSyncController::needsRatioUpdate (double masterBpm, double slaveBpm,
                                            double lastMasterBpm, double lastSlaveBpm,
                                            double slaveEffectiveBpm,

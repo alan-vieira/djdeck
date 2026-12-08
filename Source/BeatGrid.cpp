@@ -426,6 +426,69 @@ BeatPhase beatPhaseAt (const BeatGrid& grid, double positionSeconds)
     return phase;
 }
 
+//==============================================================================
+NearestBeat nearestBeatTo (const BeatGrid& grid, double positionSeconds)
+{
+    NearestBeat result;
+
+    if (! grid.isValid() || grid.beatTimesMs.size() < 2)
+        return result;
+
+    if (! std::isfinite (positionSeconds) || positionSeconds < 0.0)
+        return result;
+
+    const double positionMs = positionSeconds * 1000.0;
+    const int n = grid.beatTimesMs.size();
+
+    // O último beat <= posição.
+    int index = -1;
+    for (int i = 0; i < n; ++i)
+    {
+        if (static_cast<double> (grid.beatTimesMs.getUnchecked (i)) <= positionMs)
+            index = i;
+        else
+            break;
+    }
+
+    if (index < 0)
+        return result; // antes do primeiro beat: não há batida para onde saltar
+
+    const double previous = static_cast<double> (grid.beatTimesMs.getUnchecked (index));
+
+    // O beat seguinte. Depois do último beat, extrapola com o último
+    // intervalo — como em `beatPhaseAt`.
+    double next = 0.0;
+    if (index + 1 < n)
+        next = static_cast<double> (grid.beatTimesMs.getUnchecked (index + 1));
+    else
+        next = 2.0 * previous - static_cast<double> (grid.beatTimesMs.getUnchecked (index - 1));
+
+    const double periodMs = next - previous;
+    if (! (periodMs > 0.0))
+        return result;
+
+    // A batida MAIS PRÓXIMA: o beat anterior ou o seguinte, o que estiver
+    // mais perto. O rekordbox arredonda para a mais próxima (e não para a
+    // anterior) — `SlavePlayerFunctions::0x184a850`, passo 2 do §12.2.
+    //
+    // Escolher a mais próxima (e não a anterior) é o que garante a
+    // invariante do salto: o deslocamento nunca passa de MEIA BATIDA.
+    const double toPrevious = positionMs - previous;
+    const double toNext = next - positionMs;
+
+    double targetMs;
+    if (toNext < toPrevious)
+        targetMs = next;
+    else
+        targetMs = previous;
+
+    result.valid = true;
+    result.targetSeconds = targetMs / 1000.0;
+    result.deltaBeats = (targetMs - positionMs) / periodMs;
+    result.periodSeconds = periodMs / 1000.0;
+    return result;
+}
+
 bool BeatGrid::isValid() const
 {
     if (! std::isfinite (bpm) || bpm <= 0.0)

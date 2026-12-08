@@ -93,6 +93,30 @@ struct BeatPhase
 BeatPhase beatPhaseAt (const BeatGrid& grid, double positionSeconds);
 
 //==============================================================================
+// A BATIDA MAIS PRÓXIMA — o alvo do seek de fase.
+//
+// O rekordbox arredonda a posição para a batida mais próxima (e não para a
+// anterior) e dá a volta quando o deslocamento passa de meia batida, de modo
+// que o salto nunca excede meia batida. É o que `SlavePlayerFunctions::
+// 0x184a850` faz antes do seek (passos 2 a 4 do §12.2 do relatório RE).
+//
+// Escolher a mais próxima — e não a anterior — é o que garante a invariante:
+// o salto nunca passa de meia batida, e portanto nunca telemove o deck.
+struct NearestBeat
+{
+    // false sem grade válida, ou com a posição antes do primeiro beat.
+    bool   valid = false;
+    // A posição da batida mais próxima, em segundos de ficheiro.
+    double targetSeconds = 0.0;
+    // O deslocamento até ela, em BATIDAS (negativo = para trás).
+    double deltaBeats = 0.0;
+    // A duração do beat que contém a posição.
+    double periodSeconds = 0.0;
+};
+
+NearestBeat nearestBeatTo (const BeatGrid& grid, double positionSeconds);
+
+//==============================================================================
 // Codec versionado DJBG v1 — blob binario, little-endian, sem memcpy de structs
 // (nao depende do layout/padding nativo do compilador).
 //

@@ -7,6 +7,28 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Watchdog de fase — o seek de fase do rekordbox, portado.** O servo de
+  fase *afina*; o watchdog *salta*. É a divisão do rekordbox
+  (`SlavePlayerFunctions::0x184a480`): abaixo de um limiar afina-se por razão,
+  acima salta-se com um **único seek**. Até agora o seek de fase só
+  disparava ao **ligar** o SYNC e ao **tornar-se** MASTER — depois de um salto
+  do utilizador (arrastar o *position slider*) ou de um ajuste de pitch, a
+  fase ficava a recuperar pelo servo, que fecha meia batida em ~12 s. O
+  watchdog passa a correr no `timerCallback`, como mecanismo de recuperação
+  normal e não só como evento de ligação.
+- **O desvio de fase passa a medir-se em BATIDAS**, não em segundos — a
+  lição do §12.6 do relatório de engenharia reversa, e a razão de o rekordbox
+  funcionar com BPMs diferentes: o mesmo desvio musical dá a mesma resposta a
+  qualquer BPM. A banda morta do watchdog é de **um quarto de batida** (acima
+  do alcance do servo, que já fecha 1 % de batida em ~0,24 s), e o salto é
+  limitado a **meia batida** — o `param_5` do rekordbox.
+- **`BeatGrid::nearestBeatTo`** — a batida mais próxima de uma posição, com o
+  deslocamento em batidas. É a primitiva do *beat jump* quantizado (que hoje
+  não consulta a grade) e o alvo do seek de fase do rekordbox
+  (`0x184a850`: arredonda para a mais próxima, dá a volta a meia batida).
+
 ### Corrigido
 
 - **Mexer no pitch fazia a grade recuar 14,4 ms.** A latência do motor de

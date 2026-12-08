@@ -642,10 +642,67 @@ void MainComponent::timerCallback()
                                                   ownPlayer->getAudiblePositionInSeconds());
 
             if (masterPhase.valid && ownPhase.valid)
+            {
                 syncPhaseFactor = DeckSyncController::phaseServoFactor (
                                       masterPhase.fraction, ownPhase.fraction).factor;
+
+                // O WATCHDOG DE FASE: o seek de fase do rekordbox.
+                //
+                // O servo AFAINA; o watchdog SALTA. É a divisão do rekordbox
+                // (`SlavePlayerFunctions::0x184a480`): abaixo de um limiar
+                // afina-se por razão, acima salta-se com um ÚNICO seek.
+                //
+                // Sem isto, o seek de fase só acontecia a LIGAR o sync ou a
+                // TORNAR-SE master. Depois de um salto do utilizador (arrastar
+                // o position slider) ou de um ajuste de pitch, a fase ficava
+                // a recuperar pelo servo — que fecha meia batida em ~12 s.
+                //
+                // O DESVIO é medido em BATIDAS (as fracções de cada deck na sua
+                // própria grade), nunca em segundos: é a lição do §12.6 do
+                // relatório RE, e a razão de o rekordbox funcionar com BPMs
+                // diferentes.
+                auto phaseErrorBeats = ownPhase.fraction - masterPhase.fraction;
+
+                // Reduz-se a meia batida: alinhar por uma batida inteira é o
+                // mesmo que não alinhar (como em `alignPhaseByBeatFraction`).
+                while (phaseErrorBeats > 0.5)
+                    phaseErrorBeats -= 1.0;
+                while (phaseErrorBeats < -0.5)
+                    phaseErrorBeats += 1.0;
+
+                // O DESTINO é a posição onde a fase bate EXACTAMENTE: a
+                // posição audível menos o desvio medido.
+                //
+                // NÃO se quantiza para a batida mais próxima, e a razão é o
+                // modelo de fase ser DIFERENTE do do rekordbox: o rekordbox
+                // reancora o escravo numa posição PPQ ABSOLUTA (a do mestre)
+                // e por isso tem de a quantizar na grade (`0x184a850`); aqui o
+                // desvio é uma correcção RELATIVA entre os dois playheads, e
+                // quantizá-la reintroduziria um resíduo de até meia batida —
+                // que o servo depois levaria 12 s a fechar.
+                const auto ownAudible = ownPlayer->getAudiblePositionInSeconds();
+                const auto target = ownAudible - phaseErrorBeats * ownPhase.periodSeconds;
+                const auto jumpBeats = std::abs (phaseErrorBeats);
+
+                const auto decision = DeckSyncController::decidePhaseSeek (
+                    phaseErrorBeats, jumpBeats, target,
+                    DeckSyncController::phaseSeekDeadbandBeats,
+                    DeckSyncController::phaseSeekMaxJumpBeats);
+
+                if (decision.shouldSeek)
+                {
+                    // O seek e' o que ALINHA: o servo fica limpo, senao os dois
+                    // mechanisms corrigem o mesmo erro ao mesmo tempo.
+                    syncPhaseFactor        = 1.0;
+                    writtenSyncPhaseFactor = 1.0;
+
+                    ownPlayer->setAudiblePosition (decision.targetSeconds);
+                }
+            }
             else
+            {
                 syncPhaseFactor = 1.0;   // sem grade nao ha' fase a segurar
+            }
         }
         else
         {

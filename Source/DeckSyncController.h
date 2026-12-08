@@ -153,7 +153,63 @@ public:
                                   double masterEffectiveBpm,
                                   double toleranceBpm = 0.01);
 
-    //==========================================================================
+    //======================================================================
+    // O WATCHDOG DE FASE — a política do salto.
+    //
+    // O rekordbox divide o trabalho da fase em duas velocidades
+    // (`SlavePlayerFunctions::0x184a480` e `0x184a850`):
+    //
+    //   - abaixo de um limiar, AFAINA: o servo de fase corrige por razão,
+    //     sem salto audível;
+    //   - acima do limiar, SALTA: um ÚNICO seek.
+    //
+    // O limiar do rekordbox é o literal `9`, comparado contra um valor que a
+    // descompilação mostra ser em AMOSTRAS a 44,1 kHz
+    // (`FUN_141849e50`: `(60000/BPM) * batidas * factor * 44.1`) — a escala
+    // exacta do factor não está confirmada, por isso o valor não é portado.
+    //
+    // Aqui o limiar é um QUARTO DE BATIDA, por uma razão que é do djdeck e
+    // não do rekordbox: o servo de fase já fecha erros pequenos depressa
+    // (1 % de batida leva ~0,24 s), por isso o limiar do watchdog tem de
+    // estar ACIMA do alcance do servo. Abaixo de um quarto de batida, um
+    // salto audível de até meia batida seria peor do que o servo resolver
+    // em segundos.
+    static constexpr double phaseSeekDeadbandBeats = 0.25;
+
+    // O tecto de salto: meia batida. É o máximo quando o alvo é a batida
+    // mais próxima, e é o `param_5` do rekordbox ("salto máximo") — a rede
+    // de segurança que impede que um toque no pitch a meio da faixa
+    // telemove o deck uma música inteira.
+    static constexpr double phaseSeekMaxJumpBeats = 0.5;
+
+    //======================================================================
+    // O SEEK DE FASE — a decisão de saltar.
+    //
+    // A função decide se o seek deve acontecer. O desvio é medido em BATIDAS
+    // — nunca em segundos — que é a lição do §12.6 do relatório RE ("medir o
+    // desvio em batidas, não em segundos") e a razão de o rekordbox
+    // funcionar com BPMs diferentes: o mesmo desvio musical dá a mesma
+    // resposta a qualquer BPM.
+    //
+    // `phaseErrorBeats` é o DESVIO DE FASE (medido nas fracções de batida de
+    // cada deck); `jumpBeats` é o SALTO que o seek faria. São grandezas
+    // diferentes: a primeira decide se se mexe, a segunda se o salto é seguro.
+    struct PhaseSeek
+    {
+        bool   shouldSeek = false;
+        // Onde saltar: a posição alvo, em segundos de ficheiro.
+        double targetSeconds = 0.0;
+        // O desvio medido, em batidas (com sinal).
+        double deltaBeats = 0.0;
+    };
+
+    static PhaseSeek decidePhaseSeek (double phaseErrorBeats,
+                                      double jumpBeats,
+                                      double targetSeconds,
+                                      double deadbandBeats,
+                                      double maxJumpBeats);
+
+    //======================================================================
     // O slider de pitch deste deck é do utilizador?
     //
     // Só o escravo de um sync perde o pitch: com o sync ligado, quem manda
