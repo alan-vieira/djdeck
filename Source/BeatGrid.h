@@ -117,6 +117,36 @@ struct NearestBeat
 NearestBeat nearestBeatTo (const BeatGrid& grid, double positionSeconds);
 
 //==============================================================================
+// O alvo do BEAT JUMP.
+//
+// O rekordbox salta de beat em beat SOBRE A GRADE
+// (`FormattedBeatGrid::getSamplePosBeyondBeats`, §3 do relatório RE), nunca
+// sobre o BPM nominal: numa grade dinâmica, o BPM nominal não diz onde estão
+// as batidas.
+//
+// O salto é medido a partir da BATIDA em que o playhead está, e cai numa
+// posição da grade: um salto inteiro cai num marcador de batida, um meio
+// cai no meio de dois marcadores.
+//
+// Sem grade válida, ou com o alvo fora dela, o resultado é inválido — o
+// chamador decide o que fazer nesse caso.
+struct BeatJumpTarget
+{
+    bool   valid = false;
+    // Onde saltar, em segundos de ficheiro.
+    double targetSeconds = 0.0;
+    // Quantas batidas se andou, medido (pode não ser inteiro: o ponto de
+    // partida pode estar a meio de um beat).
+    double deltaBeats = 0.0;
+    // O período local do beat onde se estava.
+    double periodSeconds = 0.0;
+};
+
+BeatJumpTarget jumpTarget (const BeatGrid& grid,
+                           double currentAudibleSeconds,
+                           double beatsToAdvance);
+
+//==============================================================================
 // Codec versionado DJBG v1 — blob binario, little-endian, sem memcpy de structs
 // (nao depende do layout/padding nativo do compilador).
 //

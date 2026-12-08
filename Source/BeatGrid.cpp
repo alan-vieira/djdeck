@@ -489,6 +489,83 @@ NearestBeat nearestBeatTo (const BeatGrid& grid, double positionSeconds)
     return result;
 }
 
+//==============================================================================
+BeatJumpTarget jumpTarget (const BeatGrid& grid,
+                           double currentAudibleSeconds,
+                           double beatsToAdvance)
+{
+    BeatJumpTarget result;
+
+    if (! grid.isValid() || grid.beatTimesMs.size() < 2)
+        return result;
+
+    if (! std::isfinite (currentAudibleSeconds) || currentAudibleSeconds < 0.0)
+        return result;
+
+    if (! std::isfinite (beatsToAdvance) || beatsToAdvance == 0.0)
+        return result;
+
+    const double positionMs = currentAudibleSeconds * 1000.0;
+    const int n = grid.beatTimesMs.size();
+
+    // O último beat <= posição: é o beat onde o playhead está.
+    int index = -1;
+    for (int i = 0; i < n; ++i)
+    {
+        if (static_cast<double> (grid.beatTimesMs.getUnchecked (i)) <= positionMs)
+            index = i;
+        else
+            break;
+    }
+
+    if (index < 0)
+        return result; // antes do primeiro beat
+
+    const double beat = static_cast<double> (grid.beatTimesMs.getUnchecked (index));
+
+    // O período local: o intervalo entre este beat e o seguinte (extrapolado
+    // no fim, como em `beatPhaseAt`).
+    double next = 0.0;
+    if (index + 1 < n)
+        next = static_cast<double> (grid.beatTimesMs.getUnchecked (index + 1));
+    else
+        next = 2.0 * beat - static_cast<double> (grid.beatTimesMs.getUnchecked (index - 1));
+
+    const double periodMs = next - beat;
+    if (! (periodMs > 0.0))
+        return result;
+
+    // O alvo: `beatsToAdvance` batidas a partir desta, contadas nos MARCADORES.
+    //
+    // O floor (e não o arredondamento) é o que faz -0,5 cair no meio entre o
+    // marcador anterior e este, e +0,5 no meio entre este e o seguinte.
+    const auto wholeBeats = static_cast<int> (std::floor (beatsToAdvance));
+    const auto remainder = beatsToAdvance - static_cast<double> (wholeBeats);
+
+    const int targetIndex = index + wholeBeats;
+    if (targetIndex < 0 || targetIndex >= n)
+        return result; // fora da grade
+
+    double targetMs = static_cast<double> (grid.beatTimesMs.getUnchecked (targetIndex));
+
+    if (remainder != 0.0)
+    {
+        // A meia batida: o ponto a meio entre este marcador e o vizinho.
+        const int otherIndex = targetIndex + (remainder > 0.0 ? 1 : -1);
+        if (otherIndex < 0 || otherIndex >= n)
+            return result;
+
+        const auto otherMs = static_cast<double> (grid.beatTimesMs.getUnchecked (otherIndex));
+        targetMs = 0.5 * (targetMs + otherMs);
+    }
+
+    result.valid = true;
+    result.targetSeconds = targetMs / 1000.0;
+    result.deltaBeats = (targetMs - positionMs) / periodMs;
+    result.periodSeconds = periodMs / 1000.0;
+    return result;
+}
+
 bool BeatGrid::isValid() const
 {
     if (! std::isfinite (bpm) || bpm <= 0.0)

@@ -28,9 +28,21 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   deslocamento em batidas. É a primitiva do *beat jump* quantizado (que hoje
   não consulta a grade) e o alvo do seek de fase do rekordbox
   (`0x184a850`: arredonda para a mais próxima, dá a volta a meia batida).
+- **`BeatGrid::jumpTarget`** — o alvo do *beat jump*: N batidas contadas nos
+  **marcadores** da grade, caindo numa posição da grade (um salto inteiro num
+  marcador, um meio a meio de dois).
 
 ### Corrigido
 
+- **O beat jump saltava `fração × 60/BPM` — o BPM nominal.** Numa grade
+  dinâmica (os marcadores reais da faixa) o BPM nominal não diz onde estão as
+  batidas, e o salto aterrava **entre** marcadores. Agora o salto segue a
+  grade, como no rekordbox (`FormattedBeatGrid::getSamplePosBeyondBeats`).
+- **O beat jump usava o *read head* em vez da posição audível, e não
+  realinhava o motor de tempo.** O salto saía de um ponto adiantado pela
+  latência do motor, e o motor ficava com o estado interno anterior ao seek.
+  Agora usa `setAudiblePosition` — que compensa a latência e realinha o motor
+  de tempo.
 - **Mexer no pitch fazia a grade recuar 14,4 ms.** A latência do motor de
   tempo depende da taxa — `latencia(R) = inputLatency + R × outputLatency`
   (MEDIDO a 44100, split=true: inputLatency = 2646, outputLatency = 3969), e

@@ -4,6 +4,7 @@
 #include "LayoutConfig.hpp"
 #include "TagLibReader.h"
 #include "TrackMetadata.h"
+#include "BeatGrid.h"
 
 //==============================================================================
 DeckComponent::DeckComponent (int deckId,
@@ -98,17 +99,38 @@ DeckComponent::DeckComponent (int deckId,
     };
 
     // ---- Beat jump: move em fracoes de batida ----
+    //
+    // O salto segue a GRADE, nao o BPM nominal. Numa grade dinamica (os
+    // marcadores reais da faixa) o BPM nominal nao diz onde estao as batidas,
+    // e o salto aterrava ENTRE marcadores. O rekordbox salta sobre a grade
+    // (`FormattedBeatGrid::getSamplePosBeyondBeats`, §3 do relatorio RE).
     beatJump.onBeatJump = [this] (double fraction)
     {
         if (player == nullptr)
             return;
 
-        // Sem BPM conhecido, assume 120 BPM: uma batida = 0.5 s.
-        // Quando a deteccao de BPM entrar, este valor passa a usar o BPM real.
+        // A posicao de PARTIDA e a audivel (o que se ouve), nao o read head:
+        // o read head adianta a latencia do motor, e o salto tinha de sair de
+        // onde o utilizador ouve a musica.
+        const auto audible = player->getAudiblePositionInSeconds();
+        const auto target = jumpTarget (activeGrid, audible, fraction);
+
+        if (target.valid)
+        {
+            // `setAudiblePosition` (e nao `setPosition`): o seek fica na
+            // posicao AUDIVEL — compensa a latencia do motor e realinha o
+            // motor de tempo com o seek. Com `setPosition` o audio ficava
+            // adiantado e o motor de tempo nao era realinhado.
+            player->setAudiblePosition (target.targetSeconds);
+            return;
+        }
+
+        // Sem grade, ou com o alvo fora dela: cai no modelo nominal, que e' o
+        // comportamento de sempre.
         const auto bpm = player->getBpm() > 0.0 ? player->getBpm() : 120.0;
         const auto secondsPerBeat = 60.0 / bpm;
 
-        player->setPosition (player->getPositionInSeconds() + fraction * secondsPerBeat);
+        player->setAudiblePosition (audible + fraction * secondsPerBeat);
     };
 
     // ---- Hot cue: arma um cue ou salta para ele ----
