@@ -152,7 +152,8 @@ Entregue na branch `feature/sync-local-phase` (commits `698dc39`, `cc49258`,
 | Edição local | marca batidas-limite; só a região interna muda |
 | ×2 / ÷2 | multiplica ou divide o BPM local da região dinâmica |
 | Downbeat | define o beat actual como primeiro tempo; não move áudio |
-| Metrica | 3/4 ou 4/4 |
+| Metrica | 3/4 ou 4/4. Denominador comum (4): trocar só o numerador muda **quais** beats são downbeat, sem mover posições — invariante, com teste |
+| Metrica (auto) | se detectada a partir dos downbeats do Beat This!: só afirma quando o consenso é claro; na dúvida, 4/4; valor do utilizador nunca é sobrescrito por reanálise |
 | Snap | ataque ou pico, operação desfazível |
 | Restaurar | restaura a grade detectada sem apagar outras edições |
 | Undo/Redo | uma entrada por operação; restaura modelo completo |
@@ -169,6 +170,27 @@ source       : detected, userEdited ou fallbackDsp
 
 Não se persiste uma lista separada de tempo anchors. O resultado canónico de
 uma edição local são os próprios marcadores.
+
+### 6.2.1 Regiões: o que existe no modelo e o que não existe
+
+As operações "Edição local" e "×2/÷2 do BPM local" falam de região, mas o
+modelo canónico actual tem **um `bpm` global** e o modo Dynamic é, na prática,
+a lista ML de batidas — não uma região com coordenadas próprias. Duas saídas,
+com o custo de cada:
+
+1. **Operações globais nesta release.** BPM, ×2/÷2, nudge, downbeat e métrica
+   valem para a faixa inteira; "Edição local" reescreve apenas os marcadores
+   dentro dos batidas-limite na própria lista canónica, sem criar um modelo de
+   regiões. O Mixxx segue esta linha: o PR #16581 guarda um `beats_per_bar`
+   único por faixa, e a classe `Beats` com regiões ficou só em memória.[33][31][32]
+2. **Regiões com coordenadas próprias, persistidas em DJBG v3.** É o que a
+   wiki do Mixxx propõe e o que o restante software (fase, contagem de
+   compassos, sync) ganharia se pudesse iterar por região. Mete o djdeck à
+   frente do upstream — que não o persistiu.[29][30]
+
+Enquanto não há regiões persistidas, "×2/÷2 do BPM local da região dinâmica"
+deve ser lido como ×2/÷2 do BPM global da grade activa, e a UI não pode
+prometer edição por região. Ver `docs/references/mixxx-beat-and-bar-workflow.md`.
 
 ### 6.3 Persistência
 
@@ -352,7 +374,14 @@ desligado depois.
 - A correcção de fase não salta posição; apenas deriva.
 - Analysis Lock do djdeck permite edição manual; o manual do rekordbox bloqueia
   também a edição de grade, e esta é uma divergência explícita.[24]
-- A métrica suportada é apenas 3/4 e 4/4.
+- A métrica suportada é apenas 3/4 e 4/4 — e ambas com denominador 4, pelo que
+  trocar a métrica entre as duas não move posições de batida.
+- Não existem regiões com coordenadas próprias (BPM/métrica por região) no
+  modelo canónico: as operações da Secção 6.2.1 são globais nesta release.
+- O `beats_per_bar` só é mensurável se a batida do detector for uma semínima;
+  o paper do Beat This! fixa batidas e downbeats mas não fixa a unidade da
+  batida[35] [unverified] — a verificar no contrato do modelo antes de contar
+  batidas entre downbeats.
 
 ---
 
@@ -370,3 +399,10 @@ desligado depois.
 [25] https://community.pioneerdj.com/hc/en-us/community/posts/22979074104857-BPM-Sync-vs-Beat-Sync-What-s-the-difference — AlphaTheta BPM Sync vs Beat Sync
 [26] https://community.pioneerdj.com/hc/en-us/community/posts/22979827410073-Doubts-about-sync-types — AlphaTheta tipos de sync
 [27] https://vocalremover.org/pt/key-bpm-finder — vocalremover.org key & BPM finder (fonte do CSV de referência do utilizador)
+[29] https://github.com/mixxxdj/mixxx/wiki/Beat-and-Bar-Edit-Workflow — Mixxx wiki: Beat and Bar Edit Workflow (modelo de grid adaptativo; lido e analisado em 2026-12-06)
+[30] https://github.com/mixxxdj/mixxx/wiki/Measures-Downbeats-Bars-And-Phrases — Mixxx wiki: Measures, Downbeats, Bars and Phrases (confirma que o PR #2961 do GSoC 2020 ficou por mergear)
+[31] https://raw.githubusercontent.com/mixxxdj/mixxx/main/src/track/beats.cpp — Mixxx main: classe `Beats` com marcadores (regiões com andamento próprio em memória)
+[32] https://raw.githubusercontent.com/mixxxdj/mixxx/main/src/proto/beats.proto — Mixxx main: protobuf ainda no formato 2.3 (sem TimeSignature, sem tipo de batida)
+[33] https://github.com/mixxxdj/mixxx/pull/16581 — Mixxx PR #16581 (draft, aberto): `beats_per_bar` + `downbeat_offset`, detecção conservadora, contador de compasso
+[34] docs/references/mixxx-beat-and-bar-workflow.md — leitura integral da wiki do Mixxx com o mapeamento para o djdeck
+[35] https://arxiv.org/abs/2407.21658 — Beat this! (ISMIR 2024)
