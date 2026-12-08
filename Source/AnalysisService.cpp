@@ -288,12 +288,17 @@ AnalysisResult AnalysisService::runPipeline (juce::int64 trackId,
     KeyAnalyzer keyAnalyser;
     bool keyInitialised = false;
 
-    pipeline.addBlockObserver ([&] (const juce::AudioBuffer<float>& mono, juce::int64)
+    pipeline.addBlockObserver ([&] (const juce::AudioBuffer<float>& mono, juce::int64, double nativeRate)
     {
         // O observador entrega o mono na taxa NATIVA do ficheiro. O
         // KeyAnalyzer reamostra para 44.100 Hz (a taxa do modelo).
+        //
+        // A taxa que lhe chega tem de ser a NATIVA: o reamostrador interno so
+        // arranca quando a taxa declarada difere de 44.100, e com 44.100
+        // fixo uma faixa a 48 kHz era analisada como se fosse a 44.100 —
+        // o tom saia deslocado em +1,47 semitons.
         if (! keyInitialised)
-            keyInitialised = keyAnalyser.initialise (44100.0);
+            keyInitialised = keyAnalyser.initialise (nativeRate);
 
         if (keyInitialised && mono.getNumSamples() > 0)
             keyAnalyser.pushSamples (mono.getReadPointer (0), mono.getNumSamples());

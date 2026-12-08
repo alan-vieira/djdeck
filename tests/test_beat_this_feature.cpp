@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 
 #include <juce_core/juce_core.h>
 
@@ -727,4 +728,65 @@ TEST_CASE ("BeatThisDetector: deteccao end-to-end no modelo embalado (golden)",
         + " bpm=" + juce::String (result.bpm, 3)
         + " conf=" + juce::String (result.confidence, 3)
         + " (timestamp bpm=" + juce::String (tempoEstimate.bpm, 3) + ")");
+}
+
+//==============================================================================
+// A COMPACTACAO do buffer de entrada do reamostrador.
+//
+// O padrao do frontend realoca o buffer de entrada para descartar o prefixo
+// ja consumido. Com `AudioBuffer::setSize` e keepExistingContent=false, a
+// realocacao NAO copia o conteudo: o `memmove` anterior fica destruido e o
+// reamostrador passa a ler lixo.
+//
+// O sintoma so aparece muito depois de comecar (o offset so passa de 8192 ao
+// fim de varios blocos), e um teste de determinismo nao o apanha: o mesmo
+// bloco grande da' duas vezes o mesmo resultado.
+//
+// Este teste alimenta o MESMO sinal de uma vez e aos pedacos. Se a
+// compactacao destruir dados, os frames dos dois caminhos divergem.
+//==============================================================================
+TEST_CASE ("BeatThisFeatureExtractor: a compactacao do buffer de entrada preserva os dados",
+           "[BeatThisFeatureExtractor]")
+{
+    // 6 s a 48 kHz: o offset de consumo passa de 8192 varias vezes.
+    constexpr int   seconds = 6;
+    constexpr double rate = 48000.0;
+    const int total = (int) (rate * seconds);
+
+    juce::Array<float> entrada;
+    entrada.ensureStorageAllocated (total);
+    for (int i = 0; i < total; ++i)
+        entrada.add (0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / rate));
+
+    auto correr = [&] (int tamanhoDoBloco) {
+        BeatThisFeatureExtractor e;
+        REQUIRE (e.initialise (rate));
+
+        for (int offset = 0; offset < total; offset += tamanhoDoBloco)
+        {
+            const int n = juce::jmin (tamanhoDoBloco, total - offset);
+            REQUIRE (e.pushSamples (entrada.getRawDataPointer() + offset, n));
+        }
+
+        REQUIRE (e.finish());
+        return e.getFrames();
+    };
+
+    const auto umBloco   = correr (total);
+    const auto porBlocos = correr (4096);
+
+    REQUIRE (umBloco.size() > 0);
+    REQUIRE (umBloco.size() == porBlocos.size());
+
+    double maiorDiferenca = 0.0;
+    for (size_t f = 0; f < umBloco.size(); ++f)
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+            maiorDiferenca = std::fmax (maiorDiferenca,
+                (double) std::fabs (porBlocos[f][b] - umBloco[f][b]));
+
+    INFO ("frames=" << umBloco.size() << " maior diferenca=" << maiorDiferenca);
+
+    for (size_t f = 0; f < umBloco.size(); ++f)
+        for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
+            REQUIRE (porBlocos[f][b] == Catch::Approx (umBloco[f][b]).margin (1.0e-4));
 }

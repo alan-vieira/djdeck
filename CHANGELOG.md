@@ -7,6 +7,29 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Corrigido
+
+- **A TAXA DE AMOSTRAGEM do detector de tom: uma faixa a 48 kHz saía com o tom
+  deslocado em +1,47 semitons.** O `KeyAnalyzer` era inicializado a 44 100 Hz
+  *fixo*, e o seu reamostrador — que só dispara quando a taxa declarada difere
+  de 44 100 — nunca arrancava. O mono nativo era analisado como se fosse a
+  44 100 Hz. O pipeline entregava a taxa do ficheiro ao observador sem que
+  ninguém a usasse; agora o observador expõe a taxa nativa e o `KeyAnalyzer`
+  reamostra com o estado contínuo (o resultado é igual ao de processar o
+  ficheiro inteiro de uma vez).
+- **A compactação do buffer de entrada destruía os dados — no frontend do Beat
+  This e no detector de tom.** Ambos realocavam o buffer de amostras brutas
+  para descartar o prefixo já consumido, com `AudioBuffer::setSize` e
+  `keepExistingContent=false`: a realocação *não copia*, e o `memmove` anterior
+  ficava destruído — o reamostrador passava a ler lixo a partir daí. No frontend
+  do Beat This os frames de mel divergiam até **7,68** entre o mesmo sinal num
+  bloco e a pedaços (o sintoma só aparecia quando o offset passava de 8192, e
+  um teste de determinismo não o apanha). Corrigido no `KeyAnalyzer` com
+  `std::vector` (que não tem essa armadilha) e no `BeatThisFeatureExtractor` com
+  `keepExistingContent=true`. Nos testes: o de continuidade do `KeyAnalyzer` e o
+  de compactação do frontend, ambos alimentando o mesmo sinal de uma vez e aos
+  pedaços.
+
 ### Adicionado
 
 - **Watchdog de fase — o seek de fase do rekordbox, portado.** O servo de

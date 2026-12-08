@@ -81,6 +81,14 @@ void KeyAnalyzer::reset()
     monoBuffer.clear();
     monoBufferSamples = 0;
     windows.clear();
+
+    // O estado do reamostrador tambem e' limpo: um reset entre faixas nao pode
+    // deixar amostras da faixa anterior na contagem.
+    resampler.reset();
+    resampleInput.clear();
+    resampleInputOffset = 0;
+    totalInputsFed = 0;
+    totalResampled = 0;
 }
 
 KeyAnalysisResult KeyAnalyzer::analyse (const juce::AudioBuffer<float>& mono44100)
@@ -127,39 +135,33 @@ void KeyAnalyzer::pushSamples (const float* mono, int numSamples)
     const bool needsResample = inRate > 0.0
         && std::fabs (inRate - outRate) > 1.0;
 
-    if (needsResample)
+    if (! needsResample)
     {
-        // Reamostragem simples por interpolacao linear (Lagrange ordem 1).
-        // Suficiente para o contrato offline; o caminho principal da pipeline
-        // ja entrega mono a 44.1 kHz.
-        //
-        // ratio = saida/entrada. O numero de samples de saida e
-        // numSamples * ratio (NÃO numSamples / ratio: isso invertia a
-        // taxa e lia fora do buffer de entrada). A posicao na entrada do
-        // sample de saida i e i / ratio.
-        const double ratio = outRate / inRate;
-        const int outCount = (int) std::floor (static_cast<double> (numSamples) * ratio);
-        juce::AudioBuffer<float> work (1, outCount);
-
-        const float* src = mono;
-        float* dst = work.getWritePointer (0);
-        for (int i = 0; i < outCount; ++i)
-        {
-            const double pos = static_cast<double> (i) / ratio;
-            const int i0 = std::min ((int) std::floor (pos), numSamples - 1);
-            const double frac = pos - static_cast<double> (i0);
-            const float s0 = src[i0];
-            const float s1 = (i0 + 1 < numSamples) ? src[i0 + 1] : s0;
-            dst[i] = s0 + (s1 - s0) * (float) frac;
-        }
-        monoBuffer.insert (monoBuffer.end(), work.getReadPointer (0),
-                           work.getReadPointer (0) + outCount);
-        monoBufferSamples += outCount;
+        // A taxa ja e' a do modelo: passa direto. O interpolador de Lagrange
+        // NAO e' transparente com speedRatio=1.0, e nao ha nada para
+        // reamostrar.
+        monoBuffer.insert (monoBuffer.end(), mono, mono + numSamples);
+        monoBufferSamples += numSamples;
+        totalInputsFed += numSamples;
+        totalResampled += numSamples;
     }
     else
     {
-        monoBuffer.insert (monoBuffer.end(), mono, mono + numSamples);
-        monoBufferSamples += numSamples;
+        // Reamostragem CONTINUA: o estado do interpolador e a contagem total
+        // atravessam os blocos, e o resultado e' identico ao de processar o
+        // ficheiro inteiro de uma vez.
+        //
+        // O defeito anterior (reamostrar cada bloco a partir do zero) punha
+        // uma descontinuidade em cada fronteira do bloco.
+        resampleInput.insert (resampleInput.end(), mono, mono + numSamples);
+        totalInputsFed += numSamples;
+
+        // A meta: totalResampled == floor(totalInputsFed * sampleRate / inputSampleRate),
+        // exatamente como no processamento em lote.
+        const auto target = (int64_t) std::floor ((double) totalInputsFed * outRate / inRate);
+        const auto wanted = (int) (target - totalResampled);
+        if (wanted > 0)
+            resamplePending (wanted);
     }
 
     // Processa janelas cheias enquanto houver samples suficientes.
@@ -201,6 +203,62 @@ KeyAnalysisResult KeyAnalyzer::finish()
 }
 
 //==============================================================================
+//==============================================================================
+int KeyAnalyzer::resamplePending (int nOutDesired)
+{
+    const double speedRatio = inputSampleRate / (double) sampleRate;
+    int produced = 0;
+
+    while (produced < nOutDesired)
+    {
+        const float* const inPtr = resampleInput.data() + resampleInputOffset;
+        const int inAvailable = (int) (resampleInput.size() - resampleInputOffset);
+        if (inAvailable <= 0)
+            break;
+
+        // Quantas saidas se podem produzir com as entradas disponiveis sem
+        // ler alem do buffer: o interpolador precisa de speedRatio entradas
+        // por saida, e a margem fraccionaria e' tratada pelo estado interno.
+        const int maxByInput = (int) std::floor (inAvailable / speedRatio);
+        if (maxByInput <= 0)
+            break;
+
+        const int nOut = juce::jmin (nOutDesired - produced, maxByInput);
+        juce::AudioBuffer<float> outBlock (1, nOut);
+
+        const int nConsumed = resampler.process (speedRatio, inPtr,
+                                                 outBlock.getWritePointer (0), nOut);
+        if (nConsumed <= 0)
+            break;   // o interpolador estagnou: nao ha loop infinito
+
+        monoBuffer.insert (monoBuffer.end(), outBlock.getReadPointer (0),
+                           outBlock.getReadPointer (0) + nOut);
+        monoBufferSamples += nOut;
+
+        produced += nOut;
+        totalResampled += nOut;
+        resampleInputOffset += nConsumed;
+    }
+
+    // Compacta o buffer de entrada quando o offset de consumo cresce.
+    //
+    // O `resize` (e nao `setSize`) e' o ponto: preserves o que ficou por
+    // consumir. Com `AudioBuffer::setSize` e keepExistingContent=false, a
+    // compactacao realocava sem copiar e destruia o resto — o reamostrador
+    // passava a ler lixo a partir dai.
+    if (resampleInputOffset > 8192)
+    {
+        const size_t remaining = resampleInput.size() - resampleInputOffset;
+        if (remaining > 0)
+            std::memmove (resampleInput.data(), resampleInput.data() + resampleInputOffset,
+                          remaining * sizeof (float));
+        resampleInput.resize (remaining);
+        resampleInputOffset = 0;
+    }
+
+    return produced;
+}
+
 void KeyAnalyzer::processWindow (const juce::AudioBuffer<float>& window)
 {
     const int numSamples = window.getNumSamples();

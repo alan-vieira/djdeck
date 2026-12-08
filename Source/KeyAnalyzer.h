@@ -20,6 +20,7 @@
 //
 // Sem dependencias de UI. Nao retem o PCM integral da faixa: apenas a janela
 // atual e buffers tecnicos do CQT.
+#include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
@@ -71,6 +72,11 @@ public:
     static constexpr int maxWindowSeconds = 60;
     static constexpr double overlap = 0.5;
 
+    //===== teste: o mono JA reamostrado (a 44.100 Hz) =====
+    // O conteudo e' o mesmo que vai para as janelas do CQT: permite verificar
+    // a taxa e a continuidade da reamostragem sem depender do modelo ONNX.
+    const std::vector<float>& resampledMonoForTest() const { return monoBuffer; }
+
     //===== teste: injecao direta de resultados de janela (sem modelo ONNX) ====
     // Injeta um resultado de janela ja calculado, para testar a agregacao
     // ponderada sem depender do modelo. validSamples e o peso da janela.
@@ -94,6 +100,23 @@ private:
     std::vector<float> monoBuffer;
     int monoBufferSamples = 0;   // amostras validas em monoBuffer
 
+    //===== reamostragem (a taxa do modelo e' 44.100 Hz) =====
+    // O estado do interpolador e a contagem total ATRAVESSAM os blocos: o
+    // resultado e' identico ao de processar o ficheiro inteiro de uma vez.
+    // Reamostrar bloco a bloco (o defeito anterior) punha uma descontinuidade
+    // em cada fronteira do bloco.
+    // O padrao e' o do frontend do Beat This
+    // (`BeatThisFeatureExtractor::resamplePending`).
+    juce::Interpolators::Lagrange resampler;
+    // `resampleInput` e' um std::vector (nao um juce::AudioBuffer) por uma
+    // razao de correccao: `AudioBuffer::setSize` com keepExistingContent=false
+    // REALOCA sem copiar, e a compactacao do prefixo ja consumido destruia o
+    // resto — o reamostrador passava a ler lixo. std::vector::resize preserva.
+    std::vector<float> resampleInput;   // amostras brutas por consumir
+    size_t resampleInputOffset = 0;     // quantas ja foram consumidas
+    int64_t totalInputsFed = 0;         // amostras brutas entregues
+    int64_t totalResampled = 0;         // amostras a 44.100 Hz produzidas
+
     // Resultados parciais das janelas já processadas.
     struct WindowResult
     {
@@ -116,6 +139,9 @@ private:
     KeyAnalysisResult aggregate() const;
 
     // Utilitarios de FFT (juce::dsp::FFT e construída por ordem).
+    // Reamostra o suficiente para produzir `nOutDesired` amostras a 44.100 Hz.
+    int resamplePending (int nOutDesired);
+
     int nextPowerOfTwo (int value) const noexcept;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KeyAnalyzer)

@@ -244,7 +244,7 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
 
         // Notifica observadores (Task 7b consome esse mesmo mono).
         for (auto& obs : observers)
-            obs (monoBlock, currentOffset);
+            obs (monoBlock, currentOffset, sampleRate);
 
         currentOffset += chunk;
     }

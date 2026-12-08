@@ -29,8 +29,13 @@ public:
 
     // Observador opcional para modulos futuros (Task 7b). Recebe o mesmo
     // mono decodificado uma unica vez; nunca recebe o reader.
+    // O `sampleRate` e' a taxa NATIVA do ficheiro. Um modulo que precise de
+    // outra taxa (o detector de tom precisa dos 44.100 Hz do modelo) tem de a
+    // saber para reamostrar: passar uma taxa fixa era o que fazia uma faixa a
+    // 48 kHz sair com o tom deslocado em +1,47 semitons.
     using BlockObserver = std::function<void (const juce::AudioBuffer<float>& mono,
-                                              juce::int64 startSample)>;
+                                              juce::int64 startSample,
+                                              double sampleRate)>;
     void addBlockObserver (BlockObserver observer);
 
     // Fabrica opcional para criacao de readers. Quando definida, e usada

@@ -208,13 +208,20 @@ bool BeatThisFeatureExtractor::pushSamples (const float* mono, int numSamples)
     }
 
     // Compacta inputBuffer quando o offset de consumo cresce demais.
+    //
+    // O `setSize` TEM de preservar o conteudo (keepExistingContent=true): com
+    // false, a realocacao nao copia nada e o `memmove` anterior fica
+    // destruido — o reamostrador passava a ler lixo a partir da primeira
+    // compactacao. O sintoma so aparecia depois do offset passar de 8192, e
+    // um teste de determinismo nao o apanha (ver o teste de compactacao em
+    // tests/test_beat_this_feature.cpp).
     if (inputConsumedOffset > 8192)
     {
         const int remaining = inputBuffer.getNumSamples() - inputConsumedOffset;
         if (remaining > 0)
             std::memmove (inputBuffer.getWritePointer (0), inputBuffer.getReadPointer (0) + inputConsumedOffset,
                           (size_t) remaining * sizeof (float));
-        inputBuffer.setSize (1, remaining, false, false);
+        inputBuffer.setSize (1, remaining, true, false);
         inputConsumedOffset = 0;
     }
 
