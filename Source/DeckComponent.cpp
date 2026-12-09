@@ -799,15 +799,12 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
     gridEditButton.setToggleState (false, juce::dontSendNotification);
 
     // Se o caller forneceu um BPM (duplo-clique na biblioteca, ou drag-and-drop
-    // com payload preenchido), garante que o player ja saiba o valor antes
-    // de carregar o audio.
-    if (bpm > 0.0)
-        player->setBpm (bpm);
+        // com payload preenchido), garante que o player ja saiba o valor antes
+        // de carregar o audio.
+        if (bpm > 0.0)
+            player->setBpm (bpm);
 
-    // Task 9: o BPM efetivo vem do banco. Guardamos para o Beat Jump.
-    activeBpm = player->getBpm();
-
-    player->loadURL (audioURL);
+        player->loadURL (audioURL);
 
     // Task 9, Step 4: quando o blob de picos PERSISTIDOS existe, a mini
     // waveform e carregada a partir dele (loadFrom) em vez de decodificar o
@@ -890,29 +887,32 @@ void DeckComponent::loadFileURL (juce::URL audioURL, double bpm,
 // Task 9, Step 3: aplica a grade ativa a mini waveform e ao Beat Jump.
 //
 // Uma grade invalida (vazia) simplesmente NAO desenha grade: os marcadores
-// ficam vazios e a mini waveform volta ao desenho sem grade. O BPM ativo
-// tambem e atualizado, para o Beat Jump calcular 60/bpm a partir do valor
-// persistido e nao do placeholder 120.
+// ficam vazios e a mini waveform volta ao desenho sem grade.
+//
+// A GRADE NAO ESCREVE O BPM EXIBIDO. O que o jog e o cabecalho mostram e o
+// BPM persistido da faixa — o mesmo numero que a coluna BPM da tabela
+// mostra (analysis_results.bpm, priorizado sobre a tag pelo LEFT JOIN de
+// `loadTracks`), escalado pelo pitch enquanto o utilizador o mexe. O valor
+// dentro do blob da grade (`grid.bpm`) e o BPM da GRADE, e nas faixas cuja
+// activa e' uma grade editada a mao ele diverge do analisador — MEDIDO na
+// biblioteca real, 7 das 17 faixas divergem (145,20 vs 139,98 em
+// "Charlie's Angels"; 130,86 vs 131,95 em "Out Of Control": eram
+// exactamente os numeros do relato do utilizador).
+//
+// Sobrescrever a exibicao com `grid.bpm` punha o jog a mostrar um numero que
+// nao existia em nenhuma coluna do banco, e o pitch passava a escalar esse
+// numero (145,20 x 1,10 = 159,72). Agora o caminho de carga publica o BPM
+// persistido no jog e no cabecalho, e a grade fica com o que e' dela: os
+// MARCADORES, de que o beat jump e a fase do sync se servem. Os dois
+// consumidores ficam separados por desenho — `activeGrid` (marcadores) la';
+// `player->getBpm()` (exibicao) ca.
 void DeckComponent::applyBeatGrid (const BeatGrid& grid)
 {
     activeGrid = grid;
 
-    if (grid.isValid() && grid.bpm > 0.0)
-    {
-        activeBpm = grid.bpm;
-
-        // O Beat Jump usa 60/bpm do BPM efetivo: com a grade persistida,
-        // um pad de 1/4 avanca exatamente um quarto de batida.
-        if (player != nullptr)
-            player->setBpm (grid.bpm);
-
-        jogWheel.setBpm (grid.bpm);
-        header.setBpm (grid.bpm);
-    }
-
     // A mini waveform desenha a grade a partir dos timestamps (dynamic) ou
-    // do BPM/ancora (linear) — o proprio componente decide.
-    waveformDisplay.setBeatGrid (grid.toMarkers());
+        // do BPM/ancora (linear) — o proprio componente decide.
+        waveformDisplay.setBeatGrid (grid.toMarkers());
 
     repaint();
 }

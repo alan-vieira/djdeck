@@ -290,11 +290,12 @@ private:
     // Estado visual do drag-and-drop (para dar feedback ao usuario)
     bool dragOverActive = false;
 
-    // Task 9: BPM efetivo da faixa carregada (persistido ou detetado).
-    // O Beat Jump usa 60/bpm deste valor — nao do placeholder 120.
-    double activeBpm = 0.0;
-
     // Task 9: grade ativa corrente (pode ser invalida = sem grade).
+    //
+    // O BPM EXIBIDO nao vive aqui: quem manda no jog e no cabecalho e
+    // `DeckPlayer::getBpm()` (o BPM persistido da faixa, escalado pelo pitch).
+    // O BPM dentro da grade (`activeGrid.bpm`) e o da GRADE — os marcadores
+    // mandam no beat jump e na fase do sync. Ver `applyBeatGrid`.
     BeatGrid activeGrid;
 
     // Task 10: id da faixa carregada (-1 = nenhuma), para persistir a edicao.
