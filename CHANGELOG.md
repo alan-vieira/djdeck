@@ -7,7 +7,73 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
-_(a próxima leva de alterações entra aqui)_
+### Corrigido
+
+- **O BPM do jog e do cabeçalho não era o BPM persistido da faixa.** O
+  utilizador reportou a divergência na captura de 2026-12-09: «o BPM que
+  aparece no jog não é o mesmo que está na tabela». Deck 1 (*Out Of Control*)
+  mostrava **130,86** com a tabela em **131,95**; Deck 2 (*Charlie's Angels*)
+  mostrava **145,20** com a tabela em **139,98**. O tom batia nos dois deck
+  (5A e 9A) — e foi essa assimetria que denunciou a causa: o tom tem uma
+  fonte, o BPM tinha duas. A tabela lê `analysis_results.bpm` (o valor
+  detectado, priorizado sobre a tag pelo `LEFT JOIN` de `loadTracks`); o deck
+  convergia para `active_grid.bpm`, porque `loadFileURL` chamava
+  `applyBeatGrid` **depois** de publicar o BPM persistido, e
+  `applyBeatGrid` sobrescrevia `player`/jog/cabeçalho com o BPM da grade. Com
+  o pitch em 0,00% o jog mostrava o BPM da grade — um número que não existe
+  em nenhuma coluna do banco — e o pitch passava a escalar *esse* número
+  (145,20 × 1,10 = 159,72). MEDIDO em `%APPDATA%/djdeck/library.sqlite`
+  (read-only), a divergência atinge **7 das 17 faixas** — todas com grade
+  ativa `userEdited`: 145,20 vs 139,98 (#9), 130,86 vs 131,95 (#11),
+  130,86 vs 128,98 (#1), 126,40 vs 122,99 (#6), 126,40 vs 127,01 (#10),
+  126,40 vs 124,77 (#12) e 113,92 vs 114,94 (#17).
+  A partir de agora o jog e o cabeçalho mostram o **BPM persistido da faixa**
+  — o mesmo número da tabela — e só mudam enquanto o utilizador mexe no
+  pitch, voltando ao nominal ao zerar. A grade continua a ser a fonte dos
+  **marcadores** (beat jump e fase do sync), que é o que ela é: os dois
+  consumidores ficam separados por desenho. `DeckComponent::activeBpm`, que
+  era escrito e nunca lido, foi removido com o comentário que prometia um
+  uso que o beat jump não faz.
+- **O caminho tardio da análise contradizia-se a si mesmo.** O
+  `MainComponent::addCompletionListener` punha o resultado novo
+  (`applyLateBpm`) e a grade ativa em seguida (`applyLateGrid` →
+  `applyBeatGrid`), e a grade desfazia o BPM: qualquer reanálise concluída
+  com a faixa no deck voltava a mostrar o valor da grade. A ordem deixou de
+  importar porque o caminho da grade já não escreve a exibição.
+
+### Adicionado
+
+- `tests/test_deck_bpm_display_source.cpp` — 4 casos / 16 asserções que fixam
+  a separação das duas fontes: o caminho de carga (com a grade `userEdited` a
+  145,1993 ao lado do BPM persistido 139,9828 da faixa 9), o pitch (que
+  escala o persistido, e volta a ele), o caminho tardio
+  (`applyLateBpm` + `applyLateGrid` na ordem em que o `MainComponent` os
+  chama) e a faixa sem grade. **RED provado** contra o comportamento
+  anterior: `player.getBpm()` dava 145,1993 em vez de 139,9828, e o pitch
+  dava 159,71923 (= 145,1993 × 1,10) em vez de 153,9810. **Prova de que o
+  teste não é vazio:** reintroduzindo as três escritas na `applyBeatGrid`,
+  3 asserções voltam a falhar.
+
+### Fica em aberto (não é deste fix)
+
+- **A edição manual da grade mantém a tabela desatualizada.** `persistAndPublishGrid`
+  grava só `beat_grids.active_grid`: se o utilizador mexer no BPM dentro do
+  editor de grade (ou usar ×2/÷2), o jog mostra o novo valor e a tabela
+  continua a mostrar o antigo. É uma decisão de desenho — `analysis_results`
+  é o registo da **detecção** e a 0.7.15 grava a derivar dela — mas convém
+  fechar: ou a edição da grade actualiza também o BPM persistido, ou o editor
+  deixa de escrever a exibição.
+
+### Verificação
+
+- Suite Catch2: **350 casos / 226 488 asserções**, zero falhas, em Debug e em
+  Release, com a faixa real e com `DJDECK_TEST_FORCE_SYNTHETIC=1`.
+  (Baseline antes do fix: 346 casos / 226 472 asserções — as contagens novas
+  são exactamente baseline + 4 casos e + 16 asserções.)
+- Builds Debug e Release: **zero avisos, zero erros**.
+- Configure com `-DDJDECK_ENABLE_TESTS=OFF` + build do app: exit 0, zero
+  avisos.
+- `git diff --check` limpo.
 
 ## [0.8.0] — 2026-12-09
 
