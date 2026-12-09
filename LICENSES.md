@@ -38,6 +38,41 @@ SOFTWARE.
 Licenca: MIT (codigo e pesos), verificadas na fonte upstream. Permite uso
 comercial.
 
+## librosa — algoritmo do CQT (frontend do detector de tom)
+
+- Repositorio: https://github.com/librosa/librosa
+- Onde entra no djdeck: `Source/KeyAnalyzer.cpp` — a base de wavelets e a
+  projeccao que constroem o CQT dado ao `openkeyscan3.onnx`. O modelo foi
+  treinado sobre `librosa.cqt(sr=44100, hop_length=8820, n_bins=105,
+  bins_per_octave=24, fmin=65)`, pelo que o djdeck tem de produzir a mesma
+  transformada. A implementacao C++ reconstruiu o algoritmo publicado do
+  librosa (`filters.wavelet`, `__vqt_filter_fft`, `vqt`); nada foi copiado
+  de codigo-fonte — apenas o algoritmo, que e publico.
+- Paridade: correlação dos espectros log com o `librosa.cqt` 1.0.1 medida
+  em **0,99997**, e no modelo `max |logits|` 0,057 com o top-5 idêntico
+  (os valores estão no CHANGELOG e na nota de verificação).
+
+```
+## ISC License
+
+Copyright (c) 2013--2026, librosa development team.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+Licenca: ISC (verificada em `librosa/librosa` ramo `main`, ficheiro
+`LICENSE.md`). Uso comercial permitido, com o aviso de copyright.
+
 ## CPJKU/beat_this — Beat This! small0 (Task 5)
 
 - Repositorio: https://github.com/CPJKU/beat_this

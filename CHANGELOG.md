@@ -7,30 +7,64 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+_(a próxima leva de alterações entra aqui)_
+
+## [0.8.0] — 2026-12-09
+
+O detector de tom deixou de estar deslocado, o *beat jump* passou a seguir a
+grade, mexer no pitch deixou de arrastar a fase, e o sync ganhou um mecanismo
+de recuperação que não depende de o utilizador mexer em nada.
+
+### Adicionado
+
+- **Watchdog de fase — um mecanismo de recuperação para o sync.** O servo de
+  fase *afina*; o watchdog *salta*. Abaixo de um limiar afina-se por razão;
+  acima, salta-se com um **único seek**. A divisão — afinar enquanto o desvio
+  é pequeno, saltar quando é grande — é *inspirada no comportamento observado
+  no rekordbox 6.6.8*; a implementação, os limiares e a aritmética são do
+  djdeck, escritos de raiz. Até agora o seek de fase só disparava ao **ligar**
+  o SYNC e ao **tornar-se** MASTER: depois de um salto do utilizador (arrastar
+  o *position slider*) ou de um ajuste de pitch, a fase ficava a recuperar pelo
+  servo, que fecha meia batida em ~12 s. O watchdog passa a correr no
+  `timerCallback`, como mecanismo de recuperação normal e não só como evento
+  de ligação.
+- **O desvio de fase passa a medir-se em BATIDAS**, não em segundos — o mesmo
+  desvio musical dá a mesma resposta a qualquer BPM. A banda morta do watchdog
+  é de **um quarto de batida** (acima do alcance do servo, que já fecha 1 %
+  de batida em ~0,24 s), e o salto é limitado a **meia batida** — o limite que
+  se observa no rekordbox 6.6.8.
+- **`BeatGrid::nearestBeatTo`** — a batida mais próxima de uma posição, com o
+  deslocamento em batidas. É a primitiva do *beat jump* quantizado e do
+  arredondamento do seek de fase (arredonda para a mais próxima, dá a volta a
+  meia batida — como se observa no rekordbox 6.6.8).
+- **`BeatGrid::jumpTarget`** — o alvo do *beat jump*: N batidas contadas nos
+  **marcadores** da grade, caindo numa posição da grade (um salto inteiro num
+  marcador, um meio a meio de dois).
+
 ### Corrigido
 
-- **O CQT do detector de tom nao era o CQT que o modelo foi treinado para
+- **O CQT do detector de tom não era o CQT que o modelo foi treinado para
   receber.** O `openkeyscan3.onnx` foi exportado do upstream
   (`rekordcloud/openkeyscan-analyzer`), que treina sobre
   `librosa.cqt(sr=44100, hop_length=8820, n_bins=105, bins_per_octave=24,
   fmin=65)` com `log1p(abs(...))`. O C++ fazia outra coisa: uma janela de Hann
   de 131072 amostras, uma FFT por frame, e a magnitude **interpolada** na
-  frequencia central de cada bin — uma aproximacao, nao a transformada.
-  Medido contra o `librosa.cqt` 1.0.1 numa faixa real: correlacao dos espectros
-  log de **0,278** e escala media **37x maior** (0,067 -> 2,496). O modelo
-  recebia uma entrada fora da distribuicao: a confianca caia de 5,39 para 2,19
+  frequência central de cada bin — uma aproximação, não a transformada.
+  Medido contra o `librosa.cqt` 1.0.1 numa faixa real: correlação dos espectros
+  log de **0,278** e escala média **37x maior** (0,067 -> 2,496). O modelo
+  recebia uma entrada fora da distribuição: a confiança caía de 5,39 para 2,19
   e o top-5 dos logits mudava.
-  Agora e' a transformada a serio: uma base de wavelets de comprimento
-  **variavel** (um por bin, norma L1, `N = 32768`), a projecao de cada frame
-  sobre essa base e a escala `1/sqrt(len)` do upstream. A reconstrucao foi
-  verificada contra o `librosa` (correlacao 0,99997 dos espectros log; no
-  modelo, `max |logits|` 0,057 e o top-5 identico).
+  Agora é a transformada a sério: uma base de wavelets de comprimento
+  **variável** (um por bin, norma L1, `N = 32768`), a projeção de cada frame
+  sobre essa base e a escala `1/sqrt(len)` do upstream. A reconstrução foi
+  verificada contra o `librosa` (correlação 0,99997 dos espectros log; no
+  modelo, `max |logits|` 0,057 e o top-5 idêntico).
 - **"Verificar novamente" nunca reexecutava o detector.** O `AnalysisService`
   consultava o cache **antes** de correr o pipeline e devolvia o resultado
-  persistido, sem qualquer forma de forcar. Depois de o detector melhorar, o
-  utilizador nao conseguia reanalisar uma faixa ja verificada: so um ficheiro
-  novo, ou um bump de versao, escapavam ao cache. Agora o comando do menu
-  ("Verificar novamente") passa `force`, e o cache e' saltado.
+  persistido, sem qualquer forma de forçar. Depois de o detector melhorar, o
+  utilizador não conseguia reanalisar uma faixa já verificada: só um ficheiro
+  novo, ou um bump de versão, escapavam ao cache. Agora o comando do menu
+  ("Verificar novamente") passa `force`, e o cache é saltado.
 - **A TAXA DE AMOSTRAGEM do detector de tom: uma faixa a 48 kHz saía com o tom
   deslocado em +1,47 semitons.** O `KeyAnalyzer` era inicializado a 44 100 Hz
   *fixo*, e o seu reamostrador — que só dispara quando a taxa declarada difere
@@ -46,43 +80,15 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   ficava destruído — o reamostrador passava a ler lixo a partir daí. No frontend
   do Beat This os frames de mel divergiam até **7,68** entre o mesmo sinal num
   bloco e a pedaços (o sintoma só aparecia quando o offset passava de 8192, e
-  um teste de determinismo não o apanha). Corrigido no `KeyAnalyzer` com
+  um teste de determinismo não o apanhava). Corrigido no `KeyAnalyzer` com
   `std::vector` (que não tem essa armadilha) e no `BeatThisFeatureExtractor` com
   `keepExistingContent=true`. Nos testes: o de continuidade do `KeyAnalyzer` e o
   de compactação do frontend, ambos alimentando o mesmo sinal de uma vez e aos
   pedaços.
-
-### Adicionado
-
-- **Watchdog de fase — o seek de fase do rekordbox, portado.** O servo de
-  fase *afina*; o watchdog *salta*. É a divisão do rekordbox
-  (`SlavePlayerFunctions::0x184a480`): abaixo de um limiar afina-se por razão,
-  acima salta-se com um **único seek**. Até agora o seek de fase só
-  disparava ao **ligar** o SYNC e ao **tornar-se** MASTER — depois de um salto
-  do utilizador (arrastar o *position slider*) ou de um ajuste de pitch, a
-  fase ficava a recuperar pelo servo, que fecha meia batida em ~12 s. O
-  watchdog passa a correr no `timerCallback`, como mecanismo de recuperação
-  normal e não só como evento de ligação.
-- **O desvio de fase passa a medir-se em BATIDAS**, não em segundos — a
-  lição do §12.6 do relatório de engenharia reversa, e a razão de o rekordbox
-  funcionar com BPMs diferentes: o mesmo desvio musical dá a mesma resposta a
-  qualquer BPM. A banda morta do watchdog é de **um quarto de batida** (acima
-  do alcance do servo, que já fecha 1 % de batida em ~0,24 s), e o salto é
-  limitado a **meia batida** — o `param_5` do rekordbox.
-- **`BeatGrid::nearestBeatTo`** — a batida mais próxima de uma posição, com o
-  deslocamento em batidas. É a primitiva do *beat jump* quantizado (que hoje
-  não consulta a grade) e o alvo do seek de fase do rekordbox
-  (`0x184a850`: arredonda para a mais próxima, dá a volta a meia batida).
-- **`BeatGrid::jumpTarget`** — o alvo do *beat jump*: N batidas contadas nos
-  **marcadores** da grade, caindo numa posição da grade (um salto inteiro num
-  marcador, um meio a meio de dois).
-
-### Corrigido
-
 - **O beat jump saltava `fração × 60/BPM` — o BPM nominal.** Numa grade
   dinâmica (os marcadores reais da faixa) o BPM nominal não diz onde estão as
   batidas, e o salto aterrava **entre** marcadores. Agora o salto segue a
-  grade, como no rekordbox (`FormattedBeatGrid::getSamplePosBeyondBeats`).
+  grade, como se observa no rekordbox 6.6.8.
 - **O beat jump usava o *read head* em vez da posição audível, e não
   realinhava o motor de tempo.** O salto saía de um ponto adiantado pela
   latência do motor, e o motor ficava com o estado interno anterior ao seek.
@@ -103,6 +109,27 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   buscando), e a posição audível e a fase dentro da grade ficam contínuas.
   O seek, pelo contrário, usa a latência da **taxa alvo** — porque o seek
   reposiciona o motor na taxa alvo, e é essa que vale a seguir.
+
+### Notas
+
+- **As faixas já analisadas voltam a ser analisadas.** O versionador do
+  analisador subiu de 2 para 3: o CQT mudou, e o tom guardado passou a estar
+  errado. A reanálise é automática e **substitui** o resultado guardado — não
+  duplica a faixa na biblioteca.
+- **O que é do rekordbox e o que é do djdeck.** O comportamento observado no
+  rekordbox 6.6.8 serviu de referência para o desenho de três mecanismos: o
+  watchdog de fase, o *beat jump* sobre a grade, e a correção da latência ao
+  mexer no pitch. **Não houve cópia nem portagem de código** — o binário do
+  rekordbox é proprietário, e o que dele foi usado foi a *observação do
+  comportamento*, não o código. As implementações do djdeck são de raiz, com a
+  aritmética, os limiares e a estrutura de dados do djdeck. Onde a diferença é
+  de fundo — o watchdog do djdeck mede uma correção *relativa* entre dois
+  *playheads* e por isso não quantiza o destino — está escrito na documentação
+  do mecanismo.
+- **O CQT é do `librosa` (MIT), não do rekordbox.** O modelo vem do upstream
+  `rekordcloud/openkeyscan-analyzer`, que treina sobre `librosa.cqt`; a
+  implementação em C++ segue o algoritmo publicado do `librosa`
+  (ver `LICENSES.md`).
 
 ## [0.7.15] — 2026-12-07
 
@@ -156,7 +183,7 @@ mesmo tempo, e acrescenta o servo que segura a fase depois de um seek.
 - Ao abrir a app com esta release, a **biblioteca é reescrita** (BPM e grades
   detectadas). As grades editadas à mão ficam como estão.
 - A **oitava trocada** ainda é truncada em silêncio quando a razão pedida foge
-  da faixa do motor: fica reportada como `octaveAdjusted` na spec v0.8.0
+  da faixa do motor: fica reportada como `octaveAdjusted` na spec do editor de faixa
   (§5.4), por fazer.
 
 ## [0.7.14] — 2026-12-05
@@ -1426,6 +1453,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.8.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.8.0
 [0.7.15]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.15
 [0.7.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.3
 [0.7.2]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.2

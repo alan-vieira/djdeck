@@ -347,13 +347,16 @@ TEST_CASE ("AnalysisVersion: versao atual invalida analise feita com a versao an
     const auto oldTrack = insertTrack (db, "A/versao1.mp3");
     const auto newTrack = insertTrack (db, "B/versao2.mp3");
 
-    insertOldAnalysis (db, oldTrack, 126.4033, 1);
-    insertOldAnalysis (db, newTrack, 126.4033, 2);
+    // As duas linhas sao escritas em funcao da versao ACTUAL do analisador,
+    // nao de numeros fixos: quando o versionador subir outra vez, este teste
+    // continua valido sem ser editado.
+    insertOldAnalysis (db, oldTrack, 126.4033, currentAnalysisVersion - 1);
+    insertOldAnalysis (db, newTrack, 126.4033, currentAnalysisVersion);
 
     db.close();
     REQUIRE (db.open (file));
 
-    REQUIRE (currentAnalysisVersion == 2);
+    REQUIRE (currentAnalysisVersion >= 3);
 
     AnalysisCacheKey key;
     key.fileSize = 1024;

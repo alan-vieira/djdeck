@@ -10,7 +10,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.7.15` — **BPM, grade e fase do sync corrigidos em conjunto**: o BPM deriva dos timestamps dos beats (o histograma trocava a oitava), a grade Dynamic detectada deixa de ser substituída por uma Linear na reanálise (a manual é preservada byte a byte) e a fase mede-se na grade de cada deck. Acrescenta o **servo de fase contínua** (recupera a fase depois de um seek, por razão, sem salto audível). Backfill idempotente da biblioteca à abertura do banco.
+> **Release atual:** `v0.8.0` — **o detector de tom dava o tom errado, o beat jump aterrava entre batidas e o sync não recuperava sozinho.** O CQT passa a ser a transformada que o modelo foi treinado para receber (verificada contra o `librosa.cqt` a 0,99997) e o analisador reamostra a taxa nativa — uma faixa a 48 kHz saía **+1,47 semitons deslocada**; o **beat jump** passa a contar os **marcadores da grade** e a usar `setAudiblePosition`; mexer no pitch desconta a latência da taxa **actual** do motor; e o **watchdog de fase** recupera o sync com um **único seek** no `timerCallback`, em vez de deixar o servo levar ~12 s a fechar meia batida.
+>
+> **Release anterior:** `v0.7.15` — **BPM, grade e fase do sync corrigidos em conjunto**: o BPM deriva dos timestamps dos beats (o histograma trocava a oitava), a grade Dynamic detectada deixa de ser substituída por uma Linear na reanálise (a manual é preservada byte a byte) e a fase mede-se na grade de cada deck. Acrescenta o **servo de fase contínua** (recupera a fase depois de um seek, por razão, sem salto audível). Backfill idempotente da biblioteca à abertura do banco.
 >
 > **Release anterior:** `v0.7.14` — **o escravo do sync já não deriva do mestre**: a razão é re-derivada sempre que o BPM efectivo do escravo se afasta do mestre (a compensação do trim deixou de ser uma fotografia), o slider de pitch do escravo ficou morto enquanto o sync manda no tempo (o timer re-activava-o 30 vezes por segundo), e o pitch do jog deixou de ser aplicado duas vezes. Medido na captura: 130,60 contra 130,86 = 0,2% = 0,119 s por minuto = 1 batida numa faixa de 4 minutos.
 >
@@ -237,6 +239,34 @@ evita re-inferência de análise válida após reabrir o app.
       ENTREGUE na branch `feature/sync-local-phase` (commits `fa16ee8`,
       `698dc39`, `cc49258`), pendente de release: o servo só actua com os dois
       decks a tocar (§5.5) e o seek único continua a ser o que ALINHA.
+
+**Entregues da v0.8.0 (o CQT certo, o beat jump sobre a grade e o watchdog):**
+
+- [x] **O CQT do detector de tom passa a ser o do upstream** — o modelo
+      (`openkeyscan3.onnx`) foi treinado sobre `librosa.cqt(sr=44100,
+      hop_length=8820, n_bins=105, bins_per_octave=24, fmin=65)` com
+      `log1p`, e o C++ fazia uma FFT fixa com a magnitude **interpolada**
+      na frequência central do bin. Medido contra o `librosa.cqt` 1.0.1:
+      correlação dos espectros log **0,278** e escala média **37× maior**.
+      Agora é uma base de wavelets de comprimento **variável** (um por bin,
+      norma L1, `N = 32768`), verificada a **0,99997** — no modelo,
+      `max |logits|` 0,057 e o top-5 idêntico.
+- [x] **O analisador de tom reamostra a taxa nativa** — era inicializado a
+      44,1 kHz *fixo* e o reamostrador nunca arrancava, pelo que uma faixa
+      a 48 kHz era analisada como se fosse a 44,1 kHz: **+1,47 semitons**.
+      Em silêncio isso custava 2,5 s de trabalho inútil.
+- [x] **A compactação do buffer já não destrói dados** —
+      `AudioBuffer::setSize(..., keepExistingContent=false)` realoca sem
+      copiar; no frontend do Beat This os frames de mel divergiam até 7,68.
+- [x] **O beat jump segue a grade** (`BeatGrid::jumpTarget`) e usa
+      `setAudiblePosition` — o BPM nominal não diz onde estão as batidas
+      numa grade dinâmica, e o salto usava o *read head*.
+- [x] **O watchdog de fase** (`MainComponent::timerCallback`): desvio em
+      **batidas**, banda morta de ¼ de batida, salto único limitado a meia
+      batida, destino **não** quantizado.
+- [x] **"Verificar novamente" reexecuta o detector** (`AnalysisService::submit`
+      com `force`) e o versionador do analisador passou a 3 — as faixas já
+      analisadas são reanalisadas e o tom guardado é substituído.
 
 **Entregues da v0.7.13 (fase pelo primeiro pico + snap da grade):**
 
