@@ -2398,17 +2398,16 @@ Verificado na release `v0.7.1`.
 | Fonte customizada | ❌ ausente | Fonte do sistema |
 | Cor customizada | ✅ presente | `RekordboxColours` — paleta completa medida no Rekordbox |
 | Metadados (TagLib) | ✅ presente | `TagLibReader` + `TagLibFileStream` — ID3, Vorbis, MP4, APE, caminhos largos no Windows |
-| Detecção de BPM | ✅ presente | `BpmDetector` — envelope de onsets por fluxo espectral + autocorrelação (60–200 BPM), rodando em thread de fundo ao carregar/importar a faixa; fallback: tag BPM do arquivo → detecção por áudio → placeholder `--.--`. O valor aparece no cabeçalho do deck e no centro do jog wheel. |
+| Detecção de BPM | ✅ presente | **Offline**, nunca no carregamento: `AnalysisService` (Beat This! `small0`, com o `BpmDetector` DSP como *fallback*) persiste em `analysis_results.bpm`; a faixa importada fica `not_analyzed` até o comando explícito "Verificar". O deck só **consome** — o valor vem do banco ou da tag do arquivo, e aparece no cabeçalho e no centro do jog wheel. Desde a **v0.8.1** o jog mostra o mesmo número da coluna BPM da tabela. |
 
 ### 11.1 Próximas fases
 
 1. **Preview com waveform na biblioteca** — coluna Preview na tabela de faixas.
-2. **Colunas de BPM e key na playlist** — os valores já são carregados no deck, mas ainda não aparecem como colunas próprias na tabela.
-3. **Persistência de hot cues** — gravar posição dos cues no arquivo (tag ANLZ do Rekordbox ou similar).
-4. **Caminhos Unicode no Windows** — validar `TagLibFileStream` com caminhos acentuados.
-5. **Segunda saída de áudio (fone)** — necessário para PFL/MIXING/LEVEL reais (§5.9).
-6. **Fonte customizada** — carregar via `BinaryData` (ex.: XXIIAven).
-7. **DVS / timecode** — fora do escopo atual (decisão no ROADMAP.md).
+2. **Persistência de hot cues** — gravar posição dos cues no arquivo (tag ANLZ do Rekordbox ou similar).
+3. **Segunda saída de áudio (fone)** — necessário para PFL/MIXING/LEVEL reais (§5.9).
+4. **Fonte customizada** — carregar via `BinaryData` (ex.: XXIIAven).
+5. **DVS / timecode** — fora do escopo atual (decisão no ROADMAP.md).
+6. **Uma fonte única para o BPM editado** — fechar a lacuna que a v0.8.1 deixou aberta: a edição de BPM no editor de grade grava só `beat_grids.active_grid`, pelo que a tabela continua a mostrar o valor da última análise. Ou a edição passa a actualizar também `analysis_results.bpm`, ou o editor deixa de escrever a exibição.
 
 ---
 
@@ -2532,6 +2531,18 @@ bloco**. Encadear os dois faria o sinal passar por dois estágios de velocidade.
 `DeckPlayer::getEffectiveBpm()` = BPM da faixa × a razão do player. O jog wheel
 recebe esse valor por `setEffectiveBpm()` e deixa de o calcular a partir do
 valor do slider.
+
+Desde a **v0.8.1** há também **uma fonte para o BPM mostrado**: o jog e o
+cabeçalho leem `DeckPlayer::getBpm()` — o mesmo valor que a coluna BPM da
+tabela (`analysis_results.bpm`, com prioridade sobre `tagged_bpm` pelo
+`LEFT JOIN` de `loadTracks`). A **grade não escreve a exibição**: `applyBeatGrid`
+só entrega os marcadores à mini waveform. O BPM dentro do blobo da grade
+(`active_grid.bpm`) é o da **grade** — de que o beat jump e a fase do sync se
+servem —, e nas faixas com activa `userEdited` diverge do analisador (medido em
+17 faixas reais: 7 divergem; nas duas da captura do utilizador, 145,20 contra
+139,98 e 130,86 contra 131,95). Sobrescrever a exibição com o da grade punha o
+disco a mostrar um número que não existe em nenhuma coluna do banco, e o pitch
+passava a escalar esse número.
 
 ### 11b.4 SYNC e MASTER
 

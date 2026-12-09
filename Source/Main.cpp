@@ -21,8 +21,8 @@ struct ProjectInfo
 
 inline const char* const ProjectInfo::projectName = "djdeck";
 inline const char* const ProjectInfo::companyName = "DJ App";
-inline const char* const ProjectInfo::versionString = "0.8.0";
-inline const int ProjectInfo::versionNumber = 800;
+inline const char* const ProjectInfo::versionString = "0.8.1";
+inline const int ProjectInfo::versionNumber = 801;
 
 //==============================================================================
 class DJApplication : public juce::JUCEApplication

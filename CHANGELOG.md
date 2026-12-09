@@ -5,7 +5,7 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não publicado]
+## [0.8.1] — 2026-12-09
 
 ### Corrigido
 
@@ -1519,6 +1519,7 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.8.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.8.1
 [0.8.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.8.0
 [0.7.15]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.15
 [0.7.3]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.3
