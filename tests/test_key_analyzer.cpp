@@ -311,7 +311,7 @@ TEST_CASE ("KeyAnalyzer: streaming pushSamples/finish nao trava e e determinista
 // subsistema apanhou isso.
 //
 // Os valores de referencia foram medidos com o script
-// `reports/rekordbox-reverse/cqt_reference.py` (librosa 1.0.1, os parametros
+// `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\rekordbox-reverse\cqt_reference.py` (librosa 1.0.1, os parametros
 // exactos do `preprocess_data.py` do upstream, o mesmo modelo ONNX e o MESMO
 // sinal que `makeChord` produz aqui — o gerador foi replicado linha a linha).
 //==============================================================================

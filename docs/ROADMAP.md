@@ -70,7 +70,7 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
   alterna o modo do deck.
 - [x] **SYNC e MASTER funcionais** — o escravo segue o mestre pelo
   `DeckSyncController` (matemática pura), sem o limite de ±16% que truncava o
-  comando em silêncio. Ver `reports/auditoria-2026-11-30.md`, §6.3.
+  comando em silêncio. Ver `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`, §6.3.
 - [x] **Sync contínuo + alinhamento de fase** — entregue na v0.7.11 e
   corrigido na v0.7.12: com o SYNC ligado, o BPM efectivo do escravo passa a ser
   o do mestre e a razão só é aplicada **por evento** (quando o BPM do mestre ou
@@ -114,7 +114,7 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 - [ ] **Filtro (controle de UI)** — o estágio passa-baixa/passa-alta existe no
   `DeckPlayer` (`setFilterAmount`), mas o layout Figma do mixer só prevê
   TRIM/HIGH/MID/LOW e não sobra espaço para um quinto knob por canal.
-  **Não exposto na UI** — ver `reports/auditoria-2026-11-30.md`, achado A3.
+  **Não exposto na UI** — ver `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`, achado A3.
 - [x] **Equalizador de 3 bandas** (low / mid / high).
 - [x] **Controle de crossfade** entre os decks.
 - [x] **Gain por player** — o ganho já existe por deck (slider de 0.0 a 1.0); o balanceamento de crossfade entre eles está implementado via `MixerComponent`.
@@ -420,7 +420,7 @@ evita re-inferência de análise válida após reabrir o app.
 - [x] A6 — o `POST_BUILD` de `djdeck_tests` está dentro de `if(DJDECK_ENABLE_TESTS)`; configurar e compilar com testes desligados funciona
 - [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
 - [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`
-- [x] Todos os achados da auditoria de 2026-11-30 foram fechados — v0.7.2 (A3–A5, M12, M16), v0.7.3 (M1–M3, M5, M6, M8, M11, M13), v0.7.4 (M4, M7, M9, M10), v0.7.5 (M14, M17, H1, H2), v0.7.6 (D1–D4), v0.7.7 (D5, M15). Ver `reports/auditoria-2026-11-30.md`, secções 12–18.
+- [x] Todos os achados da auditoria de 2026-11-30 foram fechados — v0.7.2 (A3–A5, M12, M16), v0.7.3 (M1–M3, M5, M6, M8, M11, M13), v0.7.4 (M4, M7, M9, M10), v0.7.5 (M14, M17, H1, H2), v0.7.6 (D1–D4), v0.7.7 (D5, M15). Ver `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`, secções 12–18.
   O estado depois da v0.7.8 (primeiro incremento de funcionalidade: Key Lock e SYNC)
   está na secção 19 do relatório — que também corrige duas linhas erradas da secção 7.
 

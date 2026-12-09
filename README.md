@@ -66,7 +66,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
 | Testes automatizados (Catch2) | ✅ Implementados — 220 casos / 130.646 asserções, zero SKIPs |
 
-> **Auditoria de código (2026-11-30):** [`reports/auditoria-2026-11-30.md`](reports/auditoria-2026-11-30.md).
+> **Auditoria de código (2026-11-30):** `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`.
 > A `v0.7.1` corrige os achados A1 (perda irreversível de biblioteca), A2 (crosstalk
 > estéreo no EQ) e A6 (configure quebrado com testes desligados). Os demais achados do
 > relatório continuam abertos.

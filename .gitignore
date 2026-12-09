@@ -90,13 +90,7 @@ models/openkeyscan3.pt
 scratch_models/
 scratch_review/
 
-# Relatorios e levantamentos de engenharia reversa do rekordbox e scripts de
-# analise: material local de investigacao, vive fora do repositorio publico.
-reports/audit-bpm.md
-reports/audit-sync.md
-reports/audit-beatgrid.md
-reports/audit-keylock.md
-reports/audit-keydetector.md
-reports/engenharia-reversa-rekordbox-6.6.8-rea.md
-reports/rekordbox-mecanismos-internos-668.md
-reports/rekordbox-reverse/
+# Relatorios e levantamentos de engenharia reversa do rekordbox: material local
+# de investigacao, vive FORA do repositorio publico, em
+#   D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA
+ekordbox
