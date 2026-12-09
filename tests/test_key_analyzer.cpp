@@ -298,13 +298,31 @@ TEST_CASE ("KeyAnalyzer: streaming pushSamples/finish nao trava e e determinista
 // Testes de inferencia real: exigem o modelo openkeyscan3.onnx ao lado do exe.
 // São executados apenas quando a sessao esta pronta (ambiente com o vendorizado).
 //==============================================================================
-TEST_CASE ("KeyAnalyzer: inferencia real — C major e A minor (requer modelo ONNX)", "[KeyAnalyzer][Model]")
+//==============================================================================
+// O que este teste afirma: que o C++ concorda com a REFERENCIA.
+//
+// Nao afirma a tonica. Um acorde sintetico de 3 s nao e' uma peca — a
+// referencia (librosa.cqt do upstream + o mesmo modelo) tambem nao o classifica
+// como "C major". O que se fixa e' a PARIDADE: o rotulo que o djdeck da tem de
+// ser o rotulo que a referencia da.
+//
+// Antes, este teste so verificava que o Camelot nao estava vazio: passava
+// com "C major -> 9A (E minor)", o que nao provava nada. A auditoria do
+// subsistema apanhou isso.
+//
+// Os valores de referencia foram medidos com o script
+// `reports/rekordbox-reverse/cqt_reference.py` (librosa 1.0.1, os parametros
+// exactos do `preprocess_data.py` do upstream, o mesmo modelo ONNX e o MESMO
+// sinal que `makeChord` produz aqui — o gerador foi replicado linha a linha).
+//==============================================================================
+TEST_CASE ("KeyAnalyzer: inferencia real — o rotulo concorda com a referencia (requer modelo ONNX)",
+           "[KeyAnalyzer][Model]")
 {
     if (! KeyModelSession::get().isReady())
     {
         // `u8` + `fromUTF8`: a codificacao fica explicita (literal cru e'
         // lido na codepage do sistema).
-        SKIP (juce::String::fromUTF8 (u8"modelo openkeyscan3.onnx nao disponível (execute tools/export_keynet_onnx.py)").toStdString());
+        SKIP (juce::String::fromUTF8 (u8"modelo openkeyscan3.onnx nao disponivel (execute tools/export_keynet_onnx.py)").toStdString());
     }
 
     KeyAnalyzer analyser;
@@ -315,20 +333,22 @@ TEST_CASE ("KeyAnalyzer: inferencia real — C major e A minor (requer modelo ON
     REQUIRE (KeyAnalyzer::classIndexToCamelot (19) == "8B");
     REQUIRE (KeyAnalyzer::classIndexToCamelot (7) == "8A");
 
-    // C major (C4 E4 G4).
+    // C major (C4 E4 G4), 3 s. Referencia: 8A (A minor) — a relativa menor
+    // de C, que e' o que um acorde de C da a um classificador de 3 segundos.
+    // (Com o CQT antigo, que nao era o do upstream, dava 9A.)
     auto cMajor = makeChord ("C4,E4,G4", 3.0);
     const auto rC = analyser.analyse (cMajor);
-    REQUIRE_FALSE (rC.camelot.isEmpty());
-    INFO ("C major -> " << keyLabel (rC));
+    INFO ("C major -> " << keyLabel (rC) << " (referencia: 8A)");
+    REQUIRE (rC.camelot == "8A");
     REQUIRE (rC.confidence >= 0.0f);
     REQUIRE (rC.confidence <= 1.0f);
 
-    // A minor (A3 C4 E4).
+    // A minor (A3 C4 E4), 3 s. Referencia: 12A.
     analyser.reset();
     auto aMinor = makeChord ("A3,C4,E4", 3.0);
     const auto rA = analyser.analyse (aMinor);
-    REQUIRE_FALSE (rA.camelot.isEmpty());
-    INFO ("A minor -> " << keyLabel (rA));
+    INFO ("A minor -> " << keyLabel (rA) << " (referencia: 12A)");
+    REQUIRE (rA.camelot == "12A");
     REQUIRE (rA.confidence >= 0.0f);
     REQUIRE (rA.confidence <= 1.0f);
 }

@@ -26,7 +26,74 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <atomic>
+#include <complex>
 #include <vector>
+
+//==============================================================================
+// A base de wavelets do CQT — o contrato que o modelo recebeu no treino.
+//
+// O upstream (rekordcloud/openkeyscan-analyzer, `preprocess_data.py`) treina
+// sobre:
+//     cqt  = librosa.cqt (y, sr=44100, hop_length=8820, n_bins=105,
+//                        bins_per_octave=24, fmin=65)
+//     spec = np.log1p(np.abs(cqt))
+//
+// O CQT do librosa NAO e' uma FFT interpolada: e' uma projeccao de cada frame
+// sobre uma base de wavelets de comprimento VARIAVEL (um por bin), construida
+// assim (do codigo do librosa 1.0.1 — `filters.wavelet` + `__vqt_filter_fft` +
+// a resposta em `vqt`/`__cqt_response`):
+//
+//   freqs_k = fmin * 2^(k/bpo)
+//   alpha   = (2^(2/bpo) - 1) / (2^(2/bpo) + 1)      # banda relativa
+//   Q       = filter_scale / alpha                    # = 1/alpha
+//   len_k   = Q * sr / f_k                            # comprimento do wavelet
+//   w_k     = exp(1j*2*pi*f_k*n/sr) * hann(len_k)     # n = -len_k//2 .. len_k//2
+//   w_k    /= sum(|w_k|)                              # norma L1
+//   N       = 2^ceil(log2(max(len)))   (>= 2^(1+ceil(log2(hop))))
+//   w_k     centre-padded para N  ;  w_k *= len_k / N
+//   W_k     = FFT(w_k, N)[..., :N/2+1]
+//
+// e por frame (janela RECTANGULAR — o Hann ja' esta' dentro dos wavelets):
+//   frame    = y[f*hop - N/2 : f*hop + N/2]    (zero a mais nas pontas)
+//   resposta = FFT(frame) @ W.H  ;  resposta /= sqrt(len_k)
+//
+// medido contra o librosa 1.0.1: correlacao 0,99997 dos espectros log, e o
+// modelo nao distingue os dois (top-5 dos logits identico, max |logits| 0,057).
+//
+// O que havia aqui antes: uma janela de Hann de 131072 amostras, uma FFT por
+// frame, e INTERPOLACAO LINEAR da magnitude na frequencia central de cada bin.
+// A correlacao com o librosa era 0,278 e a escala media 37x maior (0,067 ->
+// 2,496): o modelo recebia uma entrada fora do que foi treinado.
+//==============================================================================
+struct CqtParams
+{
+    double sampleRate    = 44100.0;
+    int    nBins         = 105;
+    int    binsPerOctave = 24;
+    double fmin          = 65.0;
+    int    hopLength     = 8820;
+    double filterScale   = 1.0;      // resolucao das janelas (vem do upstream)
+};
+
+struct CqtBasis
+{
+    int nBins = 0;
+    int nFft  = 0;
+    std::vector<double> freqs;      // frequencia central de cada bin
+    std::vector<double> lengths;    // comprimento de cada wavelet
+
+    // A projeccao so' precisa das bandas de frequencia em que cada wavelet tem
+    // energia: somar zeros nao muda o resultado, e corta o trabalho por ordens
+    // de grandeza (a base completa seria 105 x 32768 complexos).
+    std::vector<int> bandStart;     // primeiro bin de rFFT usado
+    std::vector<int> bandCount;     // quantos bins
+    std::vector<int> bandOffset;    // deslocamento em `bands`
+    std::vector<std::complex<float>> bands;
+};
+
+// Constroi a base a partir dos parametros. Devolve false se os parametros nao
+// derem uma base valida.
+bool buildCqtBasis (const CqtParams& params, CqtBasis& basis);
 
 //==============================================================================
 struct KeyAnalysisResult
@@ -71,6 +138,12 @@ public:
     static constexpr int hopLength = 8820;
     static constexpr int maxWindowSeconds = 60;
     static constexpr double overlap = 0.5;
+
+    //===== teste: o espectrograma CQT de um bloco a 44.100 Hz =====
+    // Devolve [nBins, nFrames] com log1p(|CQT|). Nao depende do modelo ONNX:
+    // permite verificar a transformada contra os valores do upstream
+    // (librosa.cqt nos parametros de `preprocess_data.py`).
+    juce::AudioBuffer<float> cqtForTest (const float* mono44100, int numSamples);
 
     //===== teste: o mono JA reamostrado (a 44.100 Hz) =====
     // O conteudo e' o mesmo que vai para as janelas do CQT: permite verificar
@@ -126,9 +199,17 @@ private:
     juce::Array<WindowResult> windows;
 
     //===== CQT =====
+    // A base de wavelets (construida uma vez em reset() — e' grande).
+    CqtBasis cqtBasis;
+    bool cqtBasisValid = false;
+
     // Calcula o espectrograma CQT log-magnitude de uma janela de audio mono.
     // Devolve um AudioBuffer com nBins canais e nFrames amostras por canal:
     // cqt.getSample (bin, frame) = log1p(|CQT(bin, frame)|).
+    //
+    // O contrato do modelo e' o do upstream do librosa (ver o comentario do
+    // CqtBasis): nesta taxa e com estes numeros, N = 32768 e o numero de
+    // frames e' 1 + numSamples/hopLength.
     juce::AudioBuffer<float> computeCqt (const float* audio, int numSamples) const;
 
     // Processa uma janela ja armazenada em `window` (mono, 44.1 kHz),

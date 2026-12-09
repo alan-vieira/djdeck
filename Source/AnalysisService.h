@@ -39,7 +39,14 @@ public:
 
     // Submete uma faixa para analise. O job entra na fila e corre na worker.
     // Retorna false se o trackId for invalido.
-    bool submit (juce::int64 trackId, const juce::File& audioFile, const juce::String& absolutePath);
+    //
+    // `forceReanalysis` ignora o resultado em cache: e' o que "Verificar
+    // novamente" tem de fazer. Sem isto, o comando devolvia o resultado ja
+    // persistido sem correr o detector — e o utilizador nao conseguia
+    // reanalisar uma faixa depois de o detector melhorar, sem mexer no
+    // ficheiro ou na versao da analise.
+    bool submit (juce::int64 trackId, const juce::File& audioFile,
+                 const juce::String& absolutePath, bool forceReanalysis = false);
 
     // Cancela o job da faixa (se ainda estiver na fila ou a correr).
     void cancel (juce::int64 trackId);
@@ -75,7 +82,8 @@ private:
     {
     public:
         Job (AnalysisService& owner, juce::int64 trackId, juce::File fileToAnalyse,
-             juce::String path, std::shared_ptr<std::atomic<bool>> cancelFlag);
+             juce::String path, std::shared_ptr<std::atomic<bool>> cancelFlag,
+             bool forceReanalysisToUse);
 
         JobStatus runJob() override;
 
@@ -85,6 +93,7 @@ private:
         juce::File file;
         juce::String absolutePath;
         std::shared_ptr<std::atomic<bool>> cancelFlag;
+        bool forceReanalysis = false;
     };
 
     // Executa o pipeline real (Task 7) e preenche o resultado.
@@ -97,7 +106,8 @@ private:
     void runJobFor (juce::int64 trackId,
                     const juce::File& audioFile,
                     const juce::String& absolutePath,
-                    const std::shared_ptr<std::atomic<bool>>& cancelFlag);
+                    const std::shared_ptr<std::atomic<bool>>& cancelFlag,
+                    bool forceReanalysis);
 
     // Remove a flag de cancelamento de uma faixa (fim do job).
     void clearCancelFlag (juce::int64 trackId);

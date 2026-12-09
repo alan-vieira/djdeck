@@ -93,7 +93,8 @@ AnalysisService::~AnalysisService()
 //==============================================================================
 bool AnalysisService::submit (juce::int64 trackId,
                               const juce::File& audioFile,
-                              const juce::String& absolutePath)
+                              const juce::String& absolutePath,
+                              bool forceReanalysis)
 {
     if (trackId < 0)
         return false;
@@ -112,7 +113,7 @@ bool AnalysisService::submit (juce::int64 trackId,
         cancelFlags.set (trackId, cancelFlag);
     }
 
-    addJob (new Job (*this, trackId, audioFile, absolutePath, cancelFlag), true);
+    addJob (new Job (*this, trackId, audioFile, absolutePath, cancelFlag, forceReanalysis), true);
 
     return true;
 }
@@ -158,19 +159,21 @@ AnalysisService::Job::Job (AnalysisService& owner,
                            juce::int64 trackIdToAnalyse,
                            juce::File fileToAnalyse,
                            juce::String path,
-                           std::shared_ptr<std::atomic<bool>> cancelFlagToUse)
+                           std::shared_ptr<std::atomic<bool>> cancelFlagToUse,
+                           bool forceReanalysisToUse)
     : juce::ThreadPoolJob ("djdeck analysis"),
       service (owner),
       trackId (trackIdToAnalyse),
       file (std::move (fileToAnalyse)),
       absolutePath (std::move (path)),
-      cancelFlag (std::move (cancelFlagToUse))
+      cancelFlag (std::move (cancelFlagToUse)),
+      forceReanalysis (forceReanalysisToUse)
 {
 }
 
 juce::ThreadPoolJob::JobStatus AnalysisService::Job::runJob()
 {
-    service.runJobFor (trackId, file, absolutePath, cancelFlag);
+    service.runJobFor (trackId, file, absolutePath, cancelFlag, forceReanalysis);
     return jobHasFinished;
 }
 
@@ -178,7 +181,8 @@ juce::ThreadPoolJob::JobStatus AnalysisService::Job::runJob()
 void AnalysisService::runJobFor (juce::int64 trackId,
                                  const juce::File& audioFile,
                                  const juce::String& absolutePath,
-                                 const std::shared_ptr<std::atomic<bool>>& cancelFlag)
+                                 const std::shared_ptr<std::atomic<bool>>& cancelFlag,
+                                 bool forceReanalysis)
 {
     // A4: a flag tem de ser lida AO VIVO. Copiá-la uma unica vez aqui fazia
     // `cancel()` escrever num atomic que o pipeline nunca mais consultava.
@@ -193,7 +197,12 @@ void AnalysisService::runJobFor (juce::int64 trackId,
     // valida (mesmo analisador, modelo, tamanho, mtime E SHA-256) nao deve
     // repetir a decodificacao — basta devolver o que ja esta persistido.
     const auto cacheKey = makeCacheKey (audioFile);   // SHA-256 lido UMA vez
-    if (workerDb.hasReusableAnalysis (trackId, cacheKey))
+
+    // A re-analise forcada ("Verificar novamente") tem de CORRER o detector,
+    // mesmo que exista um resultado reusavel. Sem esta excepcao, o comando
+    // devolvia o resultado em cache e o utilizador nunca mais conseguia
+    // reanalisar a faixa.
+    if (! forceReanalysis && workerDb.hasReusableAnalysis (trackId, cacheKey))
     {
         AnalysisResult cached;
         if (workerDb.loadAnalysisResult (trackId, cached))

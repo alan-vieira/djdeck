@@ -15,43 +15,164 @@
 namespace
 {
 constexpr double pi = 3.14159265358979323846;
-
-// Hann janela periodica (mesma definicao do torchaudio/Hann do Beat This!):
-// w[n] = 0.5 - 0.5 * cos (2 * pi * n / N)
-void fillHann (juce::Array<float>& window, int n)
-{
-    window.ensureStorageAllocated (n);
-    window.resize (n);
-    float* w = window.getRawDataPointer();
-    if (n == 1)
-    {
-        w[0] = 1.0f;
-        return;
-    }
-    const double invN = 1.0 / static_cast<double> (n);
-    for (int i = 0; i < n; ++i)
-        w[i] = (float) (0.5 - 0.5 * std::cos (2.0 * pi * static_cast<double> (i) * invN));
-}
-
-// Interpolacao linear da magnitude do espectro FFT na frequencia fk.
-// fftMagnitude contem magnitude dos bins 0..fftSize/2.
-// Devolve a magnitude interpolada em fk.
-float interpolateMagnitude (const float* fftMagnitude, int fftSize,
-                            double sampleRate, double fk)
-{
-    const double binWidth = sampleRate / static_cast<double> (fftSize);
-    const double binF = fk / binWidth; // posicao fraccional do bin
-    const int lo = (int) std::floor (binF);
-    const int hi = lo + 1;
-    const int lastBin = fftSize / 2;
-    if (lo < 0) return fftMagnitude[0];
-    if (hi > lastBin) return fftMagnitude[lastBin];
-    const float mLo = fftMagnitude[(size_t) lo];
-    const float mHi = fftMagnitude[(size_t) hi];
-    const double frac = binF - static_cast<double> (lo);
-    return (float) (mLo + (mHi - mLo) * frac);
-}
+// Limiar relativo ao pico de cada wavelet para decidir que banda de rFFT a
+// projeccao precisa. 1e-5: o erro relativo que se deixa fora fica abaixo de
+// 1e-4, ordens de grandeza abaixo do que o modelo distingue, e corta a
+// projeccao para ~3,5% da base completa.
+constexpr double cqtBandThreshold = 1.0e-5;
 } // namespace
+
+//==============================================================================
+bool buildCqtBasis (const CqtParams& params, CqtBasis& basis)
+{
+    const int nBins = params.nBins;
+
+    if (nBins <= 0 || params.binsPerOctave <= 0 || params.hopLength <= 0
+        || ! (params.sampleRate > 0.0) || ! (params.fmin > 0.0))
+        return false;
+
+    basis = {};
+
+    basis.freqs.assign ((size_t) nBins, 0.0);
+    basis.lengths.assign ((size_t) nBins, 0.0);
+
+    for (int k = 0; k < nBins; ++k)
+        basis.freqs[(size_t) k] = params.fmin
+            * std::pow (2.0, (double) k / (double) params.binsPerOctave);
+
+    // A grade e' geometrica, por isso o bpo local e' constante e a banda
+    // relativa tambem (o `_relative_bandwidth` do librosa devolve o mesmo
+    // alpha em todos os bins).
+    const double expo = 2.0 / (double) params.binsPerOctave;
+    const double alpha = (std::pow (2.0, expo) - 1.0) / (std::pow (2.0, expo) + 1.0);
+
+    if (! (alpha > 0.0))
+        return false;
+
+    const double Q = params.filterScale / alpha;
+    for (int k = 0; k < nBins; ++k)
+        basis.lengths[(size_t) k] = Q * params.sampleRate / basis.freqs[(size_t) k];
+
+    // N: a potencia de 2 seguinte ao comprimento maior; o `vqt` forca no
+    // minimo 2^(1+ceil(log2(hop))) para o salto caber na FFT.
+    int maxLen = 1;
+    for (int k = 0; k < nBins; ++k)
+        maxLen = std::max (maxLen, (int) std::ceil (basis.lengths[(size_t) k]));
+
+    int nFft = 1;
+    while (nFft < maxLen)
+        nFft <<= 1;
+
+    const int hopOrder = (int) std::ceil (std::log2 ((double) params.hopLength));
+    const int nFftForHop = 1 << (hopOrder + 1);
+    if (nFftForHop > nFft)
+        nFft = nFftForHop;
+
+    basis.nBins = nBins;
+    basis.nFft  = nFft;
+
+    juce::dsp::FFT fft ((int) std::log2 ((double) nFft));
+    const int nRfft = nFft / 2 + 1;
+
+    basis.bandStart.assign ((size_t) nBins, 0);
+    basis.bandCount.assign ((size_t) nBins, 0);
+    basis.bandOffset.assign ((size_t) nBins, 0);
+
+    std::vector<std::complex<float>> wavelet ((size_t) nFft);
+    std::vector<std::complex<float>> spectrum ((size_t) nFft);
+
+    for (int k = 0; k < nBins; ++k)
+    {
+        const double len  = basis.lengths[(size_t) k];
+        const double freq = basis.freqs[(size_t) k];
+
+        // `np.arange(-len//2, len//2)`: em Python o `-len//2` e' o floor da
+        // DIVISAO de -len (nao -floor(len/2)), por isso a contagem e'
+        // floor(len/2) - floor(-len/2) — que para um comprimento nao inteiro
+        // fica 2*floor(len/2) + 1, e para um inteiro 2*floor(len/2).
+        const int nLo   = (int) std::floor (-len * 0.5);
+        const int nHi   = (int) std::floor (len * 0.5);
+        const int count = nHi - nLo;
+
+        wavelet.assign ((size_t) nFft, { 0.0f, 0.0f });
+
+        if (count > 0 && count <= nFft)
+        {
+            const double invLen = 1.0 / (double) count;
+            double norm = 0.0;
+
+            for (int j = 0; j < count; ++j)
+            {
+                // Hann PERIODICO (scipy.signal.get_window com fftbins=True)
+                const double win = 0.5 - 0.5 * std::cos (2.0 * pi * (double) j * invLen);
+                // phasor: exp(1j * 2*pi*f * (j - hi) / sr)
+                const double n  = (double) (j - nHi);
+                const double ph = 2.0 * pi * freq * n / params.sampleRate;
+
+                wavelet[(size_t) j] = std::complex<float> ((float) (std::cos (ph) * win),
+                                                            (float) (std::sin (ph) * win));
+                norm += (double) std::abs (wavelet[(size_t) j]);
+            }
+
+            // Norma L1 (o `normalize` do librosa)
+            if (norm > 0.0)
+                for (int j = 0; j < count; ++j)
+                    wavelet[(size_t) j] /= (float) norm;
+        }
+
+        // centre-padding: `pad_center` centra o wavelet no bloco de N.
+        //
+        // O `memmove` COPIA — nao move: a copia original em [0, count) tem de
+        // ser apagada, senao a base fica com o wavelet duas vezes (em [0,count)
+        // e em [left, left+count)) e o filtro nao e' o do upstream.
+        const int left = (nFft - count) / 2;
+        if (left > 0 && count > 0)
+        {
+            std::memmove (wavelet.data() + left,
+                          wavelet.data(),
+                          (size_t) count * sizeof (std::complex<float>));
+            std::memset (wavelet.data(), 0,
+                         (size_t) left * sizeof (std::complex<float>));
+        }
+
+        // re-normalizar para a janela da FFT (o upstream faz DEPOIS do pad)
+        const double scale = len / (double) nFft;
+        for (auto& v : wavelet)
+            v *= (float) scale;
+
+        fft.perform (wavelet.data(), spectrum.data(), false);
+
+        double peak = 0.0;
+        for (int m = 0; m < nRfft; ++m)
+            peak = std::max (peak, (double) std::abs (spectrum[(size_t) m]));
+
+        int lo = nRfft - 1, hi = 0;
+        if (peak > 0.0)
+        {
+            const double limit = peak * cqtBandThreshold;
+            for (int m = 0; m < nRfft; ++m)
+            {
+                if ((double) std::abs (spectrum[(size_t) m]) > limit)
+                {
+                    lo = std::min (lo, m);
+                    hi = std::max (hi, m);
+                }
+            }
+        }
+
+        if (hi < lo) { lo = 0; hi = 0; }
+
+        basis.bandStart[(size_t) k]   = lo;
+        basis.bandCount[(size_t) k]   = hi - lo + 1;
+        basis.bandOffset[(size_t) k]  = (int) basis.bands.size();
+
+        basis.bands.insert (basis.bands.end(),
+                            spectrum.begin() + lo,
+                            spectrum.begin() + hi + 1);
+    }
+
+    return true;
+}
 
 //==============================================================================
 // Task 11: as duas tabelas locais foram REMOVIDAS. A ordem das 24 classes e
@@ -89,6 +210,12 @@ void KeyAnalyzer::reset()
     resampleInputOffset = 0;
     totalInputsFed = 0;
     totalResampled = 0;
+
+    // A base de wavelets do CQT: grande e fixa, por isso constroi-se uma vez
+    // por analise (e' limpa entre faixas pelo reset()).
+    CqtParams params;
+    params.sampleRate = (double) sampleRate;
+    cqtBasisValid = buildCqtBasis (params, cqtBasis);
 }
 
 KeyAnalysisResult KeyAnalyzer::analyse (const juce::AudioBuffer<float>& mono44100)
@@ -259,6 +386,15 @@ int KeyAnalyzer::resamplePending (int nOutDesired)
     return produced;
 }
 
+//==============================================================================
+juce::AudioBuffer<float> KeyAnalyzer::cqtForTest (const float* mono44100, int numSamples)
+{
+    // A base de wavelets e' construida em reset(), por isso e' preciso de um
+    // reset antes de calcular.
+    reset();
+    return computeCqt (mono44100, numSamples);
+}
+
 void KeyAnalyzer::processWindow (const juce::AudioBuffer<float>& window)
 {
     const int numSamples = window.getNumSamples();
@@ -360,74 +496,56 @@ KeyAnalysisResult KeyAnalyzer::aggregateForTest()
 juce::AudioBuffer<float> KeyAnalyzer::computeCqt (const float* audio,
                                                   int numSamples) const
 {
-    // NOTA: a constante Q do CQT (Q = binsPerOctave / (2^(1/binsPerOctave) - 1))
-    // nao e' usada — o CQT e' construido com interpolacao linear na frequencia
-    // (ver abaixo). A formula fica aqui como documentacao do modelo.
+    // O contrato do upstream (librosa.cqt). Ver o comentario do `CqtBasis`.
+    //
+    // O enquadramento e' o `stft` do librosa com `center=True`: o sinal e'
+    // centrado com N/2 zeros de cada lado, e o frame f e'
+    //     y[f*hop - N/2 : f*hop + N/2]
+    // com N/2 = 1 (a janela e' rectangular, o Hann ja' esta' dentro dos
+    // wavelets). O numero de frames e' 1 + numSamples/hop.
+    const int N   = cqtBasis.nFft;
+    const int pad = N / 2;
+    const int nFrames = N > 0 ? (1 + numSamples / hopLength) : 0;
 
-    // Frequencias centrais dos bins.
-    std::vector<double> freqs (nBins);
-    for (int k = 0; k < nBins; ++k)
-        freqs[k] = fmin * std::pow (2.0, static_cast<double> (k)
-            / static_cast<double> (binsPerOctave));
-
-    // Tamanho da janela de analise (maximo, para o bin mais grave), em amostras.
-    // Cap para manter a inferencia offline viavel; a interpolacao na FFT
-    // compensa a resolucao de frequencia.
-    constexpr int maxFftOrder = 17;       // 2^17 = 131072 pontos (~3,0 s a 44.1 kHz)
-    constexpr int maxFftSize = 1 << maxFftOrder;
-    const int fftSize = maxFftSize;
-
-    // Numero de frames: desliza com hopLength sobre a janela de analise.
-    int nFrames = 1;
-    if (numSamples >= fftSize)
-        nFrames = (numSamples - fftSize) / hopLength + 1;
-
-    juce::AudioBuffer<float> result (nBins, nFrames);
+    juce::AudioBuffer<float> result ((int) cqtBasis.nBins, std::max (1, nFrames));
     result.clear();
 
-    // Plano de Hann e buffer da FFT (2 * fftSize; primeira metade = amostras,
-    // segunda = imaginarias nulas). performFrequencyOnlyForwardTransform devolve
-    // diretamente as magnitudes nos primeiros fftSize/2 + 1 slots.
-    juce::Array<float> hann;
-    fillHann (hann, fftSize);
-    const float* const hannData = hann.getRawDataPointer();
+    if (nFrames <= 0 || ! cqtBasisValid || N <= 0)
+        return result;
 
-    std::vector<float> fftData ((size_t) 2 * (size_t) fftSize, 0.0f);
-    juce::dsp::FFT fft (maxFftOrder);
+    juce::dsp::FFT fft ((int) std::log2 ((double) N));
+
+    std::vector<std::complex<float>> frame ((size_t) N);
+    std::vector<std::complex<float>> spectrum ((size_t) N);
 
     for (int f = 0; f < nFrames; ++f)
     {
-        const int start = f * hopLength;
-        const int segLen = std::min (fftSize, numSamples - start);
-
-        // Preenche a primeira metade com a janela hann-aplicada, segunda metade com zeros.
-        float* fd = fftData.data();
-        for (int i = 0; i < segLen; ++i)
-            fd[i] = audio[start + i] * hannData[i];
-        for (int i = segLen; i < fftSize; ++i)
-            fd[i] = 0.0f;
-        // imaginarias (segundo bloco de fftSize) ja estao zeradas do construtor
-
-        // Transformada: magnitude direta nos primeiros fftSize/2 + 1 slots.
-        fft.performFrequencyOnlyForwardTransform (fd, true);
-
-        // Para cada bin de CQT, interpola a magnitude na frequencia central.
-        // Frequencia do bin k da FFT = k * sampleRate / fftSize.
-        for (int b = 0; b < nBins; ++b)
+        // frame[n] = y[f*hop - pad + n]  (zero a mais nas pontas)
+        const int centre = f * hopLength;
+        for (int n = 0; n < N; ++n)
         {
-            const float mag = interpolateMagnitude (fd, fftSize,
-                                                    (double) sampleRate, freqs[b]);
-            result.getWritePointer (b)[f] = (float) std::log1p ((double) mag);
+            const int src = centre - pad + n;
+            frame[(size_t) n] = { (src >= 0 && src < numSamples) ? audio[src] : 0.0f, 0.0f };
+        }
+
+        fft.perform (frame.data(), spectrum.data(), false);
+
+        for (int b = 0; b < (int) cqtBasis.nBins; ++b)
+        {
+            const int s = cqtBasis.bandStart[(size_t) b];
+            const int n = cqtBasis.bandCount[(size_t) b];
+            const std::complex<float>* w = cqtBasis.bands.data() + cqtBasis.bandOffset[(size_t) b];
+
+            std::complex<float> acc (0.0f, 0.0f);
+            for (int i = 0; i < n; ++i)
+                acc += w[(size_t) i] * spectrum[(size_t) (s + i)];
+
+            const double length = cqtBasis.lengths[(size_t) b];
+            const double mag = std::abs (acc) / std::sqrt (length);
+
+            result.getWritePointer (b)[f] = (float) std::log1p (mag);
         }
     }
 
     return result;
-}
-
-int KeyAnalyzer::nextPowerOfTwo (int value) const noexcept
-{
-    int p = 1;
-    while (p < value)
-        p <<= 1;
-    return p;
 }

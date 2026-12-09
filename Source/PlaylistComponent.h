@@ -146,7 +146,10 @@ private:
 
     // Submete a faixa `row` para analise: atualiza o status para 'queued' e
     // entrega o job ao AnalysisService.
-    void submitVerificationFor (int row);
+    // `forceReanalysis` ignora o resultado em cache: e' o que "Verificar
+    // novamente" tem de fazer (o comando "Verificar" de uma faixa ainda nao
+    // analisada nunca encontra cache, por isso o valor e' irrelevante ai).
+    void submitVerificationFor (int row, bool forceReanalysis = false);
 
     // Verdadeiro enquanto alguma faixa esta enfileirada ou em analise.
     bool hasActiveVerification() const;

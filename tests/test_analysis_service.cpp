@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "AnalysisService.h"
+#include "FileHash.h"
 #include "LibraryDatabase.h"
 
 #include <juce_core/juce_core.h>
@@ -65,7 +66,13 @@ AnalysisResult syntheticResult (juce::int64 trackId, const juce::File& audioFile
     AnalysisResult result;
     result.trackId = trackId;
     result.filePath = audioFile.getFullPathName();
-    result.contentHash = "hash-de-teste";
+    // O hash REAL do ficheiro: `hasReusableAnalysis` compara
+    // `tracks.content_hash` (que `persistAnalysisResult` escreve a partir
+    // deste campo) com o SHA-256 que `makeCacheKey` calcula. Um hash de
+    // faz-de-conta nunca batia, e o cache nunca era exercitado — os testes
+    // desta suite nao provavam o que diziam provar.
+    if (! FileHash::sha256File (audioFile, result.contentHash))
+        result.contentHash.clear();
     result.bpm = 128.0;
     result.bpmConfidence = 0.9;
     result.bpmSource = "beat_this_ml";
@@ -387,6 +394,63 @@ TEST_CASE ("AnalysisService: submit recusa um trackId invalido", "[analysis]")
     REQUIRE_FALSE (service.submit (-1, audioFile, audioFile.getFullPathName()));
     REQUIRE (service.getPendingJobCount() == 0);
 
+    audioFile.deleteFile();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+// O que fixa este teste: "Verificar novamente" NAO reexecutava o detector.
+// `runJobFor` consultava o cache ANTES de correr o pipeline e devolvia o
+// resultado persistido, sem qualquer flag de forca. Consequencia real: depois
+// de o detector melhorar, o utilizador nao conseguia reanalisar uma faixa que
+// ja tivesse sido verificada — so um ficheiro novo, ou um bump de versao,
+// escapava ao cache.
+//
+// O contrato que se fixa:
+//   - submeter duas vezes sem forca  -> o pipeline corre UMA vez;
+//   - submeter com `force=true`      -> o pipeline volta a correr.
+//==============================================================================
+TEST_CASE ("AnalysisService: 'Verificar novamente' reexecuta o detector", "[analysis]")
+{
+    const auto dbFile = tempDbFile ("djdeck_analysis_service_force.sqlite");
+    const auto audioFile = tempAudioFile ("djdeck_analysis_service_force.wav");
+
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+
+    const auto trackId = insertTrack (db, audioFile);
+    REQUIRE (trackId > 0);
+
+    AnalysisService service (dbFile);
+
+    std::atomic<int> pipelineRuns { 0 };
+    service.setPipelineForTest ([&] (juce::int64 id, const juce::File& file,
+                                     const juce::String&, const std::atomic<bool>&)
+    {
+        ++pipelineRuns;
+        return syntheticResult (id, file);
+    });
+
+    std::atomic<int> callbacks { 0 };
+    service.setCompletionCallback ([&] (const AnalysisResult&) { ++callbacks; });
+
+    // 1. Primeira submissao: nao ha cache, o pipeline corre.
+    REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName()));
+    REQUIRE (pumpUntil ([&] { return callbacks.load() == 1; }));
+    REQUIRE (pipelineRuns.load() == 1);
+
+    // 2. Segunda submissao SEM forca: o cache e reusado e o detector NAO corre.
+    //    (E' exactamente o defeito — o resultado e devolvido do banco.)
+    REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName()));
+    REQUIRE (pumpUntil ([&] { return callbacks.load() == 2; }));
+    REQUIRE (pipelineRuns.load() == 1);
+
+    // 3. Terceira submissao COM forca: o detector volta a correr.
+    REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName(), true));
+    REQUIRE (pumpUntil ([&] { return callbacks.load() == 3; }));
+    REQUIRE (pipelineRuns.load() == 2);
+
+    db.close();
     audioFile.deleteFile();
     dbFile.deleteFile();
 }

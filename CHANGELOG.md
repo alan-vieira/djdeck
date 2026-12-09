@@ -9,6 +9,28 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **O CQT do detector de tom nao era o CQT que o modelo foi treinado para
+  receber.** O `openkeyscan3.onnx` foi exportado do upstream
+  (`rekordcloud/openkeyscan-analyzer`), que treina sobre
+  `librosa.cqt(sr=44100, hop_length=8820, n_bins=105, bins_per_octave=24,
+  fmin=65)` com `log1p(abs(...))`. O C++ fazia outra coisa: uma janela de Hann
+  de 131072 amostras, uma FFT por frame, e a magnitude **interpolada** na
+  frequencia central de cada bin — uma aproximacao, nao a transformada.
+  Medido contra o `librosa.cqt` 1.0.1 numa faixa real: correlacao dos espectros
+  log de **0,278** e escala media **37x maior** (0,067 -> 2,496). O modelo
+  recebia uma entrada fora da distribuicao: a confianca caia de 5,39 para 2,19
+  e o top-5 dos logits mudava.
+  Agora e' a transformada a serio: uma base de wavelets de comprimento
+  **variavel** (um por bin, norma L1, `N = 32768`), a projecao de cada frame
+  sobre essa base e a escala `1/sqrt(len)` do upstream. A reconstrucao foi
+  verificada contra o `librosa` (correlacao 0,99997 dos espectros log; no
+  modelo, `max |logits|` 0,057 e o top-5 identico).
+- **"Verificar novamente" nunca reexecutava o detector.** O `AnalysisService`
+  consultava o cache **antes** de correr o pipeline e devolvia o resultado
+  persistido, sem qualquer forma de forcar. Depois de o detector melhorar, o
+  utilizador nao conseguia reanalisar uma faixa ja verificada: so um ficheiro
+  novo, ou um bump de versao, escapavam ao cache. Agora o comando do menu
+  ("Verificar novamente") passa `force`, e o cache e' saltado.
 - **A TAXA DE AMOSTRAGEM do detector de tom: uma faixa a 48 kHz saía com o tom
   deslocado em +1,47 semitons.** O `KeyAnalyzer` era inicializado a 44 100 Hz
   *fixo*, e o seu reamostrador — que só dispara quando a taxa declarada difere

@@ -831,10 +831,13 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
                                                                           screenPosition.y,
                                                                           1, 1)),
                         [this, row, playlists, trackId, selectedTrackIds,
-                         playlistId = activeId] (int result)
+                         alreadyAnalysed, playlistId = activeId] (int result)
                         {
                             if (result == 1)
-                                submitVerificationFor (row);
+                                // "Verificar novamente" tem de REEXECUTAR o
+                                // detector: sem a forca, o servico devolvia o
+                                // resultado em cache e nada era recalculado.
+                                submitVerificationFor (row, alreadyAnalysed);
                             else if (result == 2 && ! selectedTrackIds.isEmpty())
                             {
                                 for (const auto id : selectedTrackIds)
@@ -866,7 +869,7 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
 // Task 8, Step 5: SOMENTE este comando explicito atualiza o status para
 // 'queued' e submete o job ao AnalysisService. A importacao e a reabertura
 // nunca disparam analise.
-void PlaylistComponent::submitVerificationFor (int row)
+void PlaylistComponent::submitVerificationFor (int row, bool forceReanalysis)
 {
     auto* songPtr = const_cast<Song*> (songAtRow (row));
     if (songPtr == nullptr)
@@ -890,5 +893,5 @@ void PlaylistComponent::submitVerificationFor (int row)
 
     // Entrega o job ao servico: corre na worker e devolve o resultado na
     // message thread (callback instalado no construtor).
-    analysisService.submit (song.trackId, song.file, song.file.getFullPathName());
+    analysisService.submit (song.trackId, song.file, song.file.getFullPathName(), forceReanalysis);
 }
