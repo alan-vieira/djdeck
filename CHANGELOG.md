@@ -9,6 +9,26 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **O servo de fase perseguia o ruído da rede de marcadores e reescrevia a
+  razão sem parar.** Relato: «quando o sync é ligado o deck escravo fica
+  ajustando a grade toda hora e não de forma completa no início». Os marcadores
+  da grade vêm da rede Beat This a 50 fps — uma rede de 20 ms — e a posição
+  audível é contínua, pelo que a fracção medida carrega um desvio de
+  arredondamento que muda a cada batida. Com os dois decks **perfeitamente
+  alinhados** (BPMs efectivos iguais, fase igual, zero erro real), o servo
+  ficou activo em **655 de 1200 ticks** e chegou a reescrever a razão com
+  factor 1,02 — medido por simulação. A banda morta era 1% de batida e o
+  fantasma ocupava até **4,2%** (a rede completa: cada deck mede contra o seu
+  próprio marcador, quantificado até meia rede, e a diferença de dois
+  arredondamentos independentes chega a uma rede inteira). A banda passou a
+  ser `phaseServoDeadband + ruído`, onde o ruído é `rede / período local` —
+  passado pelo `MainComponent`, que é quem conhece os marcadores. A banda
+  **excede** o fantasma em vez de o igualar (a igualdade vinha com o fio da
+  navalha: 626 ticks ao lado do limite por arredondamento de vírgula flutuante)
+  e o servo continua a **fechar um erro real** — provado por simulação de 90 s
+  a 60 Hz, que converge e não oscila. Em segundos, a folga é uma rede (20 ms) —
+  o limite físico do que estes marcadores permitem medir.
+
 - **A grande waveform desenhava a grade em tempo de FICHEIRO, e com o sync
   ligado as duas grades nunca encaixavam.** O relato: «a partir do momento que
   ajustamos o BPM, a grade das duas faixas tem que bater, como dentes a
