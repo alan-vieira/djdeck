@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_core/juce_core.h>
 
+#include "BeatTimesFilter.h"
 #include "BpmDetector.h"
 #include "FileHash.h"
 #include "WaveformPeakBuilder.h"
@@ -61,11 +62,23 @@ BeatGrid mlToBeatGrid (const BeatDetection& detection)
     grid.bpm = detection.bpm;
     grid.confidence = detection.confidence;
 
-    grid.beatTimesMs.ensureStorageAllocated (detection.beatTimes.size());
-    for (double t : detection.beatTimes)
+    // Os marcadores do peak-picking vêm com sub-batidas (a rede dispara duas
+    // vezes na mesma batida a fps = 50). O BPM já é derivado do núcleo pelo
+    // TempoEstimator; sem o mesmo critério nos MARCADORES, a grade media lixo
+    // — medido em biblioteca real: 114 marcadores falsos numa faixa, 32,7 s
+    // de desvio no fim. Descarta os que não assentam na grade e mantém os
+    // múltiplos reais (silêncio não é erro). Sem período válido, nada é
+    // afirmado e os marcadores passam tal qual.
+    const auto filtered = filterBeatTimes (detection.beatTimes);
+
+    grid.beatTimesMs.ensureStorageAllocated (filtered.size());
+    for (double t : filtered)
         grid.beatTimesMs.add (juce::roundToInt (t * 1000.0));
 
-    grid.downbeatFlags.ensureStorageAllocated (detection.beatTimes.size());
+    // Uma flag por marcador SOBREVIVENTE: alocar pelo tamanho cru deixava
+    // downbeatFlags com outra contagem que beatTimesMs — uma grid invalida
+    // por isValid().
+    grid.downbeatFlags.ensureStorageAllocated (filtered.size());
     for (int i = 0; i < grid.beatTimesMs.size(); ++i)
     {
         const double beatSec = grid.beatTimesMs.getUnchecked (i) / 1000.0;
@@ -88,7 +101,6 @@ BeatGrid mlToBeatGrid (const BeatDetection& detection)
 
     return grid;
 }
-
 } // namespace
 
 //==============================================================================
