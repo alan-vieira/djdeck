@@ -9,6 +9,34 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **A grande waveform desenhava a grade em tempo de FICHEIRO, e com o sync
+  ligado as duas grades nunca encaixavam.** O relato: «a partir do momento que
+  ajustamos o BPM, a grade das duas faixas tem que bater, como dentes a
+  encontrar-se». A informação já estava no modelo e no motor — o BPM efectivo,
+  a taxa do motor, o sync e o seek de fase — mas o **desenho** não ouvia a
+  taxa: `BigWaveformComponent` usava `pxPerSecond = largura / windowSeconds`
+  sobre tempos de ficheiro. Com o pitch a zero as duas grades coincidiam por
+  acidente; com pitch ≠ 0 (e portanto com o sync ligado) os marcadores do
+  escravo ficavam a 60/BPM-nativo de distância, e as grades deslizavam uma
+  contra a outra — medido no synth: ao fim de 30 s musicais, 46 px de
+  desfasamento. Correção: a janela visível passa a ser musical e a taxa do
+  motor multiplica a janela de ficheiro (`fileWindow = windowSeconds × taxa`),
+  aplicada **ao mesmo tempo** à waveform e à grade, no mesmo eixo. Duas
+  grades coincidem se e só se os BPMs efectivos coincidirem — que é
+  exactamente o que o sync escreve; não há seek nem offset. A taxa usada é a
+  **rampada** (`DeckPlayer::getPlaybackRateForDraw` → `getCurrentRate`), não a
+  pedida: o mesmo critério que a latência, provado no teste por quebra
+  deliberada. Com pitch a zero a expressão é a identidade — o comportamento
+  sem sync não muda.
+
+  O modelo é o do Mixxx (a taxa multiplica a escala de pixels, e a waveform e
+  a grade partilham o eixo), aplicado a partir do conceito e não do código:
+  três linhas de aritmética e uma condição, sem código copiado. A inspiração
+  para o comportamento é o rekordbox — duas faixas no mesmo relógio. Ficou no
+  levantamento `grade-tempo-efectivo.md` (workspace RE) que o modelo PPQ do
+  rekordbox **não** é necessário para este comportamento: a grade do djdeck já
+  basta.
+
 - **A grade persistida continha batidas que não existiam no áudio.** O
   peak-picking da rede Beat This corre a 50 fps (um frame a cada 20 ms) e
   dispara duas vezes na mesma batida. O BPM safava — o `TempoEstimator`
