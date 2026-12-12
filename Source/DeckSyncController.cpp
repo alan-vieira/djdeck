@@ -6,6 +6,8 @@
 
 #include "DeckSyncController.h"
 
+#include <juce_core/juce_core.h>
+
 #include <cmath>
 
 //==============================================================================
@@ -132,7 +134,8 @@ bool DeckSyncController::pitchOwnedByUser (int masterDeckId, int deckId)
 
 //==============================================================================
 DeckSyncController::PhaseFactor DeckSyncController::phaseServoFactor (
-    double masterBeatFraction, double slaveBeatFraction)
+    double masterBeatFraction, double slaveBeatFraction,
+    double measurementNoiseBeats)
 {
     // O erro e' a FRACCAO DE BATIDA, reduzida a meia batida: 0,75 de batida
     // de desalinhamento e' o mesmo que -0,25 (o caminho mais curto).
@@ -150,8 +153,23 @@ DeckSyncController::PhaseFactor DeckSyncController::phaseServoFactor (
     // Banda morta: abaixo de 1% de batida nao se ouve, e mexer no que ja'
     // esta' alinhado e' pior que o desalinhamento. O factor volta a 1.0 — o
     // escravo fica na razao limpa, sem desvio de tom residual.
-    if (std::abs (erro) <= phaseServoDeadband)
-        return factor;
+    //
+    // O RUÍDO DA MEDIÇÃO levanta a banda: com os marcadores na rede de 20 ms
+    // da rede Beat This, a fraccao medida carrega um desvio de arredondamento
+    // de meia rede (~2% de batida a 126 BPM) que muda a CADA batida. Sem o
+    // ruido a subir a banda, o servo persegue esse fantasma e reescreve a
+    // razao sem parar — o relato "o escravo fica a ajustar toda hora".
+    // A banda e' a SOMA dos dois limiares, nao o maior dos dois: o erro tem
+        // de exceder o ruido da medicao E ser audivel. Somar remove o fio da
+        // navalha — um fantasma que bate exactamente no valor passado activaria o
+        // servo por arredondamento de virgula flutuante (medido: 626 de 1200
+        // ticks ao lado do limite, com a banda igual ao ruido).
+        const auto noise = std::isfinite (measurementNoiseBeats) ? std::abs (measurementNoiseBeats)
+                                                                 : 0.0;
+        const auto deadband = phaseServoDeadband + noise;
+
+        if (std::abs (erro) <= deadband)
+            return factor;
 
     // Ganho proporcional, com o passo maximo por actualizacao: um servo que
     // da o passo inteiro de uma vez ouve-se como um empurrao.

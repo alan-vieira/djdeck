@@ -643,8 +643,27 @@ void MainComponent::timerCallback()
 
             if (masterPhase.valid && ownPhase.valid)
             {
+                // O RUÍDO da medição da fase, em fracção de batida. Os
+                // marcadores da grade vêm da rede Beat This a 50 fps — uma
+                // rede de 20 ms — e a posição audível é contínua, pelo que a
+                // fracção medida carrega um desvio de arredondamento de MEIA
+                // rede que muda a cada batida. A banda morta do servo tem de o
+                // cobrir, senão persegue o fantasma e reescreve a razão sem
+                // parar (o relato "o escravo ajusta a grade toda hora").
+                //
+                // Converte-se com o período local de cada deck: o ruído é o
+                // mesmo em segundos nos dois, e a fracção depende do período
+                // de quem mede. O MAIOR dos dois é o que a banda tem de cobrir.
+                const auto halfLattice = 0.010;   // meia rede = 10 ms
+                const auto noiseMaster = masterPhase.periodSeconds > 0.0
+                        ? halfLattice / masterPhase.periodSeconds : 0.0;
+                const auto noiseSlave = ownPhase.periodSeconds > 0.0
+                        ? halfLattice / ownPhase.periodSeconds : 0.0;
+                const auto noiseBeats = juce::jmax (noiseMaster, noiseSlave);
+
                 syncPhaseFactor = DeckSyncController::phaseServoFactor (
-                                      masterPhase.fraction, ownPhase.fraction).factor;
+                                      masterPhase.fraction, ownPhase.fraction,
+                                      noiseBeats).factor;
 
                 // O WATCHDOG DE FASE: o seek de fase do rekordbox.
                 //

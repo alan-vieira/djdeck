@@ -73,8 +73,20 @@ public:
         bool   active = false;   // o servo esta' a corrigir agora
     };
 
+    // `measurementNoiseBeats` e' o RUÍDO da medição da fraccao, em fracção de
+    // batida. Passa quem conhece os marcadores (ver MainComponent): os
+    // marcadores da grade vêm da rede Beat This a 50 fps — uma rede de 20 ms —
+    // e a posição audível é contínua. A fracção medida contra um marcador
+    // quantificado carrega, por isso, um desvio de arredondamento de meia rede
+    // (~2% de batida a 126 BPM).
+    //
+    // A banda morta passa a ser max(phaseServoDeadband, measurementNoise).
+    // Sem isto o servo persegue o fantasma do arredondamento a cada batida e
+    // reescreve a razão sem parar — o "escravo ajusta a grade toda hora".
+    // O valor por omissão (0) é o comportamento anterior.
     static PhaseFactor phaseServoFactor (double masterBeatFraction,
-                                         double slaveBeatFraction);
+                                          double slaveBeatFraction,
+                                          double measurementNoiseBeats = 0.0);
 
 
     //==========================================================================
