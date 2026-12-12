@@ -373,20 +373,38 @@ coluna vertical contínua em `x=570` numa imagem de 1143 px de largura
 
 #### Modelo matemático
 
-Com a agulha fixa no centro e a onda rolando, a janela de tempo visível é
-**simétrica em torno da posição atual**:
+Com a agulha fixa no centro e a onda rolando, a janela visível é **simétrica em
+torno da posição atual** — mas a janela é medida em **tempo musical** (o que se
+ouve), não em tempo de ficheiro:
 
 ```
-visível = [ posição - janela/2 , posição + janela/2 ]
+janela_ficheiro = janela × taxa
+visível = [ posição - janela_ficheiro/2 , posição + janela_ficheiro/2 ]
 ```
 
-- `posição` = posição de playback em segundos
-- `janela` = duração total visível na largura do componente (ex.: 30 s)
+- `posição` = posição de playback em segundos **de ficheiro**
+  (`DeckPlayer::getAudiblePositionInSeconds()` — a posição do transporte menos a
+  latência)
+- `janela` = duração musical visível na largura do componente (ex.: 30 s)
+- `taxa` = taxa a que o motor corre o áudio, a **rampada**
+  (`TimeStretchAudioSource::getCurrentRate()`), com `1.0` quando não há pitch
+
+A `position` continua a cair exactamente no pixel central e a agulha continua a
+ser desenhada em `width / 2`. **A taxa não muda onde a agulha está**; muda
+quanto ficheiro cabe de cada lado dela. Com o pitch a zero (`taxa = 1`) a
+expressão é a identidade e o comportamento é o de antes.
+
+A mesma escala serve a onda **e** a grade (`drawBeatGrid`): se os dois usassem
+janelas diferentes, os marcadores deixariam de assentar nos picos e a grade
+passaria a mentir. É isto que faz as duas grades encaixarem com o SYNC ligado —
+ver a v0.9.0 no [CHANGELOG](../../CHANGELOG.md) e a receita em
+`Source/WaveformDrawScale.h`.
 
 Como a janela é simétrica, `position` cai exatamente no pixel central — e a
-agulha é desenhada em `width / 2`, sem depender do cálculo da janela.
+agulha é desenhada em `width / 2` sem depender do cálculo da janela.
 
-No instante `posição = 0`, a janela é `[-janela/2, +janela/2]`: a metade
+No instante `posição = 0` (e com `taxa = 1`), a janela é `[-janela/2, +janela/2]`:
+a metade
 esquerda cai antes do início da faixa e fica vazia, e a metade direita contém
 os primeiros `janela/2` segundos. **É exatamente o "início cravado na
 agulha"**.

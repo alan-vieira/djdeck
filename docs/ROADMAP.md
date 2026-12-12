@@ -10,7 +10,9 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.8.1` — **o BPM do jog não era o BPM da tabela.** A mesma faixa tinha dois números persistidos em colunas diferentes (`analysis_results.bpm` e `active_grid.bpm`), e `applyBeatGrid` sobrescrevia a exibição com o da grade depois de o caminho de carga publicar o persistido. Medido em 17 faixas: **7 divergiam**, todas com grade activa `userEdited`. Agora o jog e o cabeçalho mostram o **persistido**, escalado temporariamente pelo pitch, e a grade fica com os marcadores (beat jump e fase do sync).
+> **Release atual:** `v0.9.0` — **com o SYNC ligado, as duas grades já encaixam, e o escravo deixa de ajustar sem parar.** A grande waveform desenhava a onda e a grade em **tempo de ficheiro**, e o pitch só agia no motor: com pitch a zero as grades coincidiam por acidente e com o sync ligado os marcadores do escravo ficavam ao ritmo do BPM nativo — medido no sintético, **46 px de desfasamento ao fim de 30 s**. A janela visível passou a ser musical e a taxa do motor multiplica a janela de ficheiro, aplicada à onda e à grade no mesmo eixo: duas grades coincidem se e só se os BPMs efectivos coincidirem, que é exactamente o que o sync escreve — sem seek nem offset a alinhar. Além disso, a biblioteca ganha o **CRUD completo de playlists** (remover uma faixa de qualquer vista, mover uma playlist entre pastas, e a análise deixa de escrever por cima da tag do ficheiro), o detector deixa de gravar **sub-batidas** que não existem no áudio, e o servo de fase deixa de perseguir o ruído da rede de 20 ms dos marcadores.
+>
+> **Release anterior:** `v0.8.1` — **o BPM do jog não era o BPM da tabela.** A mesma faixa tinha dois números persistidos em colunas diferentes (`analysis_results.bpm` e `active_grid.bpm`), e `applyBeatGrid` sobrescrevia a exibição com o da grade depois de o caminho de carga publicar o persistido. Medido em 17 faixas: **7 divergiam**, todas com grade activa `userEdited`. Agora o jog e o cabeçalho mostram o **persistido**, escalado temporariamente pelo pitch, e a grade fica com os marcadores (beat jump e fase do sync).
 >
 > **Release anterior:** `v0.8.0` — **o detector de tom dava o tom errado, o beat jump aterrava entre batidas e o sync não recuperava sozinho.** O CQT passa a ser a transformada que o modelo foi treinado para receber (verificada contra o `librosa.cqt` a 0,99997) e o analisador reamostra a taxa nativa — uma faixa a 48 kHz saía **+1,47 semitons deslocada**; o **beat jump** passa a contar os **marcadores da grade** e a usar `setAudiblePosition`; mexer no pitch desconta a latência da taxa **actual** do motor; e o **watchdog de fase** recupera o sync com um **único seek** no `timerCallback`, em vez de deixar o servo levar ~12 s a fechar meia batida.
 >
@@ -178,9 +180,12 @@ O `juce::ValueTree` do DJDecks é uma abstração de árvore mais elegante que o
 e folders aninhados.
 
 - [x] **Listar metadados na playlist** — colunas de título / artista, álbum,
-      gênero, rating (5 estrelas) e duração. BPM e key são transportados no
-      `PlaylistDragPayload` e exibidos no cabeçalho do deck, mas ainda não
-      possuem colunas próprias na tabela.
+      gênero, rating (5 estrelas), duração, **BPM** e **Tonalidade**. O BPM tem
+      duas casas e desconhecido mostra `--.--`; a tonalidade mostra o Camelot.
+      A linha anterior dizia que BPM e key "ainda não possuem colunas próprias" —
+      estava desactualizada: as colunas existem (`bpmColumn` = 4,
+      `tonalityColumn` = 6) e a afirmação só se manteve porque nenhuma release a
+      confrontou. Corrigida na varredura da v0.9.0.
 - [x] **Caminhos Unicode no Windows** — o `FileStream` do próprio TagLib
       usa `fopen(const char*)`, que depende da codepage ANSI. O djdeck usa um
       adaptador (`TagLibFileStream`) que abre por caminho largo (`_wfopen`).
@@ -191,6 +196,20 @@ e folders aninhados.
       apanhou um nome de ficheiro temporário que nascia em mojibake.
 - [ ] **Segunda saída de áudio (PFL/fone)** — ausente (§7 do relatório de
   auditoria; não há entrada na interface).
+- [ ] **Reordenar faixas dentro de uma playlist** — a ordem vem da `position`
+  de `playlist_tracks` (ordem de importação) e a tabela reordena a vista por
+  colunas. Mover uma faixa para cima/baixo **na ordem persistida** ficou fora
+  da v0.9.0: a decisão do utilizador foi tratá-la como arranjo de vista, pelo
+  que nada é gravado no banco. Sem API nem UI, uma ordem feita à mão não
+  sobrevive a uma reabertura.
+- [ ] **Campo de busca na biblioteca** — não existe `TextEditor` no bloco de
+  faixas; o Mixxx e o rekordbox filtram a cada tecla. Nada foi feito na v0.9.0.
+- [ ] **Interpolar os tempos de batida a precisão sub-frame** — o limite actual
+  da fase: os marcadores vêm da rede Beat This a 50 fps (20 ms), e a fracção
+  medida não é melhor do que uma rede. O servo de fase ficou com a banda morta
+  acima desse piso (20 ms), o que limpa o ajuste contínuo, mas fechar o limite
+  exigiria estimar os tempos a precisão sub-frame na análise — e obrigaria a
+  reanalisar a biblioteca (bump do analisador).
 - [ ] **Hot cue persistente** — os pads já guardam a posição em memória;
       gravar no arquivo depende de definir em qual tag (o Rekordbox usa o
       banco `ANLZ`, não tags de texto).
@@ -202,6 +221,14 @@ e folders aninhados.
   restaura BPM e grade persistidos ao carregar uma faixa.
 - [x] **Editor de grade Linear/Dynamic** — `Task 10`: nudge, ×2/÷2, troca de
   modo e clique na mini waveform; mutar → persistir → publicar.
+- [x] **A grade encaixa com SYNC ligado** — `v0.9.0`: a grande waveform desenha
+  no tempo que se OUVE (a taxa do motor multiplica a janela de ficheiro), e a
+  onda e a grade partilham o eixo. Duas grades coincidem se e só se os BPMs
+  efectivos coincidirem, que é o que o sync escreve — sem seek nem offset.
+- [x] **CRUD completo de playlists** — `v0.9.0`: criar/renomear/excluir pasta e
+  playlist, **mover** uma playlist entre pastas, adicionar faixas por arrasto ou
+  menu, e **remover** uma faixa de uma playlist escolhida a partir de qualquer
+  vista (na vista "Biblioteca" a remoção não existia).
 - [x] **Tabela Camelot canônica** — `Task 11`: uma única roda Harmonia compartilhada.
 
 ---

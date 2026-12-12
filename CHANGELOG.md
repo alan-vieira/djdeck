@@ -5,7 +5,7 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não publicado]
+## [0.9.0] — 2026-12-12
 
 ### Corrigido
 
@@ -18,10 +18,10 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   alinhados** (BPMs efectivos iguais, fase igual, zero erro real), o servo
   ficou activo em **655 de 1200 ticks** e chegou a reescrever a razão com
   factor 1,02 — medido por simulação. A banda morta era 1% de batida e o
-  fantasma ocupava até **4,2%** (a rede completa: cada deck mede contra o seu
-  próprio marcador, quantificado até meia rede, e a diferença de dois
-  arredondamentos independentes chega a uma rede inteira). A banda passou a
-  ser `phaseServoDeadband + ruído`, onde o ruído é `rede / período local` —
+  fantasma ocupava até **4,2%**: cada deck mede contra o seu próprio marcador,
+  quantificado até meia rede, e a diferença de dois arredondamentos
+  independentes chega a uma rede **inteira**. A banda passou a ser
+  `phaseServoDeadband + ruído`, onde o ruído é `rede / período local` —
   passado pelo `MainComponent`, que é quem conhece os marcadores. A banda
   **excede** o fantasma em vez de o igualar (a igualdade vinha com o fio da
   navalha: 626 ticks ao lado do limite por arredondamento de vírgula flutuante)

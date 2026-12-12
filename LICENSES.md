@@ -4,6 +4,27 @@ Este arquivo registra os avisos de licenca de componentes de terceiros
 embutidos no djdeck. Manter este arquivo atualizado sempre que um novo
 componente for vendorizado.
 
+## O que NAO entra aqui: leitura de referencia, nao dependencia
+
+Dois projetos foram LIDOS como referencia de desenho e nao geram entrada neste
+indice, porque nenhum codigo, peso, ficheiro ou bloco foi copiado, derivado,
+ligado ou vendorizado a partir deles:
+
+- **rekordbox (Pioneer DJ)** — usado como **inspiracao de comportamento**
+  (watchdog de fase, beat jump sobre a grade, latencia ao mexer no pitch e a
+  grade encaixada de duas faixas no mesmo relogio). Nada copiado nem portado.
+- **Mixxx (GPLv2 ou posterior)** — a leitura de `waveformwidgetrenderer.cpp` e
+  `waveformrenderbeat.cpp` mostrou o mecanismo que resolve o mesmo problema da
+  v0.9.0: a taxa de reproducao multiplica a escala de pixels e a waveform e a
+  grade partilham o eixo. O djdeck aplicou o **conceito** (tres linhas de
+  aritmetica e uma condicao — `Source/WaveformDrawScale.h`), nao o codigo, e
+  com uma diferenca deliberada (taxa rampada, nao alvo). Como nao ha obra
+  derivada, **nenhuma obrigacao de licenciamento se aplica**; a atribuicao fica
+  no README e na nota de verificacao da v0.9.0, por transparencia.
+
+Se algum dia um excerto DEIXAR de ser leitura e passar a ser incorporado, a
+entrada aqui passa a ser obrigatoria.
+
 ## rekordcloud/openkeyscan-analyzer — KeyNet / openkeyscan3 (Task 7b)
 
 - Repositorio: https://github.com/rekordcloud/openkeyscan-analyzer
