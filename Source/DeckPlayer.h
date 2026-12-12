@@ -104,6 +104,15 @@ public:
     void setSpeed(double ratio);
     double getSpeed() const;
 
+    // A taxa a desenhar: a que o motor esta' a CORRER (a rampada), nao a que
+    // lhe foi pedida — o mesmo criterio da latencia (ver
+    // `getEngineLatencySeconds`). Durante a rampa de pitch as duas diferem, e
+    // desenhar pela alvo mostrava a onda no sitio errado por ~20 ms a cada
+    // toque no pitch, com o playhead parado.
+    //
+    // Sem motor (resampling puro) a razao logica e' a propria taxa.
+    double getPlaybackRateForDraw() const;
+
     // TRIM do slider de pitch (±16%), relativo à base definida por setSpeed().
     //
     // Porque relativo: um comando externo (o sync) pode definir uma razão fora

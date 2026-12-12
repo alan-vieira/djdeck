@@ -87,6 +87,17 @@ void BigWaveformsComponent::setDeckPosition (int deckId, double audibleSeconds)
 }
 
 //==============================================================================
+// A taxa do motor, para a escala da onda e da grade. A rampa so' mexe no
+// desenho quando muda: um valor igual ao que ja la esta nao re-desenha.
+void BigWaveformsComponent::setDeckPlaybackRate (int deckId, double rate)
+{
+    if (deckId == 1)
+        waveformA.setPlaybackRate (rate);
+    else if (deckId == 2)
+        waveformB.setPlaybackRate (rate);
+}
+
+//==============================================================================
 void BigWaveformsComponent::loadURL(int deckId, const juce::URL& url)
 {
     if (deckId == 1)

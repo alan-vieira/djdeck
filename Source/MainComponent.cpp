@@ -773,7 +773,15 @@ void MainComponent::timerCallback()
         deck->applyPlayheadPosition (audibleSeconds, audibleRelative);
 
         if (bigWaveforms != nullptr)
+        {
             bigWaveforms->setDeckPosition (deckId, audibleSeconds);
+
+            // A taxa a que o motor corre REALMENTE (a rampada) entra na escala
+            // da grande waveform: sem ela, a onda e a grade ficam no tempo do
+            // ficheiro e nunca acompanham o audio — com o sync ligado as duas
+            // grades deslizam em vez de encaixar.
+            bigWaveforms->setDeckPlaybackRate (deckId, player->getPlaybackRateForDraw());
+        }
     };
 
     updateDeck (1, deck1.get(), deckPlayer1.get());

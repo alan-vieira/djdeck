@@ -77,6 +77,14 @@ public:
     void setWindowSeconds (double seconds);
     double getWindowSeconds() const { return windowSeconds; }
 
+    // A taxa a que o motor esta' a correr o AUDIO (a rampada, nao a pedida).
+    // Entra na escala do desenho: sem ela, a waveform e a grade ficam no tempo
+    // do FICHEIRO e nunca acompanham o audio — com o sync ligado, as duas
+    // grades deslizam uma contra a outra em vez de encaixar.
+    // 1.0 (por omissao) e' a identidade: com o pitch a zero nada muda.
+    void setPlaybackRate (double rateSecondsPerFileSecond);
+    double getPlaybackRate() const noexcept { return playbackRate; }
+
     // ChangeListener — o thumbnail avisa quando os picos ficam disponiveis.
     void changeListenerCallback (juce::ChangeBroadcaster* source) override;
 
@@ -92,6 +100,7 @@ private:
 
     double positionSeconds = 0.0;
     double windowSeconds = 30.0;
+    double playbackRate = 1.0;   // taxa do motor; 1 = sem pitch
 
     juce::Array<BeatMarker> beatGrid;
     juce::Array<double> hotCueTimes;

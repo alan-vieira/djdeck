@@ -637,6 +637,22 @@ double DeckPlayer::getEngineLatencySeconds() const
     return transportLead + engineLatencySecondsAtRate (mode, rate);
 }
 
+//==============================================================================
+// A taxa a DESENHAR — ver a declaracao no header: a rampada, nao a pedida.
+double DeckPlayer::getPlaybackRateForDraw() const
+{
+    // Key lock (time-stretch): a taxa que o motor esta' a correr agora.
+    if (timeStretchSource != nullptr)
+    {
+        const auto rate = timeStretchSource->getCurrentRate();
+        return (std::isfinite (rate) && rate > 0.0) ? rate : 1.0;
+    }
+
+    // Resampling puro: a razao logica E' a taxa do motor.
+    const auto rate = currentSpeed;
+    return (std::isfinite (rate) && rate > 0.0) ? rate : 1.0;
+}
+
 double DeckPlayer::getTargetEngineLatencySeconds() const
 {
     // A latencia no estado DEPOIS de um seek: o seek reposiciona o motor na

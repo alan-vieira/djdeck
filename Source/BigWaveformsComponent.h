@@ -32,6 +32,12 @@ public:
     // entre a big waveform e a mini waveform.
     void setDeckPosition (int deckId, double audibleSeconds);
 
+    // A taxa a que o motor do deck corre o audio (a RAMPADA). Entra na escala
+    // da onda e da grade: sem ela, a grande waveform desenha em tempo de
+    // FICHEIRO e nunca acompanha o audio — e com o sync ligado as duas grades
+    // deslizam uma contra a outra em vez de encaixar.
+    void setDeckPlaybackRate (int deckId, double rate);
+
     // Carrega a URL apenas na onda do deck especificado (1 ou 2).
     void loadURL(int deckId, const juce::URL& url);
 

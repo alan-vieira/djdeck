@@ -1,5 +1,6 @@
 #include "BigWaveformComponent.h"
 #include "LayoutConfig.hpp"
+#include "WaveformDrawScale.h"
 
 //==============================================================================
 BigWaveformComponent::BigWaveformComponent (juce::AudioFormatManager& formatManagerToUse,
@@ -41,14 +42,17 @@ void BigWaveformComponent::paint (juce::Graphics& g)
 //==============================================================================
 void BigWaveformComponent::drawWaveform (juce::Graphics& g, const juce::Rectangle<int>& area)
 {
-    // Janela simetrica em torno da posicao: o ponto central do retangulo
-    // corresponde exatamente ao instante `positionSeconds`.
+    // A janela que se VE e' musical (30 s de musica). O que se desenha sao
+    // tempos de FICHEIRO, e a taxa do motor converte um no outro: com o pitch
+    // a zero `rate = 1` e a expressao abaixo e' exactamente a de antes.
     //
-    // No instante posicao = 0 a janela e [-janela/2, +janela/2]: a metade
-    // esquerda cai antes do inicio da faixa e fica vazia — e exatamente o
-    // "inicio cravado na agulha" do Rekordbox.
-    const auto startTime = positionSeconds - windowSeconds * 0.5;
-    const auto endTime   = positionSeconds + windowSeconds * 0.5;
+    // Com o sync ligado e' isto que faz as duas grades encaixarem: a taxa do
+    // escravo multiplica a janela de ficheiro, e os beats caem nas mesmas
+    // colunas do mestre (ver WaveformDrawScale).
+    const auto scale = computeWaveformDrawScale (positionSeconds, windowSeconds,
+                                                playbackRate, static_cast<double> (area.getWidth()));
+    const auto startTime = scale.startTime;
+    const auto endTime = scale.endTime;
 
     // A onda e desenhada com gradiente vertical: ciano no topo, azul na base.
     // E o que distingue a onda em camadas da onda simples.
@@ -70,8 +74,12 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g, const juce::Rectangl
     if (beatGrid.isEmpty() || windowSeconds <= 0.0)
         return;
 
-    const auto pxPerSecond = static_cast<float> (area.getWidth()) / static_cast<float> (windowSeconds);
-    const auto startTime = positionSeconds - windowSeconds * 0.5;
+    // A MESMA escala da waveform: se as duas usassem janelas diferentes, os
+    // marcadores deixariam de assentar nos picos e a grade passaria a mentir.
+    const auto scale = computeWaveformDrawScale (positionSeconds, windowSeconds,
+                                                playbackRate, static_cast<double> (area.getWidth()));
+    const auto pxPerSecond = static_cast<float> (scale.pxPerSecond);
+    const auto startTime = scale.startTime;
 
     // drawLine() recebe float no JUCE 9 — oRectangle<int> devolve int.
     const auto top = static_cast<float> (area.getY());
@@ -233,6 +241,21 @@ void BigWaveformComponent::loadPeaks (const juce::MemoryBlock& blob)
 void BigWaveformComponent::setPositionSeconds (double seconds)
 {
     positionSeconds = juce::jmax (0.0, seconds);
+    repaint();
+}
+
+//==============================================================================
+// A taxa do motor. Só a rampa é que faz o desenho mentir: enquanto ela sobe, a
+// latência e o conteúdo movem-se a meio caminho, e a posição visível tem de
+// descontar a taxa a que o motor está REALMENTE a correr — o mesmo critério que
+// a latência usa (ver DeckPlayer::getEngineLatencySeconds).
+void BigWaveformComponent::setPlaybackRate (double rateSecondsPerFileSecond)
+{
+    const auto sane = (std::isfinite (rateSecondsPerFileSecond) && rateSecondsPerFileSecond > 0.0)
+                    ? rateSecondsPerFileSecond : 1.0;
+    if (juce::exactlyEqual (sane, playbackRate))
+        return;
+    playbackRate = sane;
     repaint();
 }
 
