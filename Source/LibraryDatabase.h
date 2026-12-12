@@ -252,6 +252,11 @@ public:
                                             const juce::Array<juce::int64>& trackIds);
     [[nodiscard]] bool removeTrackFromPlaylist (juce::int64 playlistId, juce::int64 trackId);
     [[nodiscard]] juce::Array<juce::int64> loadPlaylistTrackIds (juce::int64 playlistId) const;
+
+    // As playlists que CONTEM a faixa, ordenadas por nome. Serve o menu
+    // "remover de ..." fora de uma playlist concreta: la o destino tem de ser
+    // escolhido, e so o banco sabe onde a faixa esta.
+    [[nodiscard]] juce::Array<PlaylistRecord> loadPlaylistsForTrack (juce::int64 trackId) const;
     [[nodiscard]] juce::Array<juce::int64> loadPlaylistFolderTrackIds (juce::int64 folderId) const;
 
     //==============================================================================

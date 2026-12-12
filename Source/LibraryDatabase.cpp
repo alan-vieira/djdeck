@@ -1410,34 +1410,31 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
         s.reset();
     }
 
-    // 4) Faixa — valores EFETIVOS + estado da verificacao.
-    //
-    // Uma deteccao ausente/invalida NAO substitui o valor efetivo anterior:
-    // o CASE mantem o valor antigo quando o novo nao e utilizavel.
-    {
-        const bool bpmValid = effectiveBpmValid;
-        const bool keyValid = ! result.keyClassical.isEmpty() && result.keyConfidence > 0.0;
-        const bool hashValid = ! result.contentHash.isEmpty();
+    // 4) Faixa — estado da verificacao + cache.
+        //
+        // ATENCAO (integridade da tag): tagged_bpm e tagged_key sao a TAG DO
+        // FICHEIRO, e a analise nao as escreve. Escrever aqui tornava a coluna
+        // circular — o valor passava a ser sempre o do nosso detector, e a
+        // biblioteca perdia a unica referencia independente que tem. O resultado
+        // detectado vive em analysis_results (bloco 1); a UI escolhe entre os
+        // dois. content_hash e' a excepcao legitima: descreve o ficheiro que
+        // FOI analisado, nao um valor detectado.
+        {
+            const bool hashValid = ! result.contentHash.isEmpty();
 
-        Statement s;
-        if (! prepare ("UPDATE tracks SET "
-                       "tagged_bpm = CASE WHEN ? THEN ? ELSE tagged_bpm END, "
-                       "tagged_key = CASE WHEN ? THEN ? ELSE tagged_key END, "
-                       "content_hash = CASE WHEN ? THEN ? ELSE content_hash END, "
-                       "analysis_status = 'done', analysis_error = '', updated_at = ? "
-                       "WHERE id = ?", s))
-        { (void) execute ("ROLLBACK"); return false; }
+            Statement s;
+            if (! prepare ("UPDATE tracks SET "
+                           "content_hash = CASE WHEN ? THEN ? ELSE content_hash END, "
+                           "analysis_status = 'done', analysis_error = '', updated_at = ? "
+                           "WHERE id = ?", s))
+            { (void) execute ("ROLLBACK"); return false; }
 
-        const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
-        if (! s.bindInt64 (1, bpmValid ? 1 : 0)
-            || ! s.bindDouble (2, effectiveBpm)
-            || ! s.bindInt64 (3, keyValid ? 1 : 0)
-            || ! s.bindText (4, result.keyClassical)
-            || ! s.bindInt64 (5, hashValid ? 1 : 0)
-            || ! s.bindText (6, result.contentHash)
-            || ! s.bindInt64 (7, now)
-            || ! s.bindInt64 (8, trackId))
-        { s.reset(); (void) execute ("ROLLBACK"); return false; }
+            const juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+            if (! s.bindInt64 (1, hashValid ? 1 : 0)
+                || ! s.bindText (2, result.contentHash)
+                || ! s.bindInt64 (3, now)
+                || ! s.bindInt64 (4, trackId))
+            { s.reset(); (void) execute ("ROLLBACK"); return false; }
 
         if (s.stepRaw() != SQLITE_DONE)
         { s.reset(); (void) execute ("ROLLBACK"); return false; }
@@ -1698,7 +1695,27 @@ bool LibraryDatabase::movePlaylist (juce::int64 id, juce::int64 newFolderId)
 {
     if (id <= 0)
         return false;
-    Statement s;
+
+    // 0 e' a raiz (NULL na coluna) — nao existe linha de pasta. Qualquer
+    // outro id tem de existir de facto: sem esta guarda, um -1 ou um id
+    // inexistente gravavam um folder_id orfao — a playlist saia da arvore
+    // sem ninguem a poder ver.
+    if (newFolderId < 0)
+        return false;
+
+    if (newFolderId > 0)
+        {
+            Statement s;
+            if (! prepare ("SELECT 1 FROM playlist_folders WHERE id = ?", s))
+                return false;
+            if (! s.bindInt64 (1, newFolderId))
+                return false;
+            if (! s.step())
+                return false;          // pasta inexistente
+            s.reset();
+        }
+
+        Statement s;
     if (! prepare ("UPDATE playlists SET folder_id = ? WHERE id = ?", s))
         return false;
     // folderId == 0 e' a raiz: gravar NULL, senao viola a FK.
@@ -1768,6 +1785,26 @@ juce::Array<juce::int64> LibraryDatabase::loadPlaylistTrackIds (juce::int64 play
         return out;
     while (s.step())
         out.add (s.columnInt64 (0));
+    return out;
+}
+
+juce::Array<PlaylistRecord> LibraryDatabase::loadPlaylistsForTrack (juce::int64 trackId) const
+{
+    juce::Array<PlaylistRecord> out;
+    if (trackId < 0)
+        return out;
+
+    Statement s;
+    if (! prepare ("SELECT p.id, p.name, p.folder_id "
+                   "FROM playlists p "
+                   "JOIN playlist_tracks pt ON pt.playlist_id = p.id "
+                   "WHERE pt.track_id = ? "
+                   "ORDER BY p.name COLLATE NOCASE, p.id", s))
+        return out;
+    if (! s.bindInt64 (1, trackId))
+        return out;
+    while (s.step())
+        out.add ({ s.columnInt64 (0), s.columnText (1), s.columnInt64 (2) });
     return out;
 }
 

@@ -56,6 +56,12 @@ public:
     // -1 para nos que nao correspondem a um registro do banco.
     juce::int64 getDatabaseId() const noexcept { return databaseId; }
 
+    // Pasta onde a playlist mora hoje (0 = raiz). So' valido nos nos
+    // `playlist`; serve o menu "mover para pasta" para excluir o destino
+    // onde a playlist ja esta'.
+    juce::int64 getFolderId() const noexcept { return folderId; }
+    void setFolderId (juce::int64 id) noexcept { folderId = id; }
+
     // Valido nos nos do Explorer; vazio nos restantes.
     juce::File getDirectory() const { return directory; }
 
@@ -80,6 +86,7 @@ private:
     juce::String title;
     NodeType nodeType;
     juce::int64 databaseId = -1;
+    juce::int64 folderId = 0;
     juce::File directory;
     juce::TimeSliceThread* threadToUse = nullptr;
 

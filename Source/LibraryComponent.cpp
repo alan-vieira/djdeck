@@ -1,5 +1,6 @@
 #include "LibraryComponent.h"
 #include "LayoutConfig.hpp"
+#include "PlaylistMoveMenu.h"
 #include "PlaylistRecords.h"
 
 #include <functional>
@@ -225,6 +226,7 @@ void LibraryComponent::rebuildPlaylistTree()
         auto* node = new LibraryTreeModel (playlist.name,
                                            LibraryTreeModel::NodeType::playlist,
                                            playlist.id);
+        node->setFolderId (playlist.folderId);   // pasta onde a playlist mora
         wireAll (node);
 
         auto* parent = (playlist.folderId > 0) ? byId[playlist.folderId] : nullptr;
@@ -267,6 +269,21 @@ void LibraryComponent::onTreeContextMenu (LibraryTreeModel* node, const juce::Po
     juce::PopupMenu menu;
     const auto type = node->getNodeType();
     constexpr int newFolderId = 1, newPlaylistId = 2, renameId = 3, deleteId = 4;
+    constexpr int moveBase = 3000;   // IDs do submenu "Mover para pasta" (3000+n,
+                                   // distintos dos 1000+n do menu da tabela)
+
+    // Plano do "mover": a raiz e cada pasta, EXCEPTO a actual. Vazio quando
+    // nao ha destino diferente — e a logica e' pura (PlaylistMoveMenu.h).
+    juce::Array<MoveTarget> moveTargets;
+    juce::int64 currentFolderId = 0;
+    if (type == LibraryTreeModel::NodeType::playlist)
+    {
+        currentFolderId = node->getFolderId();
+        for (const auto& f : guiDatabase.loadFolderTree())
+            moveTargets.add ({ f.id, f.name });
+    }
+
+    const auto movePlan = planPlaylistMove (moveTargets, currentFolderId);
 
     if (type == LibraryTreeModel::NodeType::playlists
         || type == LibraryTreeModel::NodeType::playlistFolder)
@@ -282,6 +299,18 @@ void LibraryComponent::onTreeContextMenu (LibraryTreeModel* node, const juce::Po
     else if (type == LibraryTreeModel::NodeType::playlist)
     {
         menu.addItem (renameId, juce::String::fromUTF8 (u8"Renomear…"));
+
+        // Mesma tecnica do "Adicionar a playlist": o JUCE 9 nao aceita
+        // callback em addSubMenu, usamos IDs 1000+n.
+        if (movePlan.kind == MoveMenuKind::submenu)
+        {
+            juce::PopupMenu moveSub;
+            int idx = 1;
+            for (const auto& target : movePlan.targets)
+                moveSub.addItem (moveBase + idx++, target.name);
+            menu.addSubMenu (juce::String::fromUTF8 (u8"Mover para pasta…"), moveSub);
+        }
+
         menu.addItem (deleteId, juce::String::fromUTF8 (u8"Excluir"));
     }
     else
@@ -289,7 +318,7 @@ void LibraryComponent::onTreeContextMenu (LibraryTreeModel* node, const juce::Po
 
     menu.showMenuAsync (
         juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (pos, { 1, 1 })),
-        [this, node, type] (int result)
+        [this, node, type, movePlan, moveBase] (int result)
         {
             const auto id = node->getDatabaseId();
 
@@ -333,6 +362,24 @@ void LibraryComponent::onTreeContextMenu (LibraryTreeModel* node, const juce::Po
                             trackList->refresh();
                         }
                     });
+            }
+            // Mover para pasta: submenu "Mover para pasta…" (IDs 1000+n). O destino
+            // vem do plano, que exclui a pasta onde a playlist ja esta'.
+            else if (result >= moveBase && movePlan.kind == MoveMenuKind::submenu)
+            {
+                const int chosen = result - moveBase;
+                if (chosen > 0 && movePlan.targets.size() > chosen - 1)
+                {
+                    const auto targetId = movePlan.targets[chosen - 1].folderId;
+                    if (guiDatabase.movePlaylist (id, targetId))
+                    {
+                        rebuildPlaylistTree();
+                        trackList->refresh();
+                    }
+                    else
+                        juce::Logger::writeToLog ("[djdeck] falha ao mover a playlist: "
+                                                 + guiDatabase.getLastError());
+                }
             }
             else if (result == 4) // excluir — so registro virtual
             {

@@ -3,6 +3,7 @@
 #include "LibraryStore.h"
 #include "LayoutConfig.hpp"
 #include "PlaylistColumns.h"
+#include "PlaylistRemovalMenu.h"
 #include "TagLibReader.h"
 
 #include <algorithm>
@@ -818,10 +819,32 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
         menu.addSubMenu (juce::String::fromUTF8 (u8"Adicionar à playlist"), sub);
     }
 
-    if (viewMode == ViewMode::playlist && trackId >= 0)
-    {
-        menu.addItem (2, juce::String::fromUTF8 (u8"Remover da playlist"));
-    }
+    // Remocao da playlist. Dentro de uma playlist o destino e conhecido e o
+        // item fica directo (um clique). Fora dela — vista "Biblioteca", uniao de
+        // pastas ou Explorer — a faixa pode estar em varias playlists, e o menu
+        // tem de perguntar DE QUAL. O plano decide isso sem a GUI.
+        juce::Array<PlaylistRemovalTarget> removalTargets;
+        if (trackId >= 0)
+            for (const auto& p : libraryDb.loadPlaylistsForTrack (trackId))
+                removalTargets.add ({ p.id, p.name });
+
+        const auto removalPlan = planPlaylistRemoval (viewMode, activeId, removalTargets);
+        constexpr int removeFromBase = 2000;   // IDs do submenu "Remover de"
+
+        if (removalPlan.kind == RemovalMenuKind::direct)
+        {
+            menu.addItem (2, juce::String::fromUTF8 (u8"Remover da playlist"));
+        }
+        else if (removalPlan.kind == RemovalMenuKind::submenu)
+        {
+            // Mesma tecnica do "Adicionar a playlist": o JUCE 9 nao aceita
+            // callback em addSubMenu, usamos IDs 2000+n.
+            juce::PopupMenu removeSub;
+            int idx = 1;
+            for (const auto& target : removalPlan.submenuTargets)
+                removeSub.addItem (removeFromBase + idx++, target.name);
+            menu.addSubMenu (juce::String::fromUTF8 (u8"Remover da playlist"), removeSub);
+        }
 
     // O menu aparece junto da linha clicada (com o botao direito). A area de
     // ecrã e a do rato neste momento.
@@ -831,24 +854,43 @@ void PlaylistComponent::showVerificationMenu (int row, const juce::Point<int>& s
                                                                           screenPosition.y,
                                                                           1, 1)),
                         [this, row, playlists, trackId, selectedTrackIds,
-                         alreadyAnalysed, playlistId = activeId] (int result)
-                        {
-                            if (result == 1)
-                                // "Verificar novamente" tem de REEXECUTAR o
-                                // detector: sem a forca, o servico devolvia o
-                                // resultado em cache e nada era recalculado.
-                                submitVerificationFor (row, alreadyAnalysed);
-                            else if (result == 2 && ! selectedTrackIds.isEmpty())
-                            {
-                                for (const auto id : selectedTrackIds)
-                                {
-                                    if (! libraryDb.removeTrackFromPlaylist (playlistId, id))
-                                        juce::Logger::writeToLog ("[djdeck] falha ao remover a faixa da playlist");
-                                }
+                                                 alreadyAnalysed, playlistId = activeId,
+                                                 removalTargets, removeFromBase] (int result)
+                                                {
+                                                    if (result == 1)
+                                                        // "Verificar novamente" tem de REEXECUTAR o
+                                                        // detector: sem a forca, o servico devolvia o
+                                                        // resultado em cache e nada era recalculado.
+                                                        submitVerificationFor (row, alreadyAnalysed);
+                                                    else if (result == 2 && ! selectedTrackIds.isEmpty())
+                                                    {
+                                                        for (const auto id : selectedTrackIds)
+                                                        {
+                                                            if (! libraryDb.removeTrackFromPlaylist (playlistId, id))
+                                                                juce::Logger::writeToLog ("[djdeck] falha ao remover a faixa da playlist");
+                                                        }
 
-                                refresh();
-                            }
-                            else if (result >= 1000 && ! selectedTrackIds.isEmpty())
+                                                        refresh();
+                                                    }
+                                                    // Submenu "Remover de": remove as faixas
+                                                    // SELECIONADAS da playlist escolhida — o destino
+                                                    // vem do banco, que sabe onde a faixa esta.
+                                                    else if (result >= removeFromBase && ! selectedTrackIds.isEmpty())
+                                                    {
+                                                        const int chosen = result - removeFromBase;
+                                                        if (chosen > 0 && removalTargets.size() > chosen - 1)
+                                                        {
+                                                            const auto targetId = removalTargets[chosen - 1].playlistId;
+                                                            for (const auto id : selectedTrackIds)
+                                                            {
+                                                                if (! libraryDb.removeTrackFromPlaylist (targetId, id))
+                                                                    juce::Logger::writeToLog ("[djdeck] falha ao remover a faixa da playlist");
+                                                            }
+
+                                                            refresh();
+                                                        }
+                                                    }
+                                                    else if (result >= 1000 && result < 2000 && ! selectedTrackIds.isEmpty())
                             {
                                 const auto chosen = result - 1000;
                                 if (chosen > 0 && static_cast<int> (playlists.size()) > chosen - 1)
