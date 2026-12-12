@@ -5,6 +5,51 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não publicado]
+
+### Adicionado
+
+- **Remover uma faixa de UMA playlist escolhida, a partir de qualquer vista.**
+  O item "Remover da playlist" só existia quando a vista era uma playlist
+  concreta: na vista "Biblioteca" — o estado inicial da app e aquele em que
+  se passa a maior parte do tempo — o clique direito numa faixa não oferecia
+  remoção, mesmo que ela estivesse em playlists. Fora de uma playlist o
+  destino tem de ser escolhido, e só o banco sabe onde a faixa está: nova
+  consulta `LibraryDatabase::loadPlaylistsForTrack` (as playlists que contêm
+  a faixa, ordenadas por nome) e nova lógica pura `planPlaylistRemoval`
+  (`Source/PlaylistRemovalMenu.h`) que decide entre item directo (dentro da
+  playlist visível), submenu com as playlistas ou nada (faixa sem playlist).
+  A UI usa a mesma técnica já conhecida do "Adicionar à playlist": submenu
+  com IDs `2000+n`. A associação é `playlist_tracks(playlist_id, track_id)`
+  — a mesma faixa em N playlists são N linhas e remover apaga só uma.
+- **Mover uma playlist para outra pasta.** `movePlaylist` existia desde o
+  schema v3 — declarado, implementado e testado — sem nenhuma chamada na UI:
+  a única forma de pôr uma playlist numa pasta era criá-la lá dentro. Novo
+  item "Mover para pasta…" no menu de contexto da playlist, com o plano puro
+  `planPlaylistMove` (`Source/PlaylistMoveMenu.h`: a raiz e cada pasta,
+  EXCEPTO a actual) e IDs `3000+n`. O nó da árvore passou a conhecer a pasta
+  onde a playlist mora (`LibraryTreeModel::getFolderId`), preenchido em
+  `rebuildPlaylistTree`.
+
+### Corrigido
+
+- **A análise escrevia por cima da tag do ficheiro.** O UPDATE final de
+  `persistAnalysisResult` gravava o BPM detectado em `tagged_bpm` e o tom
+  detectado em `tagged_key` — as colunas que existem para guardar o que veio
+  do ficheiro. A coluna passava a ser circular: mostrava sempre o valor do
+  nosso detector, e a biblioteca perdia a única referência independente que
+  tinha. Corrigido: a análise deixa de escrever as duas colunas e mantém
+  apenas `content_hash` (que descreve o ficheiro analisado, não um valor
+  detectado). O resultado detectado continua em `analysis_results`, e
+  `loadTracks` continua a dar-lhe prioridade sobre a tag quando existe —
+  a UI não muda, o que muda é a tag deixar de ser destruída. Provado por
+  `tests/test_analysis_tag_integrity.cpp`, que afirma as duas direcções: a
+  tag preservada **e** a análise persistida.
+- **`movePlaylist` aceitava um destino inexistente.** Um `-1` ou um id que
+  não existe gravavam um `folder_id` órfão — a playlist saía da árvore sem
+  ninguém a poder ver. Agora rejeita: `0` (a raiz) é o único valor especial
+  e legítimo, qualquer outro tem de existir em `playlists_folders`.
+
 ## [0.8.1] — 2026-12-09
 
 ### Corrigido
