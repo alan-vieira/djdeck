@@ -7,6 +7,28 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Corrigido
+
+- **A grade persistida continha batidas que não existiam no áudio.** O
+  peak-picking da rede Beat This corre a 50 fps (um frame a cada 20 ms) e
+  dispara duas vezes na mesma batida. O BPM safava — o `TempoEstimator`
+  descarta os intervalos fora do núcleo — mas os **marcadores** iam para a
+  grade tal qual. Medido na biblioteca real (read-only): **114 marcadores
+  falsos numa faixa** (*It's My Life*, intervalos de 80 a 220 ms entre
+  batidas reais) e um desvio acumulado de **32,7 s** no fim da faixa; em
+  *Out Of Control* faltavam batidas (um intervalo de 8,6 s) e em
+  *Charlie's Angels* três (1,2 s, 2,3 s e 6,4 s). Como o beat jump conta os
+  marcadores e a fase do sync se mede entre marcadores adjacentes, o salto
+  errava e a fase media lixo. Correção: `filterBeatTimes`
+  (`Source/BeatTimesFilter.h`) filtra os marcadores com o **mesmo critério
+  do estimador** — período do núcleo, tolerância `max(30 ms, 5%)` — antes de
+  `mlToBeatGrid`. Um marcador a meio de uma batida conhecida cai; um
+  **intervalo grande sobrevive** (faltaram batidas — silêncio, introdução,
+  corte — e o marcador seguinte é real). Sem período válido, nada é
+  afirmado e os marcadores passam tal qual. A versão do analisador subiu
+  para **4**: as grades gravadas com a v3 contêm esse lixo e voltam a ser
+  analisadas.
+
 ### Adicionado
 
 - **Remover uma faixa de UMA playlist escolhida, a partir de qualquer vista.**
