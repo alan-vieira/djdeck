@@ -50,7 +50,7 @@ tablet em paisagem. Todas as capturas públicas foram feitas com a
 |---|---|---|
 | **XDJ-RX3** | referência oficial de telas, browse, decks, FX e settings | facto do manual oficial[11] |
 | **Nexus DJ** | referência de app enxuto para DDJ, incluindo DDJ-400 | facto da home: "Interface inspirada em XDJ", suporte a DDJ-400[8]; não é produto oficial Pioneer[8] |
-| **DDJ-400** | controlador alvo | facto: manual, hardware diagram e suporte a MIDI[1][2][4] |
+| **DDJ-400** | controlador alvo | facto: manual, hardware diagram e suporte a MIDI[1][2][4]; **sem display/touchscreen**[3][14] |
 | **djdeck atual** | base de código que vai receber eventualmente um modo enxuto | facto lido em `Source/` |
 
 **Ressalva importante:** a home do Nexus diz "inspirada em XDJ", não
@@ -58,6 +58,87 @@ tablet em paisagem. Todas as capturas públicas foram feitas com a
 diretamente o RX3 é **direção dada pelo utilizador**, não facto verificado
 neste levantamento. O que se pode afirmar é que RX3 e Nexus pertencem à mesma
 família de linguagem visual e de fluxo.
+
+---
+
+### 2.1 O DDJ-400 não tem display: a tela XDJ vive no PC/tablet
+
+Este é o facto de hardware mais consequente para o âmbito.
+
+O DDJ-400 é um **controlador DJ de 2 canais com placa de som USB**, sem ecrã
+e sem touchscreen. O manual oficial descreve os controlos físicos — secção
+browser, dois decks, mixer e efeitos — e manda explicitamente para o manual
+do rekordbox dj para a operação de software[14]. A lista de "Names of Parts"
+do quick start confirma que os únicos elementos visíveis são controlos
+físicos (jog, pads, knobs, faders, botões e terminais); a única "display
+resolution" citada é a do **PC/Mac**, 1280×768 ou superior[3].
+
+Consequências diretas:
+
+- **A tela XDJ compacto do djdeck é software no PC/tablet**, não um painel no
+  controlador.
+- O DDJ-400 fornece **áudio USB + MIDI**; o djdeck fornece a tela e o motor.
+- O manual do rekordbox exige 1280×768 ou superior[3]. O canvas atual do
+  djdeck é 1452×813 e **não cabe inteiro** em 1366×768 sem escala ou corte —
+  o que reforça a necessidade do modo compacto.
+- Como o controlador não tem display, **nenhuma função essencial pode depender
+  de ler algo que só exista na tela durante a execução**; o estado crítico
+  tem de existir em LED, som ou retorno visual no ecrã do PC.
+
+### 2.2 O browser do DDJ-400 é codificável
+
+A secção browser do DDJ-400 tem um seletor rotativo e dois botões `LOAD`
+(2‑L / 2‑R)[14][4]:
+
+- **Rotativo**: roda para percorrer lista/árvore; pressiona para alternar
+  entre árvore e lista e para abrir/fechar pasta[14].
+- **LOAD 2‑L / 2‑R**: carrega a faixa selecionada no deck correspondente;
+  premir duas vezes faz Instant Doubles a partir da mesma posição[14].
+- `[SHIFT] + LOAD 2‑L`: cursor para "Faixas relacionadas"[14].
+
+Isto dá um contrato de software limpo para o browse compacto: o **cursor de
+browse** e o **carregamento no deck** são operações explícitas, com
+confirmação física — não cliques de toque acidentais.
+
+### 2.3 O MIDI do DDJ-400 é fixo e não-remapeável
+
+A lista oficial de MIDI define canais e mensagens fixas: browser em canal 7,
+deck 1 em canal 1, deck 2 em canal 2, efeito em canal 5, pads em canais
+8/10 (9/11 com `SHIFT`)[2]. Faders, crossfader, TRIM, EQ, filtro, level
+master, CUE e pads têm CC/notes definidos[2]. Não há botões atribuíveis
+pelo utilizador.
+
+Três notas que interessam ao djdeck:
+
+- **Vinyl mode** não tem interruptor físico no DDJ-400: o manual de MIDI
+  documenta que só se desliga por mensagem MIDI enviada pela aplicação
+  (`0x9n, 0x17, 0x00`)[2].
+- **MIDI OUT** envia apenas estado limitado (faixa carregada, level meter,
+  setting, vinyl mode, fader start, crossfader reverse, cut-lag, back-spin),
+  não uma superfície de display[2].
+- O **BEAT JUMP mode** do deck esquerdo, ligado, força o DDJ-400 a falar MIDI
+  geral mesmo com rekordbox aberto[14] — o djdeck pode pedir esse estado ao
+  utilizador, mas não o impõe.
+
+### 2.4 O djdeck ainda não recebe MIDI
+
+O `SettingsDialog` mostra as opções de MIDI do `AudioDeviceSelectorComponent`
+(`Source/SettingsDialog.h:26-33`), mas **nenhum callback MIDI está ligado**:
+não há `juce::MidiInput`, `addListenerToAllMidiInputs` nem consumidor de
+mensagem em `Source/` (verificado por busca em 2026-12-16).
+
+Portanto, a afirmação "o djdeck ajuda o DDJ-400 a emular uma XDJ" tem duas
+metades:
+
+1. **Tela compacta XDJ** — rearranjo de apresentação e fluxo; testável sem
+   hardware; usa o mouse/teclado e, mais tarde, os comandos MIDI.
+2. **Mapeamento DDJ-400** — camada de entrada que traduz o MIDI fixo do
+   controlador em comandos do djdeck (navegar, carregar, jogar, pads, faders,
+   cue, sync).
+
+Metade 1 sem metade 2 produz uma tela bonita que o controlador não move.
+Metade 2 sem metade 1 produz um controlador que move o layout grande. São
+incrementos distintos e devem ser planos distintos.
 
 ---
 
@@ -180,6 +261,7 @@ manuais.
 | Layout | `resized()` posiciona waveforms, decks, mixer e biblioteca por coordenadas do Figma em `Source/MainComponent.cpp:863-904` | layout fixo, sem modo alternativo |
 | Biblioteca | documentada com `434 px`, cerca de `53%` da tela em `docs/DOCUMENTACAO_LAYOUT_UI.md:216-220` | precisa deixar de dominar a tela no modo enxuto |
 | Header global | `GlobalHeaderComponent` existe em `Source/GlobalHeaderComponent.h:7-40`, mas não foi encontrado instanciado em `MainComponent` | peça potencial, hoje não aplicada na raiz |
+| Entrada MIDI | o seletor de áudio expõe opções MIDI (`Source/SettingsDialog.h:26-33`), mas não há `juce::MidiInput` nem consumidor de mensagens em `Source/` | a camada DDJ-400 não existe; é um incremento separado |
 | Browse no estilo XDJ | árvore/biblioteca e playlists existem, mas não foi encontrada uma barra `SOURCE/BROWSE/TAG LIST/PLAYLIST/SEARCH/INFO` equivalente | lacuna de UX |
 | Waveform 3 bandas / compassos | documentação atual trata principalmente waveform em camadas/min-max; não foi confirmado contador de compasso nem zoom 8–32 s no produto atual | lacuna a medir antes de prometer |
 | Touch dependencies | componentes têm interação por mouse/teclado; nenhuma dependência de touchscreen deve ser introduzida para o modo DDJ-400 | restrição de desenho |
@@ -210,44 +292,69 @@ manuais.
 
 ---
 
-## 9. Decisão aberta
+## 9. Decisões fechadas eIncremento restante
 
-A decisão que impede desenhar implementação é:
+### 9.1 Decisões fechadas pelo utilizador (2026-12-16)
 
-> **Como o modo enxuto deve conviver com o layout atual do djdeck?**
+1. **Modo alternado `XDJ COMPACT`** — o layout atual continua e o modo
+   entra por comando/atalho.
+2. **Mixer escondido por padrão** — decks, waveforms e browse mandam; o
+   DDJ-400 tem mixer físico.
+3. **Browse em painel/overlay inferior** — os decks e waveforms permanecem
+   visíveis durante a navegação.
 
-Opções a avaliar:
+### 9.2 O incremento que falta decidir
 
-1. **Modo alternado `XDJ COMPACT`: preserva o layout atual e entra por um
-   comando/atalho.**
-   - Menor risco para o que já funciona.
-   - Custo: dois modos de layout para manter.
+Com o DDJ-400 sem display e o djdeck sem entrada MIDI, a frase "emular uma
+XDJ" tem dois incrementos possíveis, e a ordem importa:
 
-2. **Perfil `DDJ-400` como layout principal, com o layout completo atrás de
-   um atalho.**
-   - Mais alinhado à frase "agora é XDJ".
-   - Custo: mexe na organização da janela inteira.
+- **A — Tela compacta primeiro**: entrega o modo `XDJ COMPACT` navegável por
+  mouse/teclado, com a hierarquia do RX3 (barra superior, decks, browse em
+  overlay), e uma API de comandos (`browseUp`, `browseDown`, `loadToDeck`,
+  `toggleCompactMode`) que o mapeamento MIDI consumirá depois.
+  - Testável sem o controlador plugged in.
+  - O hardware continua a funcionar como um app de mouse/teclado.
+- **B — Mapeamento DDJ-400 primeiro**: entregar a camada MIDI (browser
+  rotativo, LOAD 2‑L/2‑R, transport, pads, faders, cue, sync) sobre o layout
+  atual.
+  - Entrega o "controlador que move o djdeck", mas a tela continua a ser a
+  grande, com biblioteca a ocupar 53%.
 
-3. **Overlay de browse sobre os decks, sem tocar no layout raiz.**
-   - Menor invasão.
-   - Risco: não entrega a barra superior permanente nem a hierarquia enxuta
-     completa.
+**Recomendação:** A antes de B, com a API de comandos de A desenhada
+explicitamente para B. A ordem inversa amarra o mapeamento MIDI à geometria
+do layout grande e obriga a refazer parte dele quando o modo compacto entrar.
 
-**Recomendação do levantamento:** a opção 1. Ela preserva o trabalho já
-verificado em v0.9.0 (biblioteca com CRUD, grade, sync e fase) e deixa o modo
-enxuto crescer atrás de um limite claro, que é o que a própria cadência de
-releases do djdeck exige.
+### 9.3 Desenho proposto para a tela compacta (a aprovar)
+
+- `MainComponent` ganha um estado de UI: `Full` vs `XdjCompact`; `resized()`
+  tem um ramo por estado e o ramo `Full` mantém as coordenadas do Figma
+  intactas.
+- Barra superior permanente e curta:
+  `SOURCE · BROWSE · TAG LIST · PLAYLIST · SEARCH · INFO`, com estado global
+  mínimo (BPM master, compasso/batida, restante, origem, gravação ativa).
+- Corpo: waveforms em cima; decks enxutos no meio, sem mixer; browse/overlay
+  na metade inferior.
+- Browse: lista curta no estilo RX3/Nexus, com categorias à esquerda e
+  faixas à direita, reaproveitando a biblioteca e o caminho de carga
+  existentes — sem segunda semântica de faixa, grade, cue ou análise.
+- A carga no deck é uma **ação explícita** (`LOAD 2‑L` / `LOAD 2‑R`), para
+  alinhar com a confirmação física do DDJ-400[14].
+- Rótulo honesto nos documentos: o djdeck **não emula um XDJ**; oferece uma
+  **experiência de software inspirada no XDJ-RX3** para uso com um
+  controlador DDJ.
 
 ---
 
 ## Sources
 
-[1]: https://downloads.support.alphatheta.com/manuals/dj-controllers/DDJ-400/DDJ-400_DRI1551B_manual.pdf — DDJ-400 Operating Instructions
+[1]: https://downloads.support.alphatheta.com/manuals/dj-controllers/DDJ-400/DDJ-400_DRI1551B_manual.pdf — DDJ-400 Operating Instructions (EN)
 [2]: https://downloads.support.alphatheta.com/software_info/dj-controllers/DDJ-400/DDJ-400_MIDI_Message_List_E1.pdf — DDJ-400 MIDI Message List
+[3]: https://downloads.support.alphatheta.com/manuals/dj-controllers/DDJ-400/DDJ-400_DRH1505B_quickstart-manual.pdf — DDJ-400 Quick Start Guide
 [4]: https://downloads.support.alphatheta.com/software_info/dj-controllers/DDJ-400/DDJ-400_HardwareDiagram_rekordboxdj_E1.pdf — DDJ-400 Hardware Diagram
 [8]: https://nexusdjapp.com — Nexus DJ App homepage
 [9]: https://nexusdjapp.com/assets/08-mix.webp — Nexus DJ App, captura de tela de mixagem descrita pela home
 [11]: https://downloads.support.alphatheta.com/manuals/all-in-one-dj-systems/XDJ-RX3/XDJ-RX3_DRI1702C_manual.pdf — XDJ-RX3 Instruction Manual
 [12]: https://github.com/wilfredilagan/full-touch-ui-xdj-rx3 — Full Touch UI for XDJ-RX3 README
 [13]: https://raw.githubusercontent.com/wilfredilagan/full-touch-ui-xdj-rx3/main/docs/images/top-bar.png — RX3 top bar image
+[14]: https://downloads.support.alphatheta.com/manuals/dj-controllers/DDJ-400/DDJ-400_DRI1557B_manual.pdf — DDJ-400 Manual de instruções (PT)
 [15]: https://www.pioneerdj.com/en/product/all-in-one-dj-systems/xdj-rx3/ — Pioneer DJ XDJ-RX3 product page
