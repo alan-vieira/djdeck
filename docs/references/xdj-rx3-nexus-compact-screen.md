@@ -292,9 +292,38 @@ manuais.
 
 ---
 
-## 9. Decisões fechadas eIncremento restante
+## 9. O que o DDJ-400 não tem (restrições duras do hardware)
 
-### 9.1 Decisões fechadas pelo utilizador (2026-12-16)
+Estas peças aparecem no RX3 e no Nexus, mas **não existem no DDJ-400**
+segundo os manuais [1][14]. Nãoentram no modo Compact — nem como
+desenho, nem como controlo:
+
+| Peça | RX3 / Nexus | DDJ-400 |
+|---|---|---|
+| X-Pad (divisões 1/16–4) | sim [11][8] | **não** [1][14] |
+| Beat FX Bank + X-Pad | sim [11] | **não** — só o knob de nível e a selecção |
+| Display / touchscreen | sim [11] | **não** — a tela vive no computador |
+| Channel fader / crossfader na tela | sim [8] | o mixer é físico [14] |
+
+O DDJ-400 **tem** knobs de FX (trim/EQ/filter do canal e o knob de nível do
+Beat FX) [14], portanto a faixa FX do Compact mostra o efeito seleccionado e
+o nível — é informação que a control produz mas não exibe.
+
+### 9.1 Porque é que o X-PAD fica de fora
+
+O X-PAD do RX3 é uma **superfície touch no ecrã**: o manual diz "Touch to
+turn an effect on and off. You can adjust the time and quantitative
+parameters when you touch or slide your finger on X-PAD"[11], e há uma
+secção "X-Pad status" que mostra a posição do dedo no pad. É por isso que o
+RX3 o tem e o Nexus o herdou — o Nexus corre num ecrá touch.
+
+O DDJ-400 não tem touch em lado nenhum: o X-PAD seria um rectângulo
+decorativo que nenhum dedo alcança. O que a control produz é a **selecção do
+efeito** e o **nível**, pelo knob — e é isso que a faixa FX mostra.
+
+## 10. Decisões fechadas eIncremento restante
+
+### 10.1 Decisões fechadas pelo utilizador (2026-12-16)
 
 1. **Modo alternado `XDJ COMPACT`** — o layout atual continua e o modo
    entra por comando/atalho.
@@ -303,7 +332,7 @@ manuais.
 3. **Browse em painel/overlay inferior** — os decks e waveforms permanecem
    visíveis durante a navegação.
 
-### 9.2 O incremento que falta decidir
+### 10.2 O incremento que falta decidir
 
 Com o DDJ-400 sem display e o djdeck sem entrada MIDI, a frase "emular uma
 XDJ" tem dois incrementos possíveis, e a ordem importa:
@@ -324,7 +353,7 @@ XDJ" tem dois incrementos possíveis, e a ordem importa:
 explicitamente para B. A ordem inversa amarra o mapeamento MIDI à geometria
 do layout grande e obriga a refazer parte dele quando o modo compacto entrar.
 
-### 9.3 Desenho proposto para a tela compacta (a aprovar)
+### 10.3 Desenho proposto para a tela compacta (a aprovar)
 
 - `MainComponent` ganha um estado de UI: `Full` vs `XdjCompact`; `resized()`
   tem um ramo por estado e o ramo `Full` mantém as coordenadas do Figma

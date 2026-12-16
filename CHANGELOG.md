@@ -9,15 +9,49 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
-- **`tools/figma_layout_generator.py` — fonte única da geometria dos dois modos
-  de UI.** Um ficheiro calcula os cinco cenários do layout (Full a 1280×768 e
-  1024×600; Compact a 1452×813 em performance e em browse, e 1024×600) e
-  alimenta dois consumidores: `--figma-js`, que emite código de Plugin API
-  para criar os frames no Figma, e `--layout-json`, que emite o fragmento
+- **`tools/figma_layout_generator.py` + `tools/figma_layout_renderer.js` —
+  fonte única da geometria dos dois modos de UI.** Um ficheiro Python calcula
+  os cinco cenários do layout (Full a 1280×768 e 1024×600; Compact a
+  1452×813 em performance e em browse, e 1024×600) e alimenta dois
+  consumidores: `--figma-js`, que emite código de Plugin API para criar os
+  frames no Figma, e `--layout-json`, que emite o fragmento
   `responsive`/`figmaFrames` para fundir em `Source/layout.json`. Os números
   deixam de existir em duplicidade entre o Figma e o C++.
   `--print-summary` imprime a geometria calculada sem escrever ficheiros.
   Documentado em `docs/DOCUMENTACAO_LAYOUT_UI.md` §0.1.
+- **Anatomia v2 do modo Compact, medida no Nexus DJ.** Da barra de topo ao
+  rodapé: pílula do hardware ligado e modos `DECKS/MIXER/PADS` na barra;
+  sub-barra de estado (`REMAIN`/`VINYL`/`MASTER TEMPO`); bloco de info à
+  esquerda de cada big waveform (`DECK n`, source, key, compassos); coluna
+  `BEAT FX`/`COLOR FX` à direita; faixa de efeitos com o knob de nível; linha
+  divisória a cheio; e rodapé com dois decks lado a lado (número em círculo,
+  título, key, artista, `TRACK`/`QUANTIZE`/`HOT CUE`/`AUTO CUE`, `REMAIN`
+  grande, `TEMPO %`, BPM, mini waveform com marcadores A–F e barra de
+  espectro colorida).
+
+### Decisões
+
+- **O X-Pad não entra no modo Compact.** O X-Pad do RX3 é uma superfície
+  *touch no ecrã* ("touch or slide your finger on X-PAD"), razão pela qual o
+  Nexus o herdou. O DDJ-400 não tem touch em lado nenhum — o X-Pad seria
+  decoração. A faixa FX passa a mostrar o efeito seleccionado e o knob de
+  nível, que o DDJ-400 tem.
+- **Especificação por dicts, não posicional.** O encoding posicional obrigava
+  a duplicar posições com placeholders e causou dois bugs silenciosos (um
+  campo a cair na posição de outro). Com objectos, um campo novo não pode
+  deslocar outro.
+
+### Corrigido
+
+- **Filhos de secção usavam coordenadas absolutas do canvas dentro de frames
+  filhos.** A mini waveform dos decks desaparecia e a zona de browse aparecia
+  vazia. Agora as coordenadas são relativas ao pai.
+- **Os dois decks mostravam a mesma faixa no cabeçalho.** Cada um leva os
+  seus metadados pelo spec.
+- **O renderizador JS vive num ficheiro próprio**, em vez de uma string
+  dentro do Python: um `"""` dentro do JS calava a string Python e o gerador
+  emitia o ficheiro a meio. A sintaxe dos dois ficheiros é agora validada
+  independentemente (Node para o JS, `ast` para o Python).
 
 ## [0.9.0] — 2026-12-12
 
