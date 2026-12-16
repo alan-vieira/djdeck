@@ -66,6 +66,41 @@ python tools/layout_codegen.py
 
 O target CMake `djdeck` depende de `djdeck_layout_codegen`, então o header é regenerado automaticamente em cada build.
 
+### 0.1 Fonte única da geometria dos dois modos (`figma_layout_generator.py`)
+
+O [`tools/figma_layout_generator.py`](../../tools/figma_layout_generator.py) é a **fonte única** da geometria dos dois modos de UI — não há números de layout duplicados entre o Figma e o C++:
+
+| Modo | O que é |
+|---|---|
+| **Full** | o layout completo atual (big waveforms, decks + mixer, biblioteca), tornado responsivo |
+| **Compact** | o modo XDJ/DDJ-400 (barra de modos, big waveforms empilhadas, decks lado a lado em modo leitura, browse em overlay) |
+
+Regra híbrida de responsividade: as regiões fluidas (waveforms, cabeçalhos, listas) esticam com a janela; os controlos (jog, pads, knobs, CUE/Play, faders) mantêm o tamanho; a escala global só entra abaixo de 1280×768, com piso 0,75.
+
+```bash
+# Imprime a geometria calculada (5 cenários) e sai
+python3 tools/figma_layout_generator.py --print-summary
+
+# Emite o código JS do Figma Plugin API — cria os frames no Figma
+python3 tools/figma_layout_generator.py --figma-js > scratch/figma_layout.js
+
+# Emite o fragmento JSON para fundir em Source/layout.json
+python3 tools/figma_layout_generator.py --layout-json > scratch/responsive.json
+```
+
+O fragmento JSON usa as chaves `responsive` (frações, limiares de escala e
+tamanhos fixos) e `figmaFrames` (os frames-canónicos por cenário). **Nenhuma
+delas colide** com as chaves já existentes em `Source/layout.json` — a fusão é
+aditiva, e `tools/layout_codegen.py` continua a consumir o JSON como antes.
+
+Os cinco cenários gerados cobrem a matriz que interessa: Full a 1280×768 e
+1024×600, e Compact a 1452×813 (performance e browse) e 1024×600.
+
+O JS emitido leva o *spec* como `JSON.parse('…')` com aspas simples. Isso é
+deliberado: transportar o mesmo payload com aspas duplas escapadas quebra o
+parsing quando o código passa pelas ferramentas — o formato de aspas simples
+torna o transporte idempotente e elimina a classe inteira de erros.
+
 ---
 
 ## 1. Paleta de cores

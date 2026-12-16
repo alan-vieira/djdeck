@@ -5,6 +5,20 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Unreleased]
+
+### Adicionado
+
+- **`tools/figma_layout_generator.py` — fonte única da geometria dos dois modos
+  de UI.** Um ficheiro calcula os cinco cenários do layout (Full a 1280×768 e
+  1024×600; Compact a 1452×813 em performance e em browse, e 1024×600) e
+  alimenta dois consumidores: `--figma-js`, que emite código de Plugin API
+  para criar os frames no Figma, e `--layout-json`, que emite o fragmento
+  `responsive`/`figmaFrames` para fundir em `Source/layout.json`. Os números
+  deixam de existir em duplicidade entre o Figma e o C++.
+  `--print-summary` imprime a geometria calculada sem escrever ficheiros.
+  Documentado em `docs/DOCUMENTACAO_LAYOUT_UI.md` §0.1.
+
 ## [0.9.0] — 2026-12-12
 
 ### Corrigido
