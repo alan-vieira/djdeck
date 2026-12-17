@@ -9,6 +9,17 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
+- **Spec do modo Compact e do Full responsivo**
+  (`docs/superpowers/specs/2026-12-16-xdj-compact-dd400-design.md`). O gate
+  do Figma passou — os 5 frames foram gerados pelo plugin local no Figma
+  Desktop e verificados visualmente — e o spec fixa agora a anatomia
+  (geometria medida de cada secção do Compact), o contrato do motor comum
+  (`Source/ResponsiveLayout.h`, funções puras como `DeckHeaderLayout.h`), as
+  regras do Full responsivo híbrido e as três etapas de implementação com o
+  gate de cada uma. Regista também as seis armadilhas que já custaram tempo
+  (offset da secção, dois renderers que divergem, passo fixo com piso,
+  ordem de pintura, `node --check` vs modo script do Figma, e as 176
+  coordenadas absolutas por refactorizar).
 - **`tools/figma_layout_generator.py` + `tools/figma_layout_renderer.js` —
   fonte única da geometria dos dois modos de UI.** Um ficheiro Python calcula
   os cinco cenários do layout (Full a 1280×768 e 1024×600; Compact a
