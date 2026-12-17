@@ -15,6 +15,9 @@
 const RAW = __SPEC__;
 const C = __COLOURS__;
 const NEXUS = __NEXUS_COLOURS__;
+// Cores dos marcadores de cue A-F, medidas nas capturas do Nexus.
+const CUE_COLOURS = ['#E51E1F', '#3499BF', '#2E841C', '#625B34', '#6A609C',
+                     '#E5641E'];
 
 const px = (v) => Math.round(v * 100) / 100;
 const rgb = (hex) => {
@@ -158,6 +161,7 @@ for (const screen of RAW) {
       const hw = section.children.find((c) => c.hardware);
       const modes = section.children.find((c) => c.viewModes);
       const clock = section.children.find((c) => c.clock);
+      const info = section.children.find((c) => c.info);
 
       let x = 16;
       if (brand) {
@@ -174,28 +178,45 @@ for (const screen of RAW) {
       });
       x += nav.length * navW;
 
-      // Elementos alinhados a direita: pílula do hardware, modos, relógio.
-      let rx = r.w - 16;
-      if (clock) {
-        newText(bar, 'clock', clock.clock, 12, pal.textSecondary, false,
-                rx - 76, r.h / 2 - 8, 76, 'RIGHT');
-        rx -= 88;
+      // Elementos alinhados a direita. As larguras sao calculadas ANTES
+      // de desenhar: desenhar e decrementar ao mesmo tempo fazia o texto
+      // do relogio invadir a pílula do hardware.
+      const infoW = info ? 62 : 0;
+      const clockW = clock ? 88 : 0;
+      const modesW = modes ? modes.viewModes.length * 68 : 0;
+      // Largura da pill dimensionada pelo texto: 6.6 px por caractere em
+      // Inter 10 + o ponto e as margens. A medicao anterior (6.2) deixava
+      // o texto mais largo que a pill, e ele invadia o botao seguinte.
+      const pillW = hw ? Math.max(170, hw.hardware.length * 6.6 + 44) : 0;
+
+      let rx = r.w - 16 - infoW - clockW - modesW - pillW;
+      if (hw) {
+        newRect(bar, 'hardwarePill', rx, r.h / 2 - 12, pillW, 24,
+                pal.background, 12);
+        newEllipse(bar, 'hardwareDot', rx + 10, r.h / 2 - 3, 6,
+                   pal.hardware || '#3E9B5F');
+        newText(bar, 'hardwareText', hw.hardware, 10,
+                pal.hardware || '#3E9B5F', false,
+                rx + 22, r.h / 2 - 7, pillW - 32, 'LEFT');
+        rx += pillW;
       }
       if (modes) {
         const mw = 68;
         modes.viewModes.forEach((m, i) => {
           newText(bar, 'viewMode', m, 11, pal.textTertiary, false,
-                  rx - modes.viewModes.length * mw + i * mw, r.h / 2 - 8,
-                  mw - 10, 'CENTER');
+                  rx + i * mw, r.h / 2 - 8, mw - 10, 'CENTER');
         });
-        rx -= modes.viewModes.length * mw;
+        rx += modesW;
       }
-      if (hw) {
-        const pillW = Math.max(150, hw.hardware.length * 6.2);
-        newRect(bar, 'hardwarePill', rx - pillW, r.h / 2 - 12, pillW, 24,
-                pal.background, 12);
-        newText(bar, 'hardwareText', hw.hardware, 10, '#3E9B5F', false,
-                rx - pillW + 10, r.h / 2 - 7, pillW - 20, 'CENTER');
+      if (clock) {
+        newText(bar, 'clock', clock.clock, 12, pal.textSecondary, false,
+                rx, r.h / 2 - 8, clockW - 12, 'RIGHT');
+        rx += clockW;
+      }
+      if (info) {
+        newRect(bar, 'infoButton', rx, r.h / 2 - 11, 52, 22, pal.background, 3);
+        newText(bar, 'infoText', 'INFO', 10, pal.textSecondary, true,
+                rx, r.h / 2 - 7, 52, 'CENTER');
       }
       newRect(bar, 'divider', 0, r.h - 1, r.w, 1, pal.separator);
     }
@@ -264,35 +285,53 @@ for (const screen of RAW) {
       }
     }
 
-    // ---- 5. Faixa BEAT FX / COLOR FX + knob de nivel --------------------
-    // O X-PAD nao entra: o DDJ-400 nao tem X-Pad (e' peca do RX3/Nexus).
+    // ---- 5. Faixa de efeitos: selecao de Beat FX / Color FX + X-PAD ------
+    // O X-PAD e' superficie TOUCH: e' o que da ao DDJ-400 o poder que o
+    // RX3 tem nativamente. O ecra do Compact vive no PC/tablet, logo pode
+    // ser touch — exactamente como o Android onde corre o Nexus.
     if (section.kind === 'fxband') {
       const band = newFrame(root, 'fxband', r.x, r.y, r.w, r.h, pal.panelRaised);
-      const fx = section.children.find((c) => c.effects);
-      if (fx) {
-        newText(band, 'fxBandTitle', 'BEAT FX / COLOR FX', 10,
-                pal.textTertiary, false, 12, 6, 200);
-        const ew = Math.max(66, (r.w * 0.62) / fx.effects.length);
-        fx.effects.forEach((e, i) => {
-          const on = e === fx.active;
-          newRect(band, 'fxEffect', 12 + i * ew, 24, ew - 6, r.h - 32,
-                  on ? pal.active : pal.background, 3);
-          newText(band, 'fxEffectText', e, 10,
-                  on ? '#FFFFFF' : pal.textSecondary, on,
-                  12 + i * ew, 24 + (r.h - 32) / 2 - 6, ew - 6, 'CENTER');
-        });
+      const colorFx = section.children.find((c) => c.effects);
+      const beatFx = section.children.find((c) => c.beatFx);
+      const pad = section.children.find((c) => c.divisions);
 
-        // Knob de nivel do FX, no canto direito — o DDJ-400 tem um knob
-        // unico de nivel, nao um X-Pad com divisoes rítmicas.
-        const kd = Math.min(30, r.h - 34);
-        const kx = r.w - kd - 16;
-        const ky = 22;
-        newEllipse(band, 'fxKnob', kx, ky, kd, pal.panelRaised);
-        newEllipse(band, 'fxKnobInner', kx + 5, ky + 5, kd - 10, pal.background);
-        newText(band, 'fxKnobLabel', fx.knob, 9, pal.textTertiary, false,
-                kx - 96, ky + 4, 92, 'RIGHT');
-        newText(band, 'fxKnobValue', fx.knobValue + '%', 12, pal.active, true,
-                kx - 96, ky + 18, 92, 'RIGHT');
+      // Divisao: Beat FX | Color FX | X-PAD (a ordem das capturas).
+      const padW = pad ? Math.min(r.w * 0.34, 8 * 56 + 24) : 0;
+      const fxW = (r.w - padW - 24) / 2;
+
+      const drawFxGroup = (child, x0, w) => {
+        if (!child) return;
+        newText(band, 'fxGroupTitle', child.title, 9, pal.textTertiary, false,
+                x0, 5, w);
+        const bw = Math.max(52, (w - 12) / child[child.effects ? 'effects' : 'beatFx'].length);
+        const list = child.effects || child.beatFx;
+        list.forEach((e, i) => {
+          const on = e === child.active;
+          newRect(band, 'fxEffect', x0 + i * bw, 20, bw - 5, r.h - 28,
+                  on ? pal.active : pal.background, 3);
+          newText(band, 'fxEffectText', e, 9,
+                  on ? '#FFFFFF' : pal.textSecondary, on,
+                  x0 + i * bw, 20 + (r.h - 28) / 2 - 5, bw - 5, 'CENTER');
+        });
+      };
+
+      drawFxGroup(beatFx, 12, fxW);
+      drawFxGroup(colorFx, 12 + fxW, fxW);
+
+      // O X-PAD: 8 segmentos, com o activo a laranja.
+      if (pad) {
+        const px0 = r.w - padW;
+        newText(band, 'xpadTitle', 'X-PAD', 9, pal.textTertiary, false,
+                px0, 5, padW);
+        const sw = (padW - 12) / pad.divisions.length;
+        pad.divisions.forEach((d, i) => {
+          const on = d === pad.active;
+          newRect(band, 'xpadSeg', px0 + i * sw, 20, sw - 4, r.h - 28,
+                  on ? pal.active : pal.background, 3);
+          newText(band, 'xpadSegText', d, 9,
+                  on ? '#FFFFFF' : pal.textSecondary, on,
+                  px0 + i * sw, 20 + (r.h - 28) / 2 - 5, sw - 4, 'CENTER');
+        });
       }
     }
 
@@ -304,59 +343,83 @@ for (const screen of RAW) {
       for (const child of section.children) {
         const cr = child.rect;
         const meta = child.meta;
-        const deck = newFrame(root, child.id, cr.x, cr.y, cr.w, cr.h, pal.canvas);
+        const deck = newFrame(root, child.id, cr.x, cr.y, cr.w, r.h, pal.canvas);
         const num = child.id === 'deck1' ? '1' : '2';
 
-        // Cabecalho: numero em circulo, titulo, key, artista.
-        newEllipse(deck, 'deckNumberCircle', 14, 12, 34, pal.active);
-        newText(deck, 'deckNumber', num, 16, '#FFFFFF', true, 14, 20, 34, 'CENTER');
-        newText(deck, 'deckLabel', 'DECK', 10, pal.textTertiary, false, 54, 14, 60);
-        newText(deck, 'title', meta.title, 16, pal.textPrimary, true, 54, 28,
-                cr.w * 0.42);
+        // Cabecalho: rotulo DECK, numero em circulo, titulo, key, artista.
+        newText(deck, 'deckLabel', 'DECK', 10, pal.textTertiary, false,
+                14, 14, 44);
+        newEllipse(deck, 'deckNumberCircle', 52, 10, 32, pal.active);
+        newText(deck, 'deckNumber', num, 16, '#FFFFFF', true, 52, 17, 32, 'CENTER');
+        newText(deck, 'title', meta.title, 16, pal.textPrimary, true,
+                94, 10, cr.w * 0.36);
         newText(deck, 'key', meta.key, 13, pal.textSecondary, true,
-                cr.w * 0.42, 12, 44);
+                cr.w * 0.40, 12, 44);
         newText(deck, 'artist', meta.artist, 11, pal.textSecondary, false,
-                cr.w * 0.42, 30, cr.w * 0.36);
+                cr.w * 0.40, 30, cr.w * 0.32);
 
-        // Estado: TRACK / CONTINUE / QUANTIZE / HOT CUE / AUTO CUE.
+        // Estado: TRACK / CONTINUE / QUANTIZE / A.HOT CUE / AUTO CUE.
         newText(deck, 'trackNo', 'TRACK ' + meta.trackNo, 10, pal.textTertiary,
-                false, 14, 60, 110);
+                false, 14, 56, 110);
         newText(deck, 'status', meta.status, 10, pal.textSecondary, false,
-                14, 76, 110);
-        newText(deck, 'quantize', 'QUANTIZE', 10, pal.active, true, 140, 60, 90);
+                14, 72, 110);
+        newText(deck, 'quantize', 'QUANTIZE', 10, pal.active, true, 140, 56, 90);
         newText(deck, 'hotCue', 'A.HOT CUE', 10, pal.textSecondary, false,
-                240, 60, 90);
+                240, 56, 90);
         newText(deck, 'autoCue', 'AUTO CUE', 10, pal.textSecondary, false,
-                340, 60, 90);
+                340, 56, 90);
 
         // REMAIN grande + TEMPO % + BPM, alinhados a direita.
-        newText(deck, 'remainLabel', 'REMAIN', 10, pal.textTertiary, false,
-                cr.w - 250, 56, 80);
-        newText(deck, 'remain', meta.time, 26, pal.textPrimary, true,
-                cr.w - 250, 70, 180, 'RIGHT');
-        newText(deck, 'tempo', '0.00%', 14, pal.textSecondary, true,
-                cr.w - 70, 62, 60, 'RIGHT');
-        newRect(deck, 'bpmBox', cr.w - 78, 12, 64, 26, pal.active, 3);
+        //
+        // Cada numero ocupa a SUA faixa: o REMAIN e' largo (o valor tem
+        // 9 caracteres), o TEMPO e' estreito e o BPM fica numa caixa acima.
+        // Sem esta separacao, os tres trespassavam um sobre o outro.
+        const bpmW = 74;
+        const tempoW = 68;
+        const remainW = 190;
+        const bpmX = cr.w - bpmW - 14;
+        const tempoX = bpmX - tempoW - 10;
+        const remainX = tempoX - remainW;
+
+        newRect(deck, 'bpmBox', bpmX, 10, bpmW, 26, pal.active, 3);
         newText(deck, 'bpm', meta.bpm, 13, '#FFFFFF', true,
-                cr.w - 78, 18, 64, 'CENTER');
+                bpmX, 16, bpmW, 'CENTER');
+        if (meta.master) {
+          newText(deck, 'master', 'MASTER', 8, pal.textTertiary, false,
+                  bpmX, 38, bpmW, 'CENTER');
+        }
+
+        newText(deck, 'tempo', 'TEMPO', 9, pal.textTertiary, false,
+                tempoX, 48, tempoW, 'RIGHT');
+        newText(deck, 'tempoValue', meta.tempo, 14, pal.textSecondary, true,
+                tempoX, 64, tempoW, 'RIGHT');
+
+        // O rotulo fica ACIMA do valor, com a base Y distinta: alinhados a
+        // direita na mesma linha, as caixas cruzavam e o numero ficava
+        // ilegivel por baixo do rotulo.
+        newText(deck, 'remainLabel', 'REMAIN / TIME', 9, pal.textTertiary, false,
+                remainX, 48, remainW - 10, 'RIGHT');
+        newText(deck, 'remain', meta.remain, 24, pal.textPrimary, true,
+                remainX, 74, remainW - 10, 'RIGHT');
 
         // Mini waveform com marcadores de cue coloridos.
-        const waveY = 96;
-        const waveH = Math.max(30, r.h - waveY - 26);
+        // waveY deixa folga para o REMAIN grande (que ocupa ate ~80) e
+        // para os rotulos de cue, que ficam 12 px acima da waveform.
+        const waveY = 104;
+        const waveH = Math.max(24, r.h - waveY - 22);
         drawWave(deck, 14, waveY, cr.w - 28, waveH, pal.wave, null, 40, pal);
-        const cues = [pal.cueA, pal.cueB, pal.cueC, pal.cueD, pal.cueE, pal.cueF];
         const cuePos = [0.06, 0.22, 0.38, 0.55, 0.72, 0.88];
         cuePos.forEach((p, i) => {
           const cx = 14 + (cr.w - 28) * p;
-          newRect(deck, 'cue', cx, waveY, 2, waveH, cues[i]);
-          newText(deck, 'cueLabel', 'ABCDEF'[i], 9, cues[i], true,
+          newRect(deck, 'cue', cx, waveY, 2, waveH, CUE_COLOURS[i]);
+          newText(deck, 'cueLabel', 'ABCDEF'[i], 9, CUE_COLOURS[i], true,
                   cx - 3, waveY - 12, 14, 'CENTER');
         });
 
         // Barra de espectro/phrases colorida por baixo da mini waveform.
         const specY = waveY + waveH + 4;
-        const segs = [pal.cueA, pal.cueC, pal.accent, pal.cueE, pal.cueD,
-                      pal.accent, pal.cueC, pal.cueA];
+        const segs = [CUE_COLOURS[0], CUE_COLOURS[2], pal.accent, CUE_COLOURS[4],
+                      CUE_COLOURS[3], pal.accent, CUE_COLOURS[2], CUE_COLOURS[0]];
         const segW = (cr.w - 28) / segs.length;
         segs.forEach((col, i) => {
           newRect(deck, 'phrase', 14 + i * segW, specY, segW - 2, 10, col);
@@ -468,37 +531,102 @@ for (const screen of RAW) {
       }
     }
 
-    // ---- 9. Browse (overlay) --------------------------------------------
+    // ---- 9. Browse (overlay sobre o rodape) -----------------------------
     if (section.kind === 'browse') {
-      const overlay = newFrame(root, 'browseOverlay', r.x, r.y, r.w, r.h, pal.background);
+      const overlay = newFrame(root, 'browseOverlay', r.x, r.y, r.w, r.h,
+                               pal.background);
       overlay.strokes = [solid(pal.separator)];
       for (const child of section.children) {
         const cr = child.rect;
         if (child.id === 'browseCategories') {
+          // Coluna de categorias (a ordem das capturas do Nexus).
           newRect(overlay, 'categories', cr.x, cr.y, cr.w, cr.h, pal.panel);
+          // O passo e' calculado pelo espaco disponivel: com 11 categorias
+          // a 22 px fixos, a ultima ficava cortada num rodape baixo.
+          const step = Math.max(14, Math.min(22,
+              (cr.h - 20) / Math.max(1, child.items.length)));
           child.items.forEach((label, i) => {
             newText(overlay, 'category', label, 11,
                     i === 0 ? pal.accent : pal.textSecondary, i === 0,
-                    cr.x + 16, cr.y + 14 + i * 22, cr.w - 28);
+                    cr.x + 16, cr.y + 14 + i * step, cr.w - 28);
           });
         } else {
+          // Tabela: breadcrumb, barra de acções, cabeçalhos, linhas.
           newRect(overlay, 'tracks', cr.x, cr.y, cr.w, cr.h, pal.background);
-          newText(overlay, 'breadcrumb', 'PLAYLIST  >  Stay Encore', 11,
-                  pal.textTertiary, false, cr.x + 16, cr.y + 10, cr.w - 32);
-          const rowH = (cr.h - 40) / child.rows;
+
+          newText(overlay, 'breadcrumb', child.breadcrumb || '', 12,
+                  pal.textSecondary, true, cr.x + 16, cr.y + 8, cr.w * 0.4);
+          newRect(overlay, 'sourceButton', cr.x + cr.w - 150, cr.y + 6, 60, 22,
+                  pal.panelRaised, 3);
+          newText(overlay, 'sourceText', child.source || 'USB1', 10,
+                  pal.textSecondary, false, cr.x + cr.w - 150, cr.y + 10, 60,
+                  'CENTER');
+          newRect(overlay, 'closeButton', cr.x + cr.w - 84, cr.y + 6, 68, 22,
+                  pal.panelRaised, 3);
+          newText(overlay, 'closeText', 'CLOSE', 10, pal.textSecondary, false,
+                  cr.x + cr.w - 84, cr.y + 10, 68, 'CENTER');
+
+          // Barra de acções, como nas capturas.
+          const acts = child.actions || [];
+          let ax = cr.x + 16;
+          acts.forEach((a) => {
+            const aw = a.length * 6.6 + 24;
+            newRect(overlay, 'action', ax, cr.y + 34, aw, 22, pal.panelRaised, 3);
+            newText(overlay, 'actionText', a, 9, pal.textSecondary, false,
+                    ax, cr.y + 39, aw, 'CENTER');
+            ax += aw + 8;
+          });
+
+          // Cabecalhos das colunas.
+          const cols = child.columns || [];
+          const colW = (cr.w - 32) / Math.max(1, cols.length);
+          cols.forEach((c, i) => {
+            newText(overlay, 'column', c, 9, pal.textTertiary, true,
+                    cr.x + 16 + i * colW, cr.y + 62, colW - 6, 'LEFT');
+          });
+
+          // Linhas: preview, campos, rating em estrelas, botoes 1 e 2.
+          const rowH = (cr.h - 96) / child.rows;
           for (let i = 0; i < child.rows; i++) {
-            const y = cr.y + 36 + i * rowH;
+            const y = cr.y + 78 + i * rowH;
             if (i % 2 === 0) {
               newRect(overlay, 'rowBg', cr.x, y, cr.w, rowH, pal.panel);
             }
-            newText(overlay, 'rowTitle', 'Track ' + (i + 1), 12, pal.textPrimary, false,
-                    cr.x + 18, y + rowH / 2 - 8, cr.w * 0.5);
-            newText(overlay, 'rowKey', '8A', 11, pal.key || '#A63031', false,
-                    cr.x + cr.w - 150, y + rowH / 2 - 8, 40, 'RIGHT');
-            newText(overlay, 'rowBpm', '128', 11, pal.textSecondary, false,
-                    cr.x + cr.w - 100, y + rowH / 2 - 8, 40, 'RIGHT');
-            newText(overlay, 'rowTime', '05:12', 11, pal.textSecondary, false,
-                    cr.x + cr.w - 52, y + rowH / 2 - 8, 40, 'RIGHT');
+            newEllipse(overlay, 'previewDot', cr.x + 18, y + rowH / 2 - 4, 8,
+                       pal.accent);
+            newText(overlay, 'rowTitle', 'Track ' + (i + 1), 11,
+                    pal.textPrimary, false, cr.x + 34, y + rowH / 2 - 7,
+                    colW - 12);
+            newText(overlay, 'rowArtist', 'Artist ' + (i + 1), 11,
+                    pal.textSecondary, false, cr.x + 16 + colW, y + rowH / 2 - 7,
+                    colW - 6);
+            newText(overlay, 'rowKey', '8A', 11, pal.textSecondary, false,
+                    cr.x + 16 + colW * 3, y + rowH / 2 - 7, colW - 6);
+            newText(overlay, 'rowBpm', '128.0', 11, pal.active, false,
+                    cr.x + 16 + colW * 4, y + rowH / 2 - 7, colW - 6);
+            newText(overlay, 'rowTime', '3:40', 11, pal.textSecondary, false,
+                    cr.x + 16 + colW * 5, y + rowH / 2 - 7, colW - 6);
+            // Rating em estrelas.
+            for (let s = 0; s < 5; s++) {
+              newText(overlay, 'rating', s < 4 ? '\u2605' : '\u2606', 9,
+                      pal.active, false, cr.x + 16 + colW * 6 + s * 12,
+                      y + rowH / 2 - 7, 12);
+            }
+            // Botoes de acao no fim da linha: play, +TAG, 1, 2.
+            newRect(overlay, 'rowAction', cr.x + cr.w - 132, y + rowH / 2 - 8,
+                    26, 16, pal.panelRaised, 2);
+            newText(overlay, 'rowActionText', '\u25B6', 8, pal.textSecondary,
+                    false, cr.x + cr.w - 132, y + rowH / 2 - 7, 26, 'CENTER');
+            newText(overlay, 'rowTag', '+TAG', 8, pal.textSecondary, false,
+                    cr.x + cr.w - 104, y + rowH / 2 - 7, 34, 'CENTER');
+            newRect(overlay, 'rowLoad1', cr.x + cr.w - 64, y + rowH / 2 - 8,
+                    26, 16, pal.panelRaised, 2);
+            newText(overlay, 'rowLoad1Text', '1', 9, pal.textSecondary, false,
+                    cr.x + cr.w - 64, y + rowH / 2 - 7, 26, 'CENTER');
+            newRect(overlay, 'rowLoad2', cr.x + cr.w - 34, y + rowH / 2 - 8,
+                    26, 16, pal.panelRaised, 2);
+            newText(overlay, 'rowLoad2Text', '2', 9, pal.textSecondary, false,
+                    cr.x + cr.w - 34, y + rowH / 2 - 7, 26, 'CENTER');
           }
         }
       }

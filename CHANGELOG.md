@@ -19,23 +19,34 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   deixam de existir em duplicidade entre o Figma e o C++.
   `--print-summary` imprime a geometria calculada sem escrever ficheiros.
   Documentado em `docs/DOCUMENTACAO_LAYOUT_UI.md` §0.1.
-- **Anatomia v2 do modo Compact, medida no Nexus DJ.** Da barra de topo ao
-  rodapé: pílula do hardware ligado e modos `DECKS/MIXER/PADS` na barra;
-  sub-barra de estado (`REMAIN`/`VINYL`/`MASTER TEMPO`); bloco de info à
-  esquerda de cada big waveform (`DECK n`, source, key, compassos); coluna
-  `BEAT FX`/`COLOR FX` à direita; faixa de efeitos com o knob de nível; linha
-  divisória a cheio; e rodapé com dois decks lado a lado (número em círculo,
-  título, key, artista, `TRACK`/`QUANTIZE`/`HOT CUE`/`AUTO CUE`, `REMAIN`
-  grande, `TEMPO %`, BPM, mini waveform com marcadores A–F e barra de
-  espectro colorida).
+- **Anatomia v2 do modo Compact, transcrita do Nexus DJ.** Das 8 capturas
+  oficiais (`nexusdjapp.com/assets/`) e da homepage: barra de topo com
+  `SOURCE`/`BROWSE`/`TAG LIST`/`PLAYLIST`/`SEARCH`/`MENU`, pílula do hardware
+  ligado e modos `DECKS`/`MIXER`/`PADS`, relógio e `INFO`; sub-barra de
+  estado (`REMAIN` com barra de progresso, `VINYL 1`/`VINYL 2`); duas big
+  waveforms empilhadas com bloco de info à esquerda (`DECK n`, source, key,
+  compassos) e playhead fixo a ~1/3; coluna da direita (`BEAT FX`,
+  `COLOR FX`, `CH SELECT`, `FX LEVEL`, `BPM`, `TIME`, `BEAT`, `ZOOM`, `GRID`);
+  faixa de efeitos com Beat FX (7 nomes), Color FX (6 nomes) e X-PAD de
+  1/16 a 4; linha divisória a cheio; rodapé com dois decks lado a lado
+  (número em círculo, título, key, artista, `TRACK`/`CONTINUE`/`QUANTIZE`/
+  `A.HOT CUE`/`AUTO CUE`, `REMAIN` grande, `TEMPO %`, BPM, mini waveform com
+  marcadores A–F e barra de espectro). O browse entra como overlay sobre o
+  rodapé, com as colunas e acções das capturas (`BACK`, `+ TODAS NA TAG
+  LIST`, `CARREGAR 1ª NO DECK LIVRE`, rating em estrelas, botões `1`/`2`).
 
 ### Decisões
 
-- **O X-Pad não entra no modo Compact.** O X-Pad do RX3 é uma superfície
-  *touch no ecrã* ("touch or slide your finger on X-PAD"), razão pela qual o
-  Nexus o herdou. O DDJ-400 não tem touch em lado nenhum — o X-Pad seria
-  decoração. A faixa FX passa a mostrar o efeito seleccionado e o knob de
-  nível, que o DDJ-400 tem.
+- **O X-Pad ENTRA no modo Compact.** O X-Pad do RX3 é uma superfície *touch no
+  ecrã* ("touch or slide your finger on X-PAD"), e o Nexus herdou-o por
+  correr num ecrã touch. O ecrã do Compact vive no PC/tablet, logo também
+  pode ser touch — é isso que dá ao DDJ-400 o poder que o RX3 tem
+  nativamente. A faixa de efeitos traz o X-PAD de 1/16 a 4 batidas.
+- **Plugin local do Figma Desktop (`tools/figma_plugin/`).** O MCP do Figma
+  tem um teto de 20 chamadas/mês no assento `View` do plano Starter. O
+  plugin local não passa pelo MCP, não usa a rede e é idempotente. Gerado por
+  `python3 tools/figma_layout_generator.py --figma-plugin`; a spec fica
+  embutida porque o Figma Desktop não lê o disco do gerador.
 - **Especificação por dicts, não posicional.** O encoding posicional obrigava
   a duplicar posições com placeholders e causou dois bugs silenciosos (um
   campo a cair na posição de outro). Com objectos, um campo novo não pode

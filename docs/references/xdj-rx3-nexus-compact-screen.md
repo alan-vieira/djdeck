@@ -295,31 +295,41 @@ manuais.
 ## 9. O que o DDJ-400 não tem (restrições duras do hardware)
 
 Estas peças aparecem no RX3 e no Nexus, mas **não existem no DDJ-400**
-segundo os manuais [1][14]. Nãoentram no modo Compact — nem como
-desenho, nem como controlo:
+segundo os manuais [1][14]:
 
 | Peça | RX3 / Nexus | DDJ-400 |
 |---|---|---|
-| X-Pad (divisões 1/16–4) | sim [11][8] | **não** [1][14] |
-| Beat FX Bank + X-Pad | sim [11] | **não** — só o knob de nível e a selecção |
-| Display / touchscreen | sim [11] | **não** — a tela vive no computador |
+| Display / touchscreen | sim [11] | **não** [1][14] — a tela vive no computador |
 | Channel fader / crossfader na tela | sim [8] | o mixer é físico [14] |
+| Performance Pads | sim [11] | **sim** [14] — Hot Cue / Beat Loop / Pad FX |
+| Knobs de FX (trim/EQ/filter, nível) | sim | **sim** [14] |
+| X-Pad (superfície touch) | sim [11][8] | não no painel — **entra no ecrã do Compact** (§9.1) |
 
 O DDJ-400 **tem** knobs de FX (trim/EQ/filter do canal e o knob de nível do
-Beat FX) [14], portanto a faixa FX do Compact mostra o efeito seleccionado e
-o nível — é informação que a control produz mas não exibe.
+Beat FX) e **tem** Performance Pads[14]. O que lhe falta é o ecrã — e é
+justamente o ecrã do Compact que o substitui.
 
-### 9.1 Porque é que o X-PAD fica de fora
+### 9.1 Porquê que o X-PAD entra no Compact
 
 O X-PAD do RX3 é uma **superfície touch no ecrã**: o manual diz "Touch to
 turn an effect on and off. You can adjust the time and quantitative
 parameters when you touch or slide your finger on X-PAD"[11], e há uma
 secção "X-Pad status" que mostra a posição do dedo no pad. É por isso que o
-RX3 o tem e o Nexus o herdou — o Nexus corre num ecrá touch.
+RX3 o tem e o Nexus o herdou — o Nexus corre num ecrã touch (Android)[8].
 
-O DDJ-400 não tem touch em lado nenhum: o X-PAD seria um rectângulo
-decorativo que nenhum dedo alcança. O que a control produz é a **selecção do
-efeito** e o **nível**, pelo knob — e é isso que a faixa FX mostra.
+O DDJ-400 não tem ecrã nenhum[14], mas o ecrã do Compact vive no **PC ou
+tablet**, e um tablet é touch. O X-PAD é, por isso, a forma de **dar ao
+DDJ-400 uma capacidade que o seu painel físico não tem**: um X-PAD de verdade,
+em vez de um rodapé de botões.
+
+A distinção que importa: o X-PAD não é um controlo do DDJ-400, é uma
+capacidade do **ecrã**. O que o DDJ-400 tem é o knob de nível e a selecção
+do efeito — e o ecrã mostra o efeito activo, o nível, e o X-PAD para o
+ajuste fino por toque.
+
+A lista de efeitos segue a homepage do Nexus[8]: Beat FX tem Flanger, Phaser,
+Roll, Triple Roll, Helix, Mobius e Delay; Color FX tem Space, Dub Echo,
+Crush, Sweep, Noise e Filter; o X-Pad vai de 1/16 a 4 batidas.
 
 ## 10. Decisões fechadas eIncremento restante
 

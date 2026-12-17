@@ -63,46 +63,90 @@ FULL_TREE_W = 249          # arvore da biblioteca
 FULL_TREE_W_NARROW = 200   # abaixo de TREE_W_THRESHOLD
 FULL_TREE_W_THRESHOLD = 1200
 
-# Geometria canonica do modo Compact (decidida pelo utilizador).
-COMPACT_BAR_H = 44
-COMPACT_STATUS_H = 28        # sub-barra de estado (REMAIN / MASTER TEMPO)
-COMPACT_DECK_REGION_FRAC = 0.40   # a faixa de baixo (decks + browse)
-COMPACT_HEADER_H = 44
-COMPACT_WAVE_BARS = 26
-COMPACT_BROWSE_ROWS = 9
-COMPACT_CATEGORY_W = 190          # coluna de categorias do browse
+# ---------------------------------------------------------------------------
+# Anatomia do modo Compact — transcrita das telas do Nexus DJ.
+#
+# Fontes: as 8 capturas oficiais em nexusdjapp.com/assets/ (1600x1000 e
+# 1920x1200) e a homepage, que descreve o produto. As medidas abaixo sao
+# fraccoes medidas nas capturas, nao estimadas a olho.
+#
+# O ecrã do Compact vive no PC/tablet, logo PODE ser touch — e o Nexus
+# tambem corre num ecrã touch. Por isso o X-PAD (superficie touch de FX)
+# entra no Compact: e' o que da ao DDJ-400 o poder que o RX3 tem nativamente.
+# ---------------------------------------------------------------------------
 
-# --- Anatomia Compact v2, medida no screenshot do Nexus DJ (1920x1200) ------
-# Fraccoes de altura medidas, aplicadas ao canvas do djdeck.
+COMPACT_BAR_H = 44
+COMPACT_STATUS_H = 28        # sub-barra de estado (REMAIN / VINYL / relogio)
+COMPACT_HEADER_H = 44
+COMPACT_CATEGORY_W = 190          # coluna de categorias do browse
+COMPACT_BROWSE_ROWS = 9
+
+# Fraccoes de altura medidas nas capturas do Nexus.
 NEXUS_TOPBAR_FRAC = 64 / 1200        # barra de navegacao
 NEXUS_STATUS_FRAC = 61 / 1200        # sub-barra de estado
 NEXUS_WAVES_FRAC = 604 / 1200        # as duas big waveforms empilhadas
-NEXUS_FXBAND_FRAC = 85 / 1200       # faixa BEAT FX / COLOR FX
+NEXUS_FXBAND_FRAC = 85 / 1200        # faixa de efeitos com o X-PAD
+NEXUS_FOOTER_FRAC = 300 / 1200       # rodape com os dois decks
 NEXUS_INFOBLOCK_W = 234 / 1920       # bloco de info a esquerda de cada waveform
 NEXUS_FXCOL_W = 244 / 1920           # coluna de FX a direita
 
-# Categorias do browse no estilo XDJ/CDJ.
-BROWSE_CATEGORIES = ["PLAYLIST", "TRACK", "ARTIST", "ALBUM", "GENRE", "KEY",
-                     "BPM", "RATING", "COLOR", "HISTORY", "FOLDER"]
-LIBRARY_TREE = ["Collection", "Playlists", "Explorer", "Devices", "Histories",
-                "Recordings"]
-LIBRARY_COLUMNS = ["Title / Artist", "Album", "Genre", "Rating", "Duration"]
+# --- vocabulario do Nexus --------------------------------------------------
+# Navegacao da barra de topo, pela ordem das capturas.
+NEXUS_NAV = ["SOURCE", "BROWSE", "TAG LIST", "PLAYLIST", "SEARCH", "MENU"]
+NEXUS_VIEW_MODES = ["DECKS", "MIXER", "PADS"]
+
+# Colunas da tabela do browse, pela ordem das capturas.
+NEXUS_BROWSE_COLUMNS = ["TRACK", "ARTIST", "ALBUM", "KEY", "BPM", "TIME",
+                         "RATING"]
+# Categorias do browse: a homepage lista "Playlist, artist, album, genre,
+# key, BPM, color, history and folders, plus Tag List and search"; as
+# capturas mostram a ordem exacta da coluna.
+NEXUS_BROWSE_CATEGORIES = ["PLAYLIST", "ARTIST", "ALBUM", "TRACK", "GENRE",
+                            "KEY", "BPM", "RATING", "COLOR", "HISTORY", "FOLDER"]
+NEXUS_BROWSE_ACTIONS = ["BACK", "+ TODAS NA TAG LIST", "CARREGAR 1ª NO DECK LIVRE"]
+
+# Beat FX (7 nomes na homepage) e Color FX (6 nomes na homepage).
+NEXUS_BEAT_FX = ["FLANGER", "PHASER", "ROLL", "TRIPLE ROLL", "HELIX",
+                 "MOBIUS", "DELAY"]
+NEXUS_COLOR_FX = ["SPACE", "DUB ECHO", "CRUSH", "SWEEP", "NOISE", "FILTER"]
+# Divisoes do X-PAD: de 1/16 a 4 batidas (homepage).
+NEXUS_XPAD_DIVS = ["1/16", "1/8", "1/4", "1/2", "3/4", "1", "2", "4"]
+
+# Coluna da direita (capturas de decks e de efeitos).
+NEXUS_FXCOL = [
+    {"label": "BEAT FX", "value": "DELAY", "active": True},
+    {"label": "COLOR FX", "value": "FILTER", "active": True},
+    {"label": "CH SELECT", "value": "MASTER"},
+    {"label": "FX LEVEL", "value": "50%"},
+    {"label": "BPM", "value": "132.0"},
+    {"label": "TIME", "value": "57 msec"},
+    {"label": "BEAT", "value": "1/8 BEAT"},
+    {"label": "ZOOM", "value": "-  +"},
+    {"label": "GRID", "value": ""},
+]
+
+# Rodape: os dois decks lado a lado.
+NEXUS_FOOTER_FIELDS = ["TRACK", "CONTINUE", "QUANTIZE", "A.HOT CUE", "AUTO CUE"]
+
+# Marcadores de cue A-F na mini waveform, com as cores medidas.
+NEXUS_CUE_COLOURS = ["#E51E1F", "#3499BF", "#2E841C", "#625B34", "#6A609C",
+                     "#E5641E"]
 
 # Metadados por deck usados nos cabecalhos. Cada deck tem a SUA faixa —
 # o mock do Deck 2 tem de mostrar uma faixa diferente do Deck 1.
 DECK_TRACKS = {
     "deck1": {"title": "Too Hot For Drumstep", "artist": "Wondawulf",
-              "bpm": "128.00", "key": "8A", "time": "-03:42",
-              "source": "USB1", "bars": "147.3 BARS", "trackNo": "21",
-              "status": "CONTINUE"},
+              "bpm": "132.0", "key": "8A", "remain": "04:55.334",
+              "tempo": "+1.54%", "source": "USB1", "bars": "159.4 BARS",
+              "trackNo": "21", "status": "CONTINUE", "master": True},
     "deck2": {"title": "On My Knees (MEDUN Remix)", "artist": "MEDUN, Schwartz",
-              "bpm": "126.00", "key": "11A", "time": "-05:08",
-              "source": "USB1", "bars": "127.4 BARS", "trackNo": "05",
-              "status": "CONTINUE"},
+              "bpm": "130.0", "key": "11A", "remain": "03:56.284",
+              "tempo": "0.00%", "source": "USB1", "bars": "127.4 BARS",
+              "trackNo": "05", "status": "CONTINUE", "master": False},
 }
 
-# O modo Compact segue a linguagem visual do Nexus DJ (valores medidos na
-# captura, nao estimados). O modo Full mantem a paleta do djdeck/Rekordbox.
+# O modo Compact segue a linguagem visual do Nexus DJ (valores medidos nas
+# capturas, nao estimados). O modo Full mantem a paleta do djdeck/Rekordbox.
 NEXUS_COLOURS = {
     "background": "#09090B",
     "panel": "#181818",
@@ -118,30 +162,28 @@ NEXUS_COLOURS = {
     "wave": "#F1E4CD",
     "waveLow": "#D70F0C",
     "playhead": "#E51E1F",
-    "cueA": "#E51E1F",
-    "cueB": "#3499BF",
-    "cueC": "#2E841C",
-    "cueD": "#625B34",
-    "cueE": "#6A609C",
-    "cueF": "#E5641E",
-}
-
-# EfeitosMostrados na faixa FX do Compact. A lista segue a ordem do Nexus,
-# mas o X-PAD NAO entra: o DDJ-400 nao tem X-Pad (e' peca do RX3/Nexus).
-NEXUS_FX_EFFECTS = ["SPACE", "DUB ECHO", "CRUSH", "SWEEP", "NOISE", "FILTER",
-                    "SMART"]
-NEXUS_MODES = ["DECKS", "MIXER", "PADS"]
-
-# Painel que o DDJ-400 tem de verdade, na ordem da controladora:
-# selecao de canal + o knob unico de nivel. Sem X-Pad.
-DDJ400_FX_PANEL = {
-    "beatFxKnob": "FX LEVEL",      # knob unico de nivel
-    "channelFx": ["FILTER", "NOISE"],  # botoes de Color FX do canal
+    "hardware": "#3E9B5F",
+    # Chaves que o renderer usa em ambos os modos; a paleta Nexus tem de as
+    # ter todas, ou um `pal.<chave>` devolve undefined e o rectangulo sai
+    # sem preenchimento (sem erro visivel — so um no que nao aparece).
+    "key": "#CCCCCC",
+    "cue": "#E51E1F",
+    "loop": "#E5641E",
+    "wave1": "#F1E4CD",
+    "wave2": "#F1E4CD",
+    "selection": "#052E64",
 }
 
 # Paleta (mesma do Source/layout.json — ver docs/DOCUMENTACAO_LAYOUT_UI.md §1).
 COLOURS = {
     "background": "#191919",
+    # Chaves que o renderer usa no modo Full; a paleta Nexus tem de ter as
+    # mesmas, para nenhum `pal.<chave>` devolver undefined.
+    "active": "#007DE1",
+    "divider": "#EFEFEF",
+    "hardware": "#3E9B5F",
+    "playhead": "#E51E1F",
+    "wave": "#007DE1",
     "panel": "#1A1A1A",
     "panelRaised": "#282828",
     "canvas": "#000000",
@@ -291,44 +333,43 @@ def full_layout(width: int, height: int) -> Screen:
 
 
 def compact_layout(width: int, height: int, state: str = "performance") -> Screen:
-    """Layout Compact v2 — anatomia do Nexus DJ.
+    """Layout Compact — anatomia integral do Nexus DJ.
 
-    Medido na captura do Nexus (1920x1200) e reescalado para o canvas do
-    djdeck. Cima para baixo:
+    Transcrita das capturas oficiais do Nexus. De cima para baixo:
 
-        1. barra de navegacao (logo, SOURCE/BROWSE/TAG LIST/PLAYLIST/SEARCH,
-           pílula do hardware ligado, modos DECKS/MIXER/PADS, relógio);
-        2. sub-barra de estado (REMAIN, VINYL, MASTER TEMPO);
-        3. as duas big waveforms empilhadas, cada uma com o bloco de info
-           do deck à esquerda (DECK n, source, key, bars) e a coluna de FX
-           à direita;
-        4. faixa BEAT FX / COLOR FX com as opcoes de efeito e o knob de nivel
-           (sem X-PAD: o DDJ-400 nao tem X-Pad);
-        5. linha divisoria a cheio;
-        6. rodape com os dois decks lado a lado: cabecalho com numero em
-           circulo, titulo, key, artista, TRACK/QUANTIZE/HOT CUE/AUTO CUE,
-           REMAIN grande, TEMPO %, BPM, e a mini waveform com marcadores
-           de cue coloridos e a barra de espectro por baixo.
+        1. barra de navegacao (logo, SOURCE/BROWSE/TAG LIST/PLAYLIST/SEARCH/
+           MENU, pilula do hardware ligado, modos DECKS/MIXER/PADS);
+        2. sub-barra de estado (REMAIN com barra de progresso, VINYL 1/VINYL 2,
+           relogio, INFO);
+        3. as duas big waveforms empilhadas, cada uma com o bloco de info do
+           deck a esquerda (DECK n, source, key, compassos) e o playhead fixo
+           a ~1/3;
+        4. coluna da direita (BEAT FX, COLOR FX, CH SELECT, FX LEVEL, BPM,
+           TIME, BEAT, ZOOM, GRID);
+        5. faixa de efeitos: selecao de Beat FX / Color FX a esquerda e o
+           X-PAD (1/16..4) a direita — superficie touch, como no Nexus;
+        6. linha divisoria a cheio;
+        7. rodape com os dois decks lado a lado: numero em circulo, titulo,
+           key, artista, TRACK/CONTINUE/QUANTIZE/A.HOT CUE/AUTO CUE, REMAIN
+           grande, TEMPO %, BPM, mini waveform com marcadores A-F e barra de
+           espectro colorida.
 
-    O browse entra como overlay sobre o rodape (a zona 6), mantendo as
-    big waveforms visiveis.
+    O browse entra como overlay sobre o rodape (a zona 7), mantendo as big
+    waveforms visiveis.
     """
     scale = compute_scale(width, height)
 
-    # Alturas derivadas das fraccoes medidas no Nexus.
+    # Alturas derivadas das fraccoes medidas nas capturas do Nexus.
     topbar_h = max(36, round(height * NEXUS_TOPBAR_FRAC * scale))
     status_h = max(22, round(height * NEXUS_STATUS_FRAC * scale))
     fxband_h = max(56, round(height * NEXUS_FXBAND_FRAC * scale))
-
-    # O rodape leva o que sobra depois das ondas e da faixa FX.
-    waves_h = round(height * NEXUS_WAVES_FRAC * scale)
-    footer_h = height - topbar_h - status_h - waves_h - fxband_h
-    footer_h = max(150, footer_h)
-
-    # Reparte a altura excedente entre ondas e rodape.
-    overflow = (topbar_h + status_h + waves_h + fxband_h + footer_h) - height
-    if overflow > 0:
-        waves_h = max(120, waves_h - overflow)
+    footer_h = max(150, round(height * NEXUS_FOOTER_FRAC * scale))
+    waves_h = height - topbar_h - status_h - fxband_h - footer_h
+    if waves_h < 120:
+        # A 1024x600 as fraccoes nao cabem: encolhe as ondas, que sao a
+        # regiao elástica (os controlos mantem o tamanho).
+        waves_h = 120
+        footer_h = height - topbar_h - status_h - fxband_h - waves_h
 
     bw_h = waves_h / 2
     waves_top = topbar_h + status_h
@@ -349,11 +390,12 @@ def compact_layout(width: int, height: int, state: str = "performance") -> Scree
         children=[
             {"label": "SOURCE"}, {"label": "BROWSE"}, {"label": "TAG LIST"},
             {"label": "PLAYLIST"}, {"label": "SEARCH"},
-            {"label": "INFO", "active": True},
+            {"label": "MENU"},
             {"brand": True},
             {"hardware": "ALPHATHETA CORPORATION  DDJ-400"},
-            {"viewModes": NEXUS_MODES},
+            {"viewModes": NEXUS_VIEW_MODES},
             {"clock": "00:00:00"},
+            {"info": True},
         ],
     ))
 
@@ -363,9 +405,9 @@ def compact_layout(width: int, height: int, state: str = "performance") -> Scree
         rect=Rect(0, topbar_h, width, status_h),
         kind="status",
         children=[
-            {"label": "REMAIN", "value": "00:04:32", "progress": 0.62},
-            {"label": "VINYL", "value": "OFF"},
-            {"label": "MASTER TEMPO", "value": "ON"},
+            {"label": "REMAIN", "value": "00:04:55", "progress": 0.62},
+            {"label": "VINYL", "value": "VINYL 1", "toggle": True},
+            {"label": "VINYL", "value": "VINYL 2", "toggle": True},
         ],
     ))
 
@@ -391,32 +433,32 @@ def compact_layout(width: int, height: int, state: str = "performance") -> Scree
         ],
     ))
 
-    # Coluna de FX a direita das waveforms (medida no Nexus).
+    # 4. Coluna da direita (BEAT FX / COLOR FX / CH SELECT / BPM / ZOOM ...) ---
     sections.append(Section(
         id="fxcolumn",
         rect=Rect(width - fxcol_w, waves_top, fxcol_w, waves_h),
         kind="fxcolumn",
-        children=[
-            {"label": "BEAT FX", "value": "DELAY", "active": True},
-            {"label": "COLOR FX", "value": "FILTER", "active": True},
-            {"label": "MASTER", "value": "130.0"},
-        ],
+        children=list(NEXUS_FXCOL),
     ))
 
-    # 4. Faixa BEAT FX / COLOR FX --------------------------------------------
-    # Mostra o efeito selecionado e o knob de nivel. O X-PAD nao entra: o
-    # DDJ-400 nao tem X-Pad — seria peca de RX3 que a controladora nao tem.
+    # 5. Faixa de efeitos com o X-PAD -----------------------------------------
+    # O X-PAD e' superficie TOUCH: e' o que da ao DDJ-400 o poder que o RX3
+    # tem nativamente. O ecra do Compact vive no PC/tablet, logo pode ser
+    # touch — exactamente como o Android onde corre o Nexus.
     sections.append(Section(
         id="fxband",
         rect=Rect(0, fxband_top, width, fxband_h),
         kind="fxband",
         children=[
-            {"effects": NEXUS_FX_EFFECTS, "active": "FILTER",
-             "knob": DDJ400_FX_PANEL["beatFxKnob"], "knobValue": "62"},
+            {"effects": NEXUS_COLOR_FX, "active": "FILTER",
+             "title": "COLOR FX"},
+            {"beatFx": NEXUS_BEAT_FX, "active": "TRIPLE ROLL",
+             "title": "BEAT FX"},
+            {"divisions": NEXUS_XPAD_DIVS, "active": "1/8"},
         ],
     ))
 
-    # 5. Rodape com os dois decks ---------------------------------------------
+    # 6. Rodape com os dois decks ---------------------------------------------
     deck_w = width / 2
     sections.append(Section(
         id="deckfooter",
@@ -440,11 +482,15 @@ def compact_layout(width: int, height: int, state: str = "performance") -> Scree
                 # Coords RELATIVAS ao frame do overlay.
                 {"id": "browseCategories",
                  "rect": Rect(0, 0, COMPACT_CATEGORY_W, footer_h).as_dict(),
-                 "items": BROWSE_CATEGORIES},
+                 "items": NEXUS_BROWSE_CATEGORIES},
                 {"id": "browseTracks",
                  "rect": Rect(COMPACT_CATEGORY_W, 0,
                               width - COMPACT_CATEGORY_W, footer_h).as_dict(),
-                 "rows": COMPACT_BROWSE_ROWS},
+                 "rows": COMPACT_BROWSE_ROWS,
+                 "columns": NEXUS_BROWSE_COLUMNS,
+                 "actions": NEXUS_BROWSE_ACTIONS,
+                 "breadcrumb": "PLAYLIST  >  Stay Encore",
+                 "source": "USB1"},
             ],
         ))
 
@@ -503,11 +549,29 @@ def layout_json_fragment() -> dict[str, Any]:
             },
             "compact": {
                 "barHeightPx": COMPACT_BAR_H,
-                "deckRegionFraction": COMPACT_DECK_REGION_FRAC,
+                "statusHeightPx": COMPACT_STATUS_H,
                 "headerHeightPx": COMPACT_HEADER_H,
                 "browseRows": COMPACT_BROWSE_ROWS,
-                "modebar": ["SOURCE", "BROWSE", "TAG LIST", "PLAYLIST",
-                            "SEARCH", "INFO"],
+                "categoryColumnWidthPx": COMPACT_CATEGORY_W,
+                # Fraccoes de altura medidas nas capturas do Nexus DJ.
+                "topbarHeightFraction": round(NEXUS_TOPBAR_FRAC, 6),
+                "statusHeightFraction": round(NEXUS_STATUS_FRAC, 6),
+                "wavesHeightFraction": round(NEXUS_WAVES_FRAC, 6),
+                "fxBandHeightFraction": round(NEXUS_FXBAND_FRAC, 6),
+                "footerHeightFraction": round(NEXUS_FOOTER_FRAC, 6),
+                # Larguras fixas, como fraccao da largura.
+                "infoBlockWidthFraction": round(NEXUS_INFOBLOCK_W, 6),
+                "fxColumnWidthFraction": round(NEXUS_FXCOL_W, 6),
+                "modebar": NEXUS_NAV,
+                "viewModes": NEXUS_VIEW_MODES,
+                "beatFx": NEXUS_BEAT_FX,
+                "colorFx": NEXUS_COLOR_FX,
+                "xpadDivisions": NEXUS_XPAD_DIVS,
+                "browseCategories": NEXUS_BROWSE_CATEGORIES,
+                "browseColumns": NEXUS_BROWSE_COLUMNS,
+                "browseActions": NEXUS_BROWSE_ACTIONS,
+                "fxColumn": [c["label"] for c in NEXUS_FXCOL],
+                "cueColours": NEXUS_CUE_COLOURS,
             },
         },
         "figmaFrames": [s.as_dict() for s in all_screens()],
@@ -545,6 +609,51 @@ def _spec_dicts() -> list[dict[str, Any]]:
     Com objectos, um campo novo nao pode deslocar outro.
     """
     return [s.as_dict() for s in all_screens()]
+
+
+PLUGIN_HEAD = """// Plugin local do Figma Desktop — gerado por tools/figma_layout_generator.py.
+//
+// NAO EDITAR A MAO. Para regenerar:
+//     python3 tools/figma_layout_generator.py --figma-plugin
+//
+// Como usar (Figma Desktop):
+//   1. Plugins > Development > Import plugin from manifest...
+//   2. Escolher tools/figma_plugin/manifest.json
+//   3. Abrir o ficheiro Figma alvo e correr o plugin (Ctrl+Alt+P / Cmd+Alt+P)
+//
+// O plugin cria a pagina "Responsivo + Compact" com os frames do modo Full
+// e do modo Compact. Nao usa a rede e nao depende do MCP — que tem um teto
+// de 20 chamadas/mes no assento View do plano Starter.
+//
+// A spec e' embutida no ficheiro porque o Figma Desktop nao le o disco do
+// gerador: o plugin tem de ser auto-contido.
+
+"""
+
+
+def emit_figma_plugin() -> str:
+    """Emite o plugin local (code.js) com a spec embutida.
+
+    O renderer vive em `figma_layout_renderer.js` e usa `await` de topo, que
+    o runtime de plugin aceita mas o `node --check` nao — por isso vai
+    envolvido numa IIFE assincrona.
+
+    A spec e' embutida porque o Figma Desktop nao le o disco do gerador: o
+    plugin tem de ser auto-contido.
+    """
+    raw = json.dumps(_spec_dicts(), separators=(",", ":"), ensure_ascii=False)
+    if "'" in raw:
+        raise ValueError("O spec contem aspas simples; JSON.parse('...') nao serve.")
+    renderer = _load_renderer().rstrip("\n")
+    renderer = renderer.replace("__SPEC__", "JSON.parse('" + raw + "')")
+    renderer = renderer.replace("__COLOURS__", "JSON.parse('" +
+                                json.dumps(COLOURS, separators=(",", ":")) + "')")
+    renderer = renderer.replace("__NEXUS_COLOURS__", "JSON.parse('" +
+                                json.dumps(NEXUS_COLOURS, separators=(",", ":")) + "')")
+    # O runtime do Figma executa o ficheiro como o CORPO de uma funcao
+    # assincrona: o `await` de topo e o `return` final sao validos. Nao
+    # embrulhar numa IIFE — isso faria o `return` de topo ser invalido.
+    return PLUGIN_HEAD + renderer
 
 
 def emit_figma_js() -> str:
@@ -585,6 +694,8 @@ def main() -> None:
                     help="emite o fragmento JSON para Source/layout.json")
     ap.add_argument("--print-summary", action="store_true",
                     help="imprime a geometria calculada")
+    ap.add_argument("--figma-plugin", action="store_true",
+                    help="emite o plugin local do Figma Desktop (code.js)")
     args = ap.parse_args()
 
     if args.figma_js:
@@ -593,6 +704,8 @@ def main() -> None:
         print(json.dumps(layout_json_fragment(), indent=2, ensure_ascii=False))
     elif args.print_summary:
         print_summary()
+    elif args.figma_plugin:
+        print(emit_figma_plugin())
     else:
         ap.print_help()
 

@@ -1,0 +1,59 @@
+# Plugin local do Figma Desktop — gerador de layout do djdeck
+
+Este plugin cria a pagina **"Responsivo + Compact"** no ficheiro Figma com os
+cinco frames do gerador:
+
+| Frame | Modo | Estado |
+|---|---|---|
+| Full 1280x768 — responsivo | Full | performance |
+| Full 1024x600 — responsivo | Full | performance |
+| Compact 1452x813 — performance | Compact | performance |
+| Compact 1452x813 — browse | Compact | browse |
+| Compact 1024x600 — performance | Compact | performance |
+
+## Porquê um plugin e não o MCP
+
+O MCP do Figma tem um teto de **20 chamadas por mês** no assento `View` do
+plano Starter. O plugin local nao passa pelo MCP e nao tem limite. O plugin
+nao usa a rede.
+
+## Como usar
+
+1. Instalar/abrir o **Figma Desktop** (nao o Figma no browser).
+2. `Plugins > Development > Import plugin from manifest...`
+3. Escolher `tools/figma_plugin/manifest.json` deste repositorio.
+4. Abrir o ficheiro Figma alvo.
+5. Correr o plugin (`Ctrl+Alt+P` no Windows, `Cmd+Option+P` no macOS).
+
+O plugin e' **idempotente**: remove os frames anteriores com os mesmos nomes
+antes de criar os novos, por isso pode ser corrido varias vezes.
+
+## Regenerar
+
+`code.js` e' gerado — nao se edita a mao:
+
+```bash
+python3 tools/figma_layout_generator.py --figma-plugin > tools/figma_plugin/code.js
+```
+
+A spec fica embutida no `code.js` porque o Figma Desktop nao le o disco do
+gerador: o plugin tem de ser auto-contido.
+
+## Anatomia do modo Compact
+
+Transcrita das capturas oficiais do Nexus DJ (`nexusdjapp.com/assets/`):
+
+1. barra de navegacao (logo, SOURCE/BROWSE/TAG LIST/PLAYLIST/SEARCH/MENU,
+   pilula do hardware ligado, modos DECKS/MIXER/PADS, relogio, INFO);
+2. sub-barra de estado (REMAIN com barra de progresso, VINYL 1/VINYL 2);
+3. as duas big waveforms empilhadas, cada uma com o bloco de info do deck a
+   esquerda (DECK n, source, key, compassos) e o playhead fixo a ~1/3;
+4. coluna da direita (BEAT FX, COLOR FX, CH SELECT, FX LEVEL, BPM, TIME,
+   BEAT, ZOOM, GRID);
+5. faixa de efeitos: selecao de Beat FX / Color FX e o X-PAD (1/16..4) —
+   superficie touch, que da ao DDJ-400 o poder que o RX3 tem nativamente;
+6. linha divisoria a cheio;
+7. rodape com os dois decks lado a lado.
+
+O browse entra como overlay sobre o rodape (a zona 7), mantendo as big
+waveforms visiveis.
