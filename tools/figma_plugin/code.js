@@ -144,21 +144,42 @@ async function main() {
   }
 
   // Onda aproximada: barras com alturas pseudo-aleatorias (deterministicas).
+    // A waveform e' UM SVG com todas as barras, nao `bars` rects.
+  //
+  // Motivo (medido): com rects individuais o plugin criava ~2000 nos e cada
+  // propriedade e' um IPC para o renderer do Figma — a execucao passava de
+  // 90 segundos no Figma Desktop. Um SVG por waveform corta isso para ~25
+  // nos, e as barras continuam a ser vectores editaveis (nao raster).
   function drawWave(parent, x, y, w, h, colour, label, bars, pal) {
+    const gap = w / bars;
+    const bw = gap * 0.62;
     const band = h / 3;
+    let paths = '';
     for (let i = 0; i < bars; i++) {
-      const bw = (w / bars) * 0.62;
-      const bx = x + (i + 0.5) * (w / bars) - bw / 2;
       const seed = Math.sin((i + 1) * 12.9898) * 43758.5453;
       const frac = seed - Math.floor(seed);
       const bh = Math.max(2, band * (0.35 + frac * 0.9));
-      newRect(parent, 'wave', bx, y + h / 2 - bh / 2, bw, bh, colour, 1);
+      const bx = i * gap + (gap - bw) / 2;
+      const by = (h - bh) / 2;
+      paths += '<rect x="' + bx.toFixed(2) + '" y="' + by.toFixed(2) +
+               '" width="' + bw.toFixed(2) + '" height="' + bh.toFixed(2) +
+               '" rx="1" fill="' + colour + '"/>';
     }
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+                w.toFixed(2) + '" height="' + h.toFixed(2) +
+                '" viewBox="0 0 ' + w.toFixed(2) + ' ' + h.toFixed(2) + '">' +
+                paths + '</svg>';
+    const wave = figma.createNodeFromSvg(svg);
+    wave.name = 'wave';
+    parent.appendChild(wave);
+    wave.resize(w, h);
+    wave.x = x;
+    wave.y = y;
+    created.push(wave.id);
     if (label) {
       newText(parent, 'label', label, 12, pal.textSecondary, false, x + 12, y + 6, w - 24);
     }
   }
-
   // ---- construcao ---------------------------------------------------------
   const pages = figma.root.children;
   let page = pages.find((p) => p.name === 'Responsivo + Compact');

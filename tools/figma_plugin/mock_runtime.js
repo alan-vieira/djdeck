@@ -145,6 +145,18 @@ const figma = {
   createRectangle: () => new RectangleNode(),
   createEllipse: () => new EllipseNode(),
   createText: () => new TextNode(),
+  // createNodeFromSvg: o mock cria UM no com as dimensoes do SVG. E' o que
+  // o Figma faz em espaco de nos (um frame com os paths dentro), e e' o que
+  // interessa para a contagem.
+  createNodeFromSvg: (svg) => {
+    const wm = /width="([\d.]+)"/.exec(svg);
+    const hm = /height="([\d.]+)"/.exec(svg);
+    const f = new FrameNode();
+    f.name = 'svg';
+    f.width = wm ? parseFloat(wm[1]) : 0;
+    f.height = hm ? parseFloat(hm[1]) : 0;
+    return f;
+  },
   createPage: () => {
     const pg = new PageNode('untitled');
     pages.push(pg);
