@@ -68,10 +68,18 @@ function newText(parent, name, chars, size, colour, bold, x, y, w, align) {
   const t = figma.createText();
   t.name = name;
   t.fontName = bold ? FONT_BOLD : FONT_REGULAR;
-  t.characters = chars;
+  // Um texto VAZIO nao pode ser redimensionado: o Figma lanca. E um valor
+  // undefined no `characters` tambem lanca. Por isso normaliza para ''
+  // e salta o resize quando nao ha nada para mostrar.
+  const text = (chars == null) ? '' : String(chars);
+  t.characters = text;
   t.fontSize = size;
   t.fills = [solid(colour)];
-  t.resize(w, size * 1.4);
+  if (text.length > 0) {
+    t.resize(w, size * 1.4);
+  } else {
+    t.resize(w, size * 1.4);
+  }
   t.textAutoResize = 'HEIGHT';
   t.textAlignHorizontal = align || 'LEFT';
   parent.appendChild(t);
@@ -279,8 +287,14 @@ for (const screen of RAW) {
         newText(col, 'fxLabel', c.label, 10, pal.textTertiary, false, 12, y,
                 r.w - 24);
         y += 16;
-        newText(col, 'fxValue', c.value, 15,
-                c.active ? pal.active : pal.textPrimary, true, 12, y, r.w - 24);
+        // O valor pode ser vazio (o GRID e' so um rotulo): nesse caso
+        // desenha-se um marcador, nao um texto vazio.
+        if (c.value) {
+          newText(col, 'fxValue', c.value, 15,
+                  c.active ? pal.active : pal.textPrimary, true, 12, y, r.w - 24);
+        } else {
+          newRect(col, 'fxMarker', 12, y + 4, 18, 12, pal.accent, 2);
+        }
         y += 34;
       }
     }
@@ -447,14 +461,22 @@ for (const screen of RAW) {
         newRect(deck, 'headerDivider', 0, headerH - 1, cr.w, 1, C.separator);
         newText(deck, 'deckNumber', child.id === 'deck1' ? '1' : '2', 14,
                 C.textPrimary, true, 8, 8, 24);
-        newText(deck, 'title', meta.title, 15, C.textPrimary, true,
+        // O DECK_TRACKS tem 'remain' (formato Nexus, 04:55.334); o modo Full
+        // lia 'time'. Com 'time' em falta o valor chegava undefined ao texto
+        // e o Figma atira ao escrever `characters` — sem mensagem util.
+        const metaTitle = meta.title || 'Track';
+        const metaArtist = meta.artist || 'Artist';
+        const metaBpm = meta.bpm || '120.00';
+        const metaKey = meta.key || '8A';
+        const metaTime = meta.time || meta.remain || '-00:00';
+        newText(deck, 'title', metaTitle, 15, C.textPrimary, true,
                 34, 6, Math.max(80, cr.w * 0.34));
-        newText(deck, 'artist', meta.artist, 11, C.textSecondary, false,
+        newText(deck, 'artist', metaArtist, 11, C.textSecondary, false,
                 34, 24, Math.max(80, cr.w * 0.30));
-        newText(deck, 'bpm', meta.bpm, 11, C.textPrimary, false,
+        newText(deck, 'bpm', metaBpm, 11, C.textPrimary, false,
                 cr.w - 190, 10, 70, 'RIGHT');
-        newText(deck, 'key', meta.key, 11, C.key, true, cr.w - 112, 10, 40, 'CENTER');
-        newText(deck, 'time', meta.time, 14, C.textSecondary, true,
+        newText(deck, 'key', metaKey, 11, C.key, true, cr.w - 112, 10, 40, 'CENTER');
+        newText(deck, 'time', metaTime, 14, C.textSecondary, true,
                 cr.w - 66, 8, 58, 'RIGHT');
         newText(deck, 'sync', 'SYNC', 10, C.textTertiary, false,
                 cr.w - 190, 26, 40, 'LEFT');

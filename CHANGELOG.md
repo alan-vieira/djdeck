@@ -47,6 +47,11 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   plugin local não passa pelo MCP, não usa a rede e é idempotente. Gerado por
   `python3 tools/figma_layout_generator.py --figma-plugin`; a spec fica
   embutida porque o Figma Desktop não lê o disco do gerador.
+- **Mock do runtime do Figma (`tools/figma_plugin/mock_runtime.js`).**
+  Executa o `code.js` sem abrir o Figma e reproduz as restrições que o
+  Figma impõe — `characters = undefined` atira, `resize()` num texto sem
+  conteúdo atira, `textAutoResize = 'HEIGHT'` sem largura atira. Sai com
+  código 3 se algum texto ficar vazio.
 - **Especificação por dicts, não posicional.** O encoding posicional obrigava
   a duplicar posições com placeholders e causou dois bugs silenciosos (um
   campo a cair na posição de outro). Com objectos, um campo novo não pode
@@ -54,6 +59,12 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **O plugin atirava ao correr no Figma, por dois motivos de runtime.**
+  O `DECK_TRACKS` passou a ter `remain` (formato Nexus, `04:55.334`) e o
+  renderer do modo Full continuava a ler `meta.time` — o `undefined` chegava
+  ao `characters` de um texto e o Figma atirava. E o item `GRID` da coluna de
+  FX tem valor vazio, que o Figma recusa redimensionar. Ambos apanhados pelo
+  mock do runtime, não por revisão de código.
 - **Filhos de secção usavam coordenadas absolutas do canvas dentro de frames
   filhos.** A mini waveform dos decks desaparecia e a zona de browse aparecia
   vazia. Agora as coordenadas são relativas ao pai.

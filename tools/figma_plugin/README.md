@@ -28,6 +28,19 @@ nao usa a rede.
 O plugin e' **idempotente**: remove os frames anteriores com os mesmos nomes
 antes de criar os novos, por isso pode ser corrido varias vezes.
 
+## Verificar antes de correr
+
+O `code.js` tem restrições que o Figma impõe e que um `node --check` não
+vê (um texto vazio ou com `characters = undefined` atira em runtime). O
+mock do runtime executa o plugin sem abrir o Figma e reproduz essas
+restrições:
+
+```bash
+node tools/figma_plugin/mock_runtime.js tools/figma_plugin/code.js
+```
+
+Sai com código 3 se algum texto ficar vazio, e imprime os 5 frames criados.
+
 ## Regenerar
 
 `code.js` e' gerado — nao se edita a mao:
