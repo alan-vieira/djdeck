@@ -59,6 +59,39 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **O plugin atirava `SyntaxError: expecting ';'` no Figma Desktop, na linha
+  do `await figma.listAvailableFontsAsync()`.** A causa nao era sintaxe de
+  JSON nem espacos em chaves: era `await` NO TOPO do ficheiro. O sandbox do
+  Figma (QuickJS) corre o `code.js` como *script*, onde `await` nao e'
+  palavra reservada — o parser le `const available = await` e tropeca no
+  `figma` que se segue. O `node --check` passava porque o Node trata o
+  ficheiro como modulo ES, onde `await` de topo e' valido. Todo o codigo
+  passou a viver dentro de `async function main()`, e o mock do runtime
+  passou a correr o ficheiro no MESMO modo script — e' ele que apanha esta
+  classe de erro.
+- **O rodape do Compact era desenhado em cima das waveforms.** O rect do
+  filho da seccao `deckfooter` e' relativo (y=0) e o frame do deck e' filho
+  do root: faltava somar o offset da seccao (r.y=610). Medido no mock:
+  `deck1 y=0` em vez de `y=610`. O SVG de verificacao usava outra formula e
+  nao apanhou — o que motivou a regra de os dois renderers avançarem juntos.
+- **A coluna de FX transbordava para a faixa de efeitos a 1024x600.** O passo
+  era fixo (50px por item): a 1452x813 os 9 itens cabiam nos 468px, mas a
+  1024x600 a coluna tem 334px e os tres ultimos caiam fora, por cima do
+  X-PAD. O passo passou a ser proporcional a altura da coluna.
+- **Os grupos BEAT FX e COLOR FX sobrepunham-se a 1024x600.** A largura do
+  botao tinha um piso de 52px: o grupo de 7 botoes acabava em x=376 e o
+  seguinte comecava em 338 (`DELAY` batia em `SPACE`, medido no SVG). O piso
+  foi removido e a largura encolhe com o ecra.
+- **Os itens da barra de navegacao batiam nos modos de visualizacao a
+  1024x600.** A largura era fixa (104px): os seis itens ocupavam 624px e o
+  aglomerado da direita comeca em 392 (`MENU` batia em `DECKS`). Passou a ser
+  o espaco LIVRE entre a marca e o aglomerado, com tecto de 104.
+- **As linhas da tabela do browse colavam umas nas outras.** O pitch era
+  `(h-96)/9 = 11,9px` para texto de 11px (62 sobreposicoes medidas). O numero
+  de linhas passou a depender da altura, com pitch minimo de 18px.
+- **O titulo longo do deck batia na tonalidade.** `On My Knees (MEDUN Remix)`
+  transbordava a caixa e colidia com a key. Passa a ser truncado ao espaco
+  livre, que e' o que o Figma acabaria por fazer.
 - **O plugin atirava ao correr no Figma, por dois motivos de runtime.**
   O `DECK_TRACKS` passou a ter `remain` (formato Nexus, `04:55.334`) e o
   renderer do modo Full continuava a ler `meta.time` — o `undefined` chegava

@@ -30,6 +30,42 @@ antes de criar os novos, por isso pode ser corrido varias vezes.
 
 ## Verificar antes de correr
 
+Quatro portas, por esta ordem. A 3 e a 4 apanharam bugs reais que o Figma
+so mostraria um de cada vez:
+
+```bash
+# 1. Sintaxe, no MESMO modo que o Figma executa (script, nao modulo)
+node --check tools/figma_plugin/code.js
+
+# 2. Padroes que o QuickJS rejeita (??, ?., => ({...}))
+node tools/figma_plugin/check_quickjs.js tools/figma_plugin/code.js
+
+# 3. Execucao no mock do runtime — apanha o top-level await, o characters
+#    undefined, textos vazios e a geometria do rodape
+node tools/figma_plugin/mock_runtime.js tools/figma_plugin/code.js
+
+# 4. Geometria: renderiza o SVG e mede sobreposicoes respeitando a pintura
+node tools/figma_plugin/render_svg.js tools/figma_plugin/code.js /tmp/c.svg
+node tools/figma_plugin/check_overlap.js /tmp/c.svg
+```
+
+A porta 4 e' a que exige cuidado: o `render_svg.js` e' um SEGUNDO renderer,
+independente do que corre no Figma. Ja divergiu duas vezes, e nesses casos a
+verificacao passava enquanto o plugin desenhava outra coisa. REGRA: qualquer
+correccao de geometria em `figma_layout_renderer.js` tem de ser reflectida no
+`render_svg.js` na mesma leva.
+
+### O bug mais traicoeiro: top-level await
+
+O `node --check` passava o `code.js` e o Figma atirava
+`SyntaxError: expecting ';'` — porque o Node trata o ficheiro como modulo ES
+(onde `await` de topo e' valido) e o sandbox do Figma corre-o como script,
+onde `await` nao e' palavra reservada. A porta 3 reproduz o modo script e
+apanha-o. Por isso todo o codigo do plugin vive dentro de `async function
+main()`.
+
+## Regenerar
+
 O `code.js` tem restrições que o Figma impõe e que um `node --check` não
 vê (um texto vazio ou com `characters = undefined` atira em runtime). O
 mock do runtime executa o plugin sem abrir o Figma e reproduz essas
