@@ -9,6 +9,30 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
+- **`Source/ResponsiveLayout.h` — o motor comum dos dois modos (etapa E1).**
+  Funções puras (sem estado, sem árvore de GUI), no padrão de
+  `DeckHeaderLayout.h`: `metricsFor()` dá a escala global, `full()` dá as
+  regiões do modo Full (waveforms, decks, mixer, biblioteca) e `compact()` dá
+  as do modo Compact (barra, sub-barra, ondas, coluna de FX, faixa de
+  efeitos, rodapé). Nenhuma geometria está escrita à mão: as regras vêm do
+  bloco `responsive` de `Source/layout.json` via `LayoutConfig.hpp`.
+  Gate em `tests/test_responsive_layout.cpp`: compara a geometria do motor
+  com a fixture `responsiveSpec` — a saída **exacta** do gerador nos seis
+  tamanhos de referência (Full 1452×813, 1280×768 e 1024×600; Compact
+  1452×813 performance e browse, e 1024×600). Se o motor divergir do gerador
+  num pixel, o teste falha. Um caso compara ainda o motor com os nós do
+  **canvas real do Figma** (`figmaNodes`), que é a forma mais forte do gate:
+  a geometria que o utilizador vê hoje.
+- **`MainComponent::resized()` delega ao motor.** A geometria dos decks, do
+  mixer e da biblioteca passa a vir de `responsive::full()` em vez das
+  constantes `figmaNodes` espalhadas pelo ficheiro. A mudança **não move um
+  pixel**: o layout é calculado para o tamanho canónico e centrado na janela,
+  exactamente como antes. A etapa E2 é que passa a esticar o Full com a
+  janela.
+- **`Source/layout.json` ganha os blocos `responsive`, `figmaFrames` e
+  `responsiveSpec`**, e `tools/layout_codegen.py` passa a emiti-los para
+  `LayoutConfig.hpp` (namespace `responsive` com as regras, `responsiveSpec`
+  com a geometria de referência).
 - **Spec do modo Compact e do Full responsivo**
   (`docs/superpowers/specs/2026-12-16-xdj-compact-dd400-design.md`). O gate
   do Figma passou — os 5 frames foram gerados pelo plugin local no Figma
@@ -69,6 +93,15 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   deslocar outro.
 
 ### Corrigido
+
+- **O bloco `responsive.compact` exportava uma fração de altura das ondas que
+  não era o contrato.** As ondas do Compact são a região *elástica* — o que
+  sobra depois da barra, da sub-barra, da faixa de efeitos e do rodapé — por
+  isso não têm fração: têm um piso (`minWavesHeightPx`). A fração que era
+  exportada (medida no Nexus, 604/1200) dava 409px a 813 quando o layout
+  real dá 468px: quem implementasse a partir dela não reproduzia os frames.
+  As frações que realmente são usadas passaram a 12 casas decimais (6 casas
+  podiam trocar 1px num arredondamento).
 
 - **O plugin atirava `SyntaxError: expecting ';'` no Figma Desktop, na linha
   do `await figma.listAvailableFontsAsync()`.** A causa nao era sintaxe de

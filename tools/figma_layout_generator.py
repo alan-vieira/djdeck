@@ -80,6 +80,7 @@ COMPACT_STATUS_H = 28        # sub-barra de estado (REMAIN / VINYL / relogio)
 COMPACT_HEADER_H = 44
 COMPACT_CATEGORY_W = 190          # coluna de categorias do browse
 COMPACT_BROWSE_ROWS = 9
+COMPACT_MIN_WAVES_H = 120      # piso da regiao elastica das ondas
 
 # Fraccoes de altura medidas nas capturas do Nexus.
 NEXUS_TOPBAR_FRAC = 64 / 1200        # barra de navegacao
@@ -517,6 +518,22 @@ def all_screens() -> list[Screen]:
 # Consumidor 1: fragmento para Source/layout.json
 # ---------------------------------------------------------------------------
 
+def reference_screens() -> list[Screen]:
+    """Os tamanhos cujo layout o gate do C++ tem de reproduzir exactamente.
+
+    Inclui o Full a 1452x813 (o canvas canonico, que nao existe como frame
+    no Figma porque e' o layout actual) e os frames que o plugin gera.
+    """
+    return [
+        full_layout(CANONICAL_W, CANONICAL_H),
+        full_layout(1280, 768),
+        full_layout(1024, 600),
+        compact_layout(1452, 813, "performance"),
+        compact_layout(1452, 813, "browse"),
+        compact_layout(1024, 600, "performance"),
+    ]
+
+
 def layout_json_fragment() -> dict[str, Any]:
     """O bloco 'responsive' que tools/layout_codegen.py passa a emitir."""
     return {
@@ -536,8 +553,8 @@ def layout_json_fragment() -> dict[str, Any]:
                 "minScale": MIN_SCALE,
             },
             "full": {
-                "waveHeightFraction": round(FULL_WAVE_H / CANONICAL_H, 6),
-                "decksHeightFraction": round(FULL_DECKS_H / CANONICAL_H, 6),
+                "waveHeightFraction": round(FULL_WAVE_H / CANONICAL_H, 12),
+                "decksHeightFraction": round(FULL_DECKS_H / CANONICAL_H, 12),
                 "mixerWidthPx": FULL_MIXER_W,
                 "columnGapPx": FULL_GAP,
                 "treeWidthPx": FULL_TREE_W,
@@ -554,14 +571,17 @@ def layout_json_fragment() -> dict[str, Any]:
                 "browseRows": COMPACT_BROWSE_ROWS,
                 "categoryColumnWidthPx": COMPACT_CATEGORY_W,
                 # Fraccoes de altura medidas nas capturas do Nexus DJ.
-                "topbarHeightFraction": round(NEXUS_TOPBAR_FRAC, 6),
-                "statusHeightFraction": round(NEXUS_STATUS_FRAC, 6),
-                "wavesHeightFraction": round(NEXUS_WAVES_FRAC, 6),
-                "fxBandHeightFraction": round(NEXUS_FXBAND_FRAC, 6),
-                "footerHeightFraction": round(NEXUS_FOOTER_FRAC, 6),
+                "topbarHeightFraction": round(NEXUS_TOPBAR_FRAC, 12),
+                "statusHeightFraction": round(NEXUS_STATUS_FRAC, 12),
+                # As ondas do Compact sao a REGIAO ELASTICA: o que sobra
+                # depois da barra, da sub-barra, da faixa de efeitos e do
+                # rodape. Nao ha fracao - ha um PISO.
+                "minWavesHeightPx": COMPACT_MIN_WAVES_H,
+                "fxBandHeightFraction": round(NEXUS_FXBAND_FRAC, 12),
+                "footerHeightFraction": round(NEXUS_FOOTER_FRAC, 12),
                 # Larguras fixas, como fraccao da largura.
-                "infoBlockWidthFraction": round(NEXUS_INFOBLOCK_W, 6),
-                "fxColumnWidthFraction": round(NEXUS_FXCOL_W, 6),
+                "infoBlockWidthFraction": round(NEXUS_INFOBLOCK_W, 12),
+                "fxColumnWidthFraction": round(NEXUS_FXCOL_W, 12),
                 "modebar": NEXUS_NAV,
                 "viewModes": NEXUS_VIEW_MODES,
                 "beatFx": NEXUS_BEAT_FX,
@@ -575,6 +595,26 @@ def layout_json_fragment() -> dict[str, Any]:
             },
         },
         "figmaFrames": [s.as_dict() for s in all_screens()],
+        # Geometria de REFERENCIA: a saida exacta do gerador nos tamanhos que
+        # o gate do C++ tem de reproduzir. O motor em C++ (ResponsiveLayout.h)
+        # e' verificado contra isto - e' a forma de garantir que o codigo
+        # reproduz os frames do Figma sem copiar numeros a mao.
+        "responsiveSpec": [
+            {
+                "id": s.id,
+                "mode": s.mode,
+                "state": s.state,
+                "width": s.width,
+                "height": s.height,
+                "scale": round(s.scale, 6),
+                "sections": [
+                    {"id": sec.id, "x": sec.rect.x, "y": sec.rect.y,
+                     "w": sec.rect.w, "h": sec.rect.h}
+                    for sec in s.sections
+                ],
+            }
+            for s in reference_screens()
+        ],
     }
 
 

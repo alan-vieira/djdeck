@@ -392,6 +392,85 @@ def generate_header(spec):
         out.append(f"    constexpr {cpp_type_for_value(node['height'])} heightPx = {cpp_literal(node['height'])};")
         out.append(f"}}")
 
+    # ---- responsive ------------------------------------------------------
+    # Regras do layout responsivo (Full hibrido + Compact). Fonte:
+    # tools/figma_layout_generator.py --layout-json, fundido em layout.json.
+    # Nenhum numero de geometria e' escrito a mao no C++.
+    resp = spec.get("responsive")
+    if resp:
+        out.append(f"")
+        out.append(f"// Regras do layout responsivo - Full hibrido + Compact.")
+        out.append(f"namespace responsive {{")
+
+        ref = resp["reference"]
+        out.append(f"    namespace reference {{")
+        out.append(f"        constexpr int  widthPx  = {ref['width']};")
+        out.append(f"        constexpr int  heightPx = {ref['height']};")
+        out.append(f"    }}")
+
+        sc = resp["scale"]
+        out.append(f"    namespace scale {{")
+        out.append(f"        constexpr int thresholdWidthPx  = {sc['thresholdWidth']};")
+        out.append(f"        constexpr int thresholdHeightPx = {sc['thresholdHeight']};")
+        out.append(f"        constexpr float minScale = {cpp_literal(sc['minScale'])};")
+        out.append(f"    }}")
+
+        def camel_of(key):
+            parts = key.split("_")
+            return parts[0] + "".join(p.capitalize() for p in parts[1:])
+
+        full = resp["full"]
+        out.append(f"    namespace full {{")
+        for key, val in full.items():
+            camel = camel_of(key)
+            if key.endswith("Fraction"):
+                out.append(f"        constexpr float {camel} = {cpp_literal(val)};")
+            else:
+                out.append(f"        constexpr int {camel} = {val};")
+        out.append(f"    }}")
+
+        comp = resp["compact"]
+        out.append(f"    namespace compact {{")
+        for key, val in comp.items():
+            if isinstance(val, list):
+                continue  # listas de rotulos: nao sao geometria
+            camel = camel_of(key)
+            if key.endswith("Fraction"):
+                out.append(f"        constexpr float {camel} = {cpp_literal(val)};")
+            else:
+                out.append(f"        constexpr int {camel} = {val};")
+        out.append(f"    }}")
+
+        out.append(f"}}")
+
+    # ---- responsiveSpec -------------------------------------------------
+    # Geometria de REFERENCIA: a saida exacta do gerador nos tamanhos que o
+    # gate do C++ tem de reproduzir. O motor (ResponsiveLayout.h) e' testado
+    # contra esta fixture — e' assim que se garante que o codigo reproduz os
+    # frames do Figma sem copiar numeros a mao.
+    spec_frames = spec.get("responsiveSpec")
+    if spec_frames:
+        out.append(f"")
+        out.append(f"// Geometria de referencia — saida exacta do gerador.")
+        out.append(f"// O motor (ResponsiveLayout.h) tem de a reproduzir ao pixel.")
+        out.append(f"namespace responsiveSpec {{")
+        for scr in spec_frames:
+            ident = "s" + scr["id"].replace("-", "_").replace("x", "x")
+            out.append(f"    namespace {ident} {{")
+            out.append(f"        constexpr int  widthPx  = {scr['width']};")
+            out.append(f"        constexpr int  heightPx = {scr['height']};")
+            out.append(f"        constexpr float scale = {cpp_literal(scr['scale'])};")
+            for sec in scr["sections"]:
+                sid = "".join(c if c.isalnum() else "_" for c in sec["id"])
+                out.append(f"        namespace {sid} {{")
+                for axis in ("x", "y", "w", "h"):
+                    val = sec[axis]
+                    name = {"x": "xPx", "y": "yPx", "w": "widthPx", "h": "heightPx"}[axis]
+                    out.append(f"            constexpr {cpp_type_for_value(val)} {name} = {cpp_literal(val)};")
+                out.append(f"        }}")
+            out.append(f"    }}")
+        out.append(f"}}")
+
     out.append(f"}} // namespace layout")
     out.append(f"}} // namespace djdeck")
     out.append(f"")

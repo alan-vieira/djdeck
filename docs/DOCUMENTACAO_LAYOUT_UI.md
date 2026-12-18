@@ -88,13 +88,49 @@ python3 tools/figma_layout_generator.py --figma-js > scratch/figma_layout.js
 python3 tools/figma_layout_generator.py --layout-json > scratch/responsive.json
 ```
 
-O fragmento JSON usa as chaves `responsive` (frações, limiares de escala e
-tamanhos fixos) e `figmaFrames` (os frames-canónicos por cenário). **Nenhuma
-delas colide** com as chaves já existentes em `Source/layout.json` — a fusão é
-aditiva, e `tools/layout_codegen.py` continua a consumir o JSON como antes.
+O fragmento JSON usa três chaves, todas fundidas em `Source/layout.json`:
+
+| Chave | O que é |
+|---|---|
+| `responsive` | as **regras** (frações, limiares de escala, tamanhos fixos) — o que o C++ consome |
+| `figmaFrames` | os frames-canónicos por cenário — o que o plugin cria no Figma |
+| `responsiveSpec` | a **geometria de referência**: a saída exacta do gerador nos tamanhos que o gate do C++ tem de reproduzir |
+
+**Nenhuma delas colide** com as chaves já existentes em `Source/layout.json` — a
+fusão é aditiva, e `tools/layout_codegen.py` continua a consumir o JSON como
+antes.
 
 Os cinco cenários gerados cobrem a matriz que interessa: Full a 1280×768 e
 1024×600, e Compact a 1452×813 (performance e browse) e 1024×600.
+
+### 0.2 O motor (`Source/ResponsiveLayout.h`)
+
+[`Source/ResponsiveLayout.h`](../../Source/ResponsiveLayout.h) é o motor
+comum dos dois modos — **funções puras**, sem estado e sem árvore de GUI,
+testáveis directamente (o mesmo padrão de `DeckHeaderLayout.h`).
+
+| Função | O que devolve |
+|---|---|
+| `responsive::metricsFor(w, h)` | largura, altura e a escala global dos controlos |
+| `responsive::full(m)` | waveforms, decks, mixer e biblioteca do modo Full |
+| `responsive::compact(m)` | barra, sub-barra, ondas, coluna de FX, faixa e rodapé do modo Compact |
+
+**Nenhuma geometria está escrita à mão no C++**: as regras vêm de
+`Source/layout.json` (bloco `responsive`) via `Source/LayoutConfig.hpp`, que o
+codegen gera.
+
+O gate está em `tests/test_responsive_layout.cpp`: compara a geometria que o
+motor produz com a fixture `responsiveSpec` — a saída **exacta** do gerador. Se
+o motor divergir do gerador num pixel, o teste falha. É assim que se garante
+que o código reproduz os frames do Figma sem copiar números à mão.
+
+Duas regras do motor que valem a pena lembrar:
+
+- **No Full, o mixer nunca encolhe** — é o mixer do DDJ-400, com os knobs de
+  propriedade fixa. Os decks repartem o que sobra.
+- **No Compact, as ondas são a região elástica**: o que fica depois da barra,
+  da sub-barra, da faixa de efeitos e do rodapé, com um piso. Não há fração
+  para elas — há um mínimo.
 
 O JS emitido leva o *spec* como `JSON.parse('…')` com aspas simples. Isso é
 deliberado: transportar o mesmo payload com aspas duplas escapadas quebra o

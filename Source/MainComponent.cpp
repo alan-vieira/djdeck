@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "ResponsiveLayout.h"
 #include "SettingsDialog.h"
 #include "LayoutConfig.hpp"
 #include "LibraryOpenReport.h"
@@ -864,43 +865,37 @@ void MainComponent::resized()
 {
     auto area = getLocalBounds();
 
-    // A tela JUCE e o canvas do Figma: ambos usam 1452x813.
-    // O offset centraliza qualquer sobra caso as dimensoes sejam alteradas.
-    const int offsetX = (djdeck::layout::screenWidth  - djdeck::layout::figmaCanvas::widthPx)  / 2;
-    const int offsetY = (djdeck::layout::screenHeight - djdeck::layout::figmaCanvas::heightPx) / 2;
+    // A geometria vem do motor responsivo (Source/ResponsiveLayout.h), que
+    // reproduz ao pixel o canvas do Figma — verificado por
+    // tests/test_responsive_layout.cpp.
+    //
+    // Ate a etapa E2 (o Full esticar com a janela), o layout e' calculado
+    // para o tamanho CANONICO e centrado na janela, exactamente como antes:
+    // esta mudanca nao move um pixel.
+    const auto canvas = djdeck::responsive::full (
+        djdeck::responsive::metricsFor (djdeck::layout::screenWidth,
+                                        djdeck::layout::screenHeight));
 
-    // Big waveforms: alturas dos nós do Figma (bigwaveform1 + bigwaveform2)
-    const auto waveformsHeight =
-        djdeck::layout::figmaNodebigwaveform1::heightPx + djdeck::layout::figmaNodebigwaveform2::heightPx;
+    const int offsetX = (djdeck::layout::screenWidth  - canvas.library.getWidth())  / 2;
+    const int offsetY = (djdeck::layout::screenHeight - canvas.library.getBottom()) / 2;
 
-    if (bigWaveforms != nullptr)
-        bigWaveforms->setBounds (area.removeFromTop (waveformsHeight));
-
-    // deck1 | mixer | deck2 — posições e tamanhos exatos do Figma (fonte: layout.json / figmaNodes)
-    if (deck1 != nullptr && mixer != nullptr && deck2 != nullptr)
+    // Os componentes sao unique_ptr: o template aceita ponteiros e smart
+    // pointers sem repetir a mesma linha.
+    const auto place = [offsetX, offsetY] (auto& c, const juce::Rectangle<int>& r)
     {
-        deck1->setBounds (djdeck::layout::figmaNodedeck1::xPx + offsetX,
-                          djdeck::layout::figmaNodedeck1::yPx + offsetY,
-                          djdeck::layout::figmaNodedeck1::widthPx,
-                          djdeck::layout::figmaNodedeck1::heightPx);
+        if (c != nullptr)
+            c->setBounds (r.getX() + offsetX, r.getY() + offsetY, r.getWidth(), r.getHeight());
+    };
 
-        mixer->setBounds (djdeck::layout::figmaNodemixer::xPx + offsetX,
-                          djdeck::layout::figmaNodemixer::yPx + offsetY,
-                          djdeck::layout::figmaNodemixer::widthPx,
-                          djdeck::layout::figmaNodemixer::heightPx);
+    // Big waveforms: ocupam a largura toda da janela (como antes).
+    if (bigWaveforms != nullptr)
+        bigWaveforms->setBounds (area.removeFromTop (canvas.bigWaveforms.getHeight()));
 
-        deck2->setBounds (djdeck::layout::figmaNodedeck2::xPx + offsetX,
-                          djdeck::layout::figmaNodedeck2::yPx + offsetY,
-                          djdeck::layout::figmaNodedeck2::widthPx,
-                          djdeck::layout::figmaNodedeck2::heightPx);
-    }
-
-    // biblioteca — nó do Figma preenche o restante abaixo dos decks
-    if (library != nullptr)
-        library->setBounds (djdeck::layout::figmaNodebiblioteca::xPx + offsetX,
-                            djdeck::layout::figmaNodebiblioteca::yPx + offsetY,
-                            djdeck::layout::figmaNodebiblioteca::widthPx,
-                            djdeck::layout::figmaNodebiblioteca::heightPx);
+    // deck1 | mixer | deck2 | biblioteca — posicoes e tamanhos exactos do Figma.
+    place (deck1,   canvas.deck1);
+    place (mixer,   canvas.mixer);
+    place (deck2,   canvas.deck2);
+    place (library, canvas.library);
 }
 
 //==============================================================================
