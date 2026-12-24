@@ -352,109 +352,64 @@ void DeckComponent::resized()
     // modo; o compacto mantem o slider proprio. ----
     positionSlider.setBounds (0, 0, 0, 0);
 
-    // ---- Area de Controles — spec Figma v2.2.0 (layout ESPELHADO) ----
-    //   Fila horizontal centrada, sem sobreposicoes:
-    //     deck1 (nao espelhado): [hotCueGrid] [jog 161] [pitch 30x165]
-    //     deck2 (espelhado):     [pitch] [jog 161] [hotCueGrid]
-    //   Play/Cue: 26x26 empilhados (CUE cima, PLAY abaixo), na parte
-    //             inferior, ao lado do jog (deck1 esquerda / deck2 direita)
-    //   Key lock: 16px discreto junto ao pitch; Q do quantize abaixo dele
-    //
-    //   Medidas Figma (frame 1440x900, deck 654x264):
-    //     jog outer 161 (disco 137) | pitch 30x165 | pad 87x44, grade 4x2
+    // ---- Area de Controles: DeckControl (mock 08 / sandbox LayoutPanels.h) ----
+    //   Zona de pads (412) | zona do deck (261), na razao 673:412.
+    //   O deck2 TROCA as zonas (jog à esquerda, pads à direita); o interior
+    //   de cada zona é IGUAL ao do deck1 - sem espelho:
+    //     [CUE/PLAY empilhados] [jog] [pitch], centrados na zona; a base do
+    //     PLAY alinha com a base do jog.
+    //   Key lock: 16px discreto junto ao pitch; Q do quantize abaixo dele.
     const auto ctrlX = area.getX();
     const auto ctrlY = area.getY();
     const auto ctrlW = area.getWidth();
     const auto ctrlH = area.getHeight();
 
-    // --- Medidas da spec v2.2.0 ---
-    const auto jogFigma   = 161;   // jog outer (disco interior 137)
-    const auto pitchWFigma = 30;
-    const auto pitchHFigma = 165;
-    const auto padWFigma   = 87;
-    const auto padHFigma   = 44;
-    const auto padGapFigma = 4;
-    const auto rowGap      = 8;
+    const auto zoneW    = juce::jmax (0, juce::roundToInt (ctrlW * 261.0f / 673.0f));
+    const auto padZoneW = ctrlW - zoneW;
+    const auto zoneX    = mirrored ? ctrlX : ctrlX + padZoneW;
+    const auto padZoneX = mirrored ? zoneX + zoneW : ctrlX;
 
-    const auto padsCols = 4;
-    const auto padsRows = 2;
+    // Zona de pads: o componente HOT CUE desenha a grelha 4x2 dentro dela.
+    hotCuePads.setBounds (padZoneX, ctrlY, padZoneW, ctrlH);
 
-    // Escala: se a area de controlos for menor que a canonica, reduz tudo
-    // proporcionalmente para caber sem sobreposicoes.
-    const auto padsWFigma = padsCols * padWFigma + (padsCols - 1) * padGapFigma; // 360
-    const auto padsHFigma = padsRows * padHFigma + (padsRows - 1) * padGapFigma; // 92
-    const auto totalWFigma = padsWFigma + rowGap + jogFigma + rowGap + pitchWFigma; // 567
-    const auto scaleFit = juce::jmin (1.0f,
-                            juce::jmin (static_cast<float> (ctrlW) / totalWFigma,
-                                        static_cast<float> (ctrlH) / jogFigma));
-    const auto sc = [scaleFit] (int v) { return juce::roundToInt (v * scaleFit); };
-
-    const auto jogSize  = juce::jmax (40, sc (jogFigma));
-    const auto pitchW   = juce::jmax (16, sc (pitchWFigma));
-    const auto pitchH   = juce::jmax (40, sc (pitchHFigma));
-    const auto padW     = juce::jmax (30, sc (padWFigma));
-    const auto padH     = juce::jmax (18, sc (padHFigma));
-    const auto gap      = juce::jmax (2, sc (padGapFigma));
-    const auto rGap     = juce::jmax (2, sc (rowGap));
-    const auto padsW    = padsCols * padW + (padsCols - 1) * gap;
-    const auto padsH    = padsRows * padH + (padsRows - 1) * gap;
-
-    // Fila horizontal centrada: [pads][jog][pitch] ou espelhado
-    const auto totalW = padsW + rGap + jogSize + rGap + pitchW;
-    const auto startX = ctrlX + juce::jmax (0, (ctrlW - totalW) / 2);
+    auto jogSz   = juce::jmin (137, juce::jmax (40, ctrlH - 8));
+    auto btnSz   = juce::jmin (44, juce::jmax (20, ctrlH / 2 - 4));
+    auto pitchWz = 30;
+    const auto pitchHz = juce::jmin (165, ctrlH);
+    const auto klSize  = 16;
+    const auto zGap    = 9;   // sandbox DeckZoneComponent: gap 8.75
+    // O key lock entra no cluster (4px à direita do pitch): a zona é
+    // estreita e o pitch pode ocupar a altura toda.
+    auto clusterW = btnSz + zGap + jogSz + zGap + pitchWz + 4 + klSize;
+    if (clusterW > zoneW)
+    {
+        // Zona estreita: encolhe proporcionalmente para caber.
+        const float f = static_cast<float> (zoneW) / static_cast<float> (clusterW);
+        jogSz   = juce::jmax (40, juce::roundToInt (jogSz * f));
+        btnSz   = juce::jmax (16, juce::roundToInt (btnSz * f));
+        pitchWz = juce::jmax (16, juce::roundToInt (pitchWz * f));
+        clusterW = btnSz + zGap + jogSz + zGap + pitchWz + 4 + klSize;
+    }
+    const auto startX  = zoneX + juce::jmax (0, (zoneW - clusterW) / 2);
     const auto centerY = ctrlY + ctrlH / 2;
 
-    int cursorX = startX;
-    int pitchX = 0, pitchY = 0, jogX = 0, jogY = 0;
+    const auto jogX   = startX + btnSz + zGap;
+    const auto jogY   = centerY - jogSz / 2;
+    const auto pitchX = jogX + jogSz + zGap;
+    const auto pitchY = centerY - pitchHz / 2;
+    // CUE cima, PLAY abaixo; base do PLAY alinhada com a base do jog.
+    const auto playY = jogY + jogSz - btnSz;
+    const auto cueY  = juce::jmax (ctrlY, playY - btnSz - 6);
 
-    if (! mirrored)
-    {
-        // deck1: pads | jog | pitch
-        hotCuePads.setBounds (cursorX, centerY - padsH / 2, padsW, padsH);
-        cursorX += padsW + rGap;
+    jogWheel.setBounds (jogX, jogY, jogSz, jogSz);
+    pitchSlider.setBounds (pitchX, pitchY, pitchWz, pitchHz);
+    cueButton.setBounds  (startX, cueY, btnSz, btnSz);
+    playButton.setBounds (startX, playY, btnSz, btnSz);
 
-        jogX = cursorX;
-        jogY = centerY - jogSize / 2;
-        jogWheel.setBounds (jogX, jogY, jogSize, jogSize);
-        cursorX += jogSize + rGap;
-
-        pitchX = cursorX;
-        pitchY = centerY - pitchH / 2;
-        pitchSlider.setBounds (pitchX, pitchY, pitchW, pitchH);
-    }
-    else
-    {
-        // deck2 (espelhado): pitch | jog | pads
-        pitchX = cursorX;
-        pitchY = centerY - pitchH / 2;
-        pitchSlider.setBounds (pitchX, pitchY, pitchW, pitchH);
-        cursorX += pitchW + rGap;
-
-        jogX = cursorX;
-        jogY = centerY - jogSize / 2;
-        jogWheel.setBounds (jogX, jogY, jogSize, jogSize);
-        cursorX += jogSize + rGap;
-
-        hotCuePads.setBounds (cursorX, centerY - padsH / 2, padsW, padsH);
-    }
-
-    // --- Play e Cue: 26x26 empilhados (CUE cima, PLAY abaixo), parte inferior ---
-    //     deck1: a ESQUERDA do jog | deck2: a DIREITA do jog (espelhado)
-    const auto btnSize = juce::jmin (26, juce::jmax (16, ctrlH / 4));
-    const auto btnGap  = 4;
-    const auto btnStackH = btnSize * 2 + btnGap;
-    const auto btnX = mirrored ? juce::jmin (ctrlX + ctrlW - btnSize, jogX + jogSize + rGap)
-                               : juce::jmax (ctrlX, jogX - btnSize - rGap);
-    const auto btnY = ctrlY + ctrlH - btnStackH;
-    cueButton.setBounds  (btnX, btnY, btnSize, btnSize);
-    playButton.setBounds (btnX, btnY + btnSize + btnGap, btnSize, btnSize);
-
-    // --- Key Lock: 16px discreto junto ao pitch ---
-    //     deck1: a direita do pitch | deck2: a esquerda do pitch (espelhado)
-    const auto klSize = 16;
-    const int klX = mirrored ? juce::jmax (ctrlX, pitchX - klSize - 4)
-                             : juce::jmin (ctrlX + ctrlW - klSize, pitchX + pitchW + 4);
-    const auto klY = pitchY;
+    // --- Key Lock: 16px discreto, 4px à direita do pitch, centrado na zona
+    // (igual nos dois decks; nao cobre o pitch) ---
+    const int klX = pitchX + pitchWz + 4;
+    const auto klY = centerY - klSize / 2;
     keyLockButton.setBounds (klX, klY, klSize, klSize);
 
     // --- Quantize (Q): logo abaixo do key lock ---
@@ -463,7 +418,6 @@ void DeckComponent::resized()
     beatJump.setBounds (0, 0, 0, 0);
     gridEditButton.setBounds (djdeck::headerLayout::calculate (area.getWidth()).grid);
 }
-
 void DeckComponent::updateGridEditorBounds()
 {
     if (gridEditor == nullptr)

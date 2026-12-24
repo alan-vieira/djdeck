@@ -276,7 +276,9 @@ TEST_CASE ("DeckLayout FlexBox posiciona header, waveform e controlos",
     CHECK (d1.keyLock.getHeight() > 0);
     CHECK (d1.keyLock.getX() >= 0);
 
-    // Deck 2: espelhado — controlos a ESQUERDA.
+    // Deck 2: TROCA as zonas (zona do jog à esquerda, pads à direita) — o
+    // interior de cada zona é igual ao do deck1, sem espelho (sandbox
+    // DeckControlPanel, mock 08).
     const auto deck2 = juce::Rectangle<int> (0, 0, L::figmaNodedeck2::widthPx,
                                                     L::figmaNodedeck2::heightPx);
     const auto d2 = djdeck::DeckLayout::calculate (deck2, true);
@@ -288,9 +290,25 @@ TEST_CASE ("DeckLayout FlexBox posiciona header, waveform e controlos",
     CHECK (d2.play.getWidth() == d2.play.getHeight());
     CHECK (d2.cue.getWidth() == d2.play.getWidth());
 
-    // NOTA: a posicao absoluta do jog no deck espelhado e' um ponto conhecido
-    // do modelo FlexBox actual — o posicionamento sera refinado noutra etapa.
     CHECK (d2.jog.getWidth() > 0);
+
+    // Rearranjo dos modulos (plano de migracao, mock 08 / sandbox):
+    // pads 412 | zona do deck 261; o deck2 troca as zonas e o interior de
+    // cada zona e' IGUAL ao do deck1 (sem espelho).
+    CHECK (d1.padsZone.getX() == 0);
+    CHECK (d1.deckZone.getX() > d1.padsZone.getX());
+    CHECK (d2.deckZone.getX() == 0);
+    CHECK (d2.padsZone.getX() > d2.deckZone.getX());
+    CHECK (d1.padsZone.getRight() <= d1.deckZone.getX());
+    CHECK (d2.deckZone.getRight() <= d2.padsZone.getX());
+    // Interior da zona idêntico nos dois decks: mesmos tamanhos e mesmos
+    // offsets relativos à zona.
+    CHECK (d1.jog.getHeight() == d2.jog.getHeight());
+    CHECK (d1.cue.getHeight() == d2.cue.getHeight());
+    CHECK (d1.pitch.getWidth() == d2.pitch.getWidth());
+    CHECK (d1.jog.getX() - d1.deckZone.getX() == d2.jog.getX() - d2.deckZone.getX());
+    CHECK (d1.pitch.getX() - d1.deckZone.getX() == d2.pitch.getX() - d2.deckZone.getX());
+    CHECK (d1.cue.getX() - d1.deckZone.getX() == d2.cue.getX() - d2.deckZone.getX());
 }
 
 //==============================================================================
@@ -388,20 +406,23 @@ TEST_CASE ("Os controlos do deck respondem a mudanca de tamanho",
     CHECK (tall.play.getBottom() > narrow.play.getBottom());
     CHECK (tall.jog.getBottom() > narrow.jog.getBottom());
 
-    // Deck 2 (espelhado): desde a reescrita FlexBox de 2026-12-21 o jog e'
-    // CENTRADO nos dois decks (o espelho inverte pads/bloco, nao o jog).
-    // O contrato e' o centrar + pitch a direita + CUE/PLAY a esquerda,
-    // nao a ancora antiga a borda esquerda.
+    // Deck 2 (troca de zonas): o jog centra-se na ZONA do deck (agora à
+    // esquerda), nao no deck; o interior e' identico ao do deck1 (sem
+    // espelho) - pitch à direita do jog, CUE/PLAY à esquerda.
     const auto d2narrow = djdeck::DeckLayout::calculate (
         { 0, 0, L::figmaNodedeck2::widthPx, L::figmaNodedeck2::heightPx }, true);
     const auto d2wide = djdeck::DeckLayout::calculate (
         { 0, 0, L::figmaNodedeck2::widthPx + 200, L::figmaNodedeck2::heightPx }, true);
-    const auto d2deckWide = juce::Rectangle<int> (0, 0, L::figmaNodedeck2::widthPx + 200,
-                                                  L::figmaNodedeck2::heightPx);
-    CHECK (d2wide.jog.getCentreX() <= d2deckWide.getCentreX() + 1);
-    CHECK (d2wide.jog.getCentreX() >= d2deckWide.getCentreX() - 1);
-    CHECK (d2narrow.jog.getCentreX() <= L::figmaNodedeck2::widthPx / 2 + 1);
-    CHECK (d2narrow.jog.getCentreX() >= L::figmaNodedeck2::widthPx / 2 - 1);
+    // O cluster [CUE/PLAY | jog | pitch] e' que centra na zona: margens
+    // esquerda/direita simetricas (o jog nao e' o centro do cluster).
+    const auto mWide = (d2wide.play.getX() - d2wide.deckZone.getX())
+                     - (d2wide.deckZone.getRight() - d2wide.keyLock.getRight());
+    CHECK (mWide <= 1);
+    CHECK (mWide >= -1);
+    const auto mNarrow = (d2narrow.play.getX() - d2narrow.deckZone.getX())
+                       - (d2narrow.deckZone.getRight() - d2narrow.keyLock.getRight());
+    CHECK (mNarrow <= 1);
+    CHECK (mNarrow >= -1);
     CHECK (d2wide.pitch.getX() >= d2wide.jog.getRight());
     CHECK (d2wide.play.getRight() <= d2wide.jog.getX());
 }
