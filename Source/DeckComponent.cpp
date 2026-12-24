@@ -329,11 +329,11 @@ void DeckComponent::resized()
     header.setDeckPosition (static_cast<int> (deckAbsX), static_cast<int> (deckAbsY));
 
     // ========================================================================
-    // Interior do deck — medidas EXACTAS do Figma (654x274):
-    //   Header/Display:   46px   (topo, largura toda)
-    //   Mini Waveform:    34px   (abaixo header, largura toda)
-    //   Seek Bar:         39px   (base, largura toda)
-    //   Area de Controles: restante (~155px) entre mini waveform e seek bar
+    // Interior do deck — layout desktop (673x274, HANDOFF sec. 5.3):
+    //   Display:          40px   (topo, largura toda)
+    //   Mini Waveform:    34px   (abaixo display, largura toda)
+    //   DeckControl:      200px  (o resto; seek bar removido — o seek e'
+    //                             pela mini waveform, que ja tem mouseDown)
     //   Jog Wheel:        137x137px (quadrado)
     //   Pads (Hot Cue):   4x2, cada pad 87x44px, espacamento 4px
     //   Pitch Slider:     30x165px
@@ -341,14 +341,16 @@ void DeckComponent::resized()
     //   Quantize (Q):     30x14px
     // ========================================================================
 
-    // ---- Header: topo, largura toda (46px) ----
-    header.setBounds (area.removeFromTop (46));
+    // ---- Display: topo, largura toda (40px) ----
+    header.setBounds (area.removeFromTop (40));
 
-    // ---- Mini Waveform: abaixo do header, largura toda (34px) ----
+    // ---- Mini Waveform: abaixo do display, largura toda (34px) ----
     waveformDisplay.setBounds (area.removeFromTop (34));
 
-    // ---- Seek Bar: base do deck (39px) ----
-    positionSlider.setBounds (area.removeFromBottom (39));
+    // ---- Seek bar removido no layout desktop (o seek e' pela mini
+    // waveform, que ja tem mouseDown). O slider fica sem geometria neste
+    // modo; o compacto mantem o slider proprio. ----
+    positionSlider.setBounds (0, 0, 0, 0);
 
     // ---- Area de Controles — spec Figma v2.2.0 (layout ESPELHADO) ----
     //   Fila horizontal centrada, sem sobreposicoes:

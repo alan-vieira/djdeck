@@ -234,22 +234,22 @@ TEST_CASE ("DeckLayout FlexBox posiciona header, waveform e controlos",
                                                     L::figmaNodedeck1::heightPx);
     const auto d1 = djdeck::DeckLayout::calculate (deck1, false);
 
-    // Header: altura fixa de 46px, largura toda.
-    CHECK (d1.header.getHeight() == 46);
+    // Display: altura fixa de 40px (layout desktop, HANDOFF 5.3), largura toda.
+    CHECK (d1.header.getHeight() == 40);
     CHECK (d1.header.getWidth() == deck1.getWidth());
     CHECK (d1.header.getY() == 0);
 
-    // Grid editor sobrepoe o header.
-    CHECK (d1.gridEditor.getHeight() == 46);
+    // Grid editor sobrepoe o display.
+    CHECK (d1.gridEditor.getHeight() == 40);
     CHECK (d1.gridEditor.getY() == 0);
 
-    // Mini waveform: 34px de altura, abaixo do header.
+    // Mini waveform: 34px de altura, abaixo do display.
     CHECK (d1.miniWaveform.getHeight() == 34);
-    CHECK (d1.miniWaveform.getY() == 46);
+    CHECK (d1.miniWaveform.getY() == 40);
 
     // Jog wheel: quadrado, dentro da area de controlos.
     CHECK (d1.jog.getWidth() == d1.jog.getHeight());
-    CHECK (d1.jog.getY() >= 46 + 34);  // abaixo de header + miniwaveform
+    CHECK (d1.jog.getY() >= 40 + 34);  // abaixo de display + miniwaveform
     CHECK (d1.jog.getBottom() <= deck1.getBottom());
 
     // Cue e play: quadrados e do MESMO tamanho, dentro do deck. O valor
@@ -281,7 +281,7 @@ TEST_CASE ("DeckLayout FlexBox posiciona header, waveform e controlos",
                                                     L::figmaNodedeck2::heightPx);
     const auto d2 = djdeck::DeckLayout::calculate (deck2, true);
 
-    CHECK (d2.header.getHeight() == 46);
+    CHECK (d2.header.getHeight() == 40);
     CHECK (d2.miniWaveform.getHeight() == 34);
     CHECK (d2.jog.getWidth() == d2.jog.getHeight());
     CHECK (d2.cue.getWidth() == d2.cue.getHeight());

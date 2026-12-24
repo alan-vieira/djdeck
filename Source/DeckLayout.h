@@ -15,12 +15,14 @@
 //
 // Estrutura Flex Box:
 //   Coluna vertical:
-//     - header          (46px, largura toda)
+//     - header/display  (40px, largura toda)
 //     - miniWaveform    (34px, largura toda)
-//     - controlArea     (resto da altura, Flex Box horizontal)
+//     - controlArea     (resto da altura = 200 no design, Flex Box
+//                         horizontal)
 //                         - pads (lado oposto ao jog)
 //                         - spacer (flex: 1)
 //                         - controlBlock (ancorado a borda)
+//   O seek bar foi REMOVIDO no layout desktop: o seek e' pela mini waveform.
 //   Dentro do controlBlock:
 //     - cue, play, jog, pitch, keyLock
 //
@@ -70,15 +72,16 @@ namespace djdeck
             const auto h = deckBounds.getHeight();
 
             // ================================================================
-            // Coluna vertical: header | miniWaveform | controlArea | seekBar
+            // Coluna vertical: header/display | miniWaveform | controlArea
             // ================================================================
 
-            const auto headerH = scaled (46);   // Figma: header 46px
-            const auto miniWaveH = scaled (34); // Figma: mini waveform 34px
-            const auto seekBarH = scaled (39);  // Figma: seek bar 39px na base
+            // Layout desktop (design 1440x900, HANDOFF sec. 5.3): Display 40 |
+            // Miniwaveform 34 | DeckControl 200 (o resto). Seek bar removido.
+            const auto headerH = scaled (40);   // Display 40px
+            const auto miniWaveH = scaled (34); // Mini waveform 34px
 
             const auto controlAreaY = headerH + miniWaveH;
-            const auto controlAreaH = h - controlAreaY - seekBarH;
+            const auto controlAreaH = h - controlAreaY;
 
             // ---- header ----
             l.header = { 0, 0, w, headerH };
@@ -313,9 +316,9 @@ namespace djdeck
             if (keyLockComp != nullptr)  keyLockComp->setBounds (l.keyLock);
             if (padsComp != nullptr)     padsComp->setBounds (padsRect);
 
-            // Seek bar na base do deck (39px de altura)
-            if (positionSliderComp != nullptr)
-                positionSliderComp->setBounds ({ 0, h - seekBarH, w, seekBarH });
+            // Seek bar removido no layout desktop (o seek e' pela mini
+            // waveform, que ja tem mouseDown); o slider fica sem geometria.
+            juce::ignoreUnused (positionSliderComp);
 
             return l;
         }
