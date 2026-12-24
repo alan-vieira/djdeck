@@ -155,15 +155,16 @@ namespace djdeck
             const auto zy = zoneRect.getY();
             const auto zh = zoneRect.getHeight();
 
-            auto jogSz   = juce::jmin (137, juce::jmax (40, zh - 8));
-            auto btnSz   = juce::jmin (44, juce::jmax (20, zh / 2 - 4));
-            auto pitchWz = 30;
-            const auto pitchHz = juce::jmin (165, zh);
+            // Sandbox DeckZoneComponent (mock 08 v0.7, px reais): transport
+            // ~38 (37.5), jog fora 161, coluna de pitch ~28 (27.5), gap ~9
+            // (8.75). O key lock vive DENTRO da coluna de pitch (em baixo),
+            // como o cadeado desenhado do mockup - nao alarga o cluster.
+            auto jogSz   = juce::jmin (161, juce::jmax (40, zh - 8));
+            auto btnSz   = juce::jmin (38, juce::jmax (16, zh / 3));
+            auto pitchWz = 28;
             const auto klSize = 16;
-            const auto zGap = 9;   // sandbox DeckZoneComponent: gap 8.75
-            // O key lock entra no cluster (4px à direita do pitch): a zona é
-            // estreita e o pitch pode ocupar a altura toda.
-            auto clusterW = btnSz + zGap + jogSz + zGap + pitchWz + 4 + klSize;
+            const auto zGap = 9;
+            auto clusterW = btnSz + zGap + jogSz + zGap + pitchWz;
             if (clusterW > zw)
             {
                 // Zona estreita: encolhe proporcionalmente para caber.
@@ -179,16 +180,20 @@ namespace djdeck
             const auto jogX   = startX + btnSz + zGap;
             const auto jogY   = centerY - jogSz / 2;
             const auto pitchX = jogX + jogSz + zGap;
-            const auto pitchY = centerY - pitchHz / 2;
             // CUE cima, PLAY abaixo; base do PLAY alinhada com a base do jog.
             const auto btnX  = startX;
             const auto playY = jogY + jogSz - btnSz;
             const auto cueY  = juce::jmax (zy, playY - btnSz - 6);
 
-            // Key lock: 16px discreto, 4px à direita do pitch, centrado na
-            // zona - nao cobre o pitch (o gate verifica a nao-sobreposicao).
-            const auto klX = pitchX + pitchWz + 4;
-            const auto klY = centerY - klSize / 2;
+            // Coluna de pitch: Q no topo, rail no meio, cadeado em baixo
+            // (sandbox DeckZoneComponent). O slider ocupa so o rail, por isso
+            // o key lock (em baixo) nunca intersecta o pitch.
+            const auto klX = pitchX + (pitchWz - klSize) / 2;
+            const auto klY = zy + zh - klSize - 4;
+            const auto railTop = zy + 21;
+            const auto railBottom = klY - 6;
+            const auto pitchY = railTop;
+            const auto pitchHz = juce::jmax (10, railBottom - railTop);
 
             l.jog     = { jogX, jogY, jogSz, jogSz };
             l.pitch   = { pitchX, pitchY, pitchWz, pitchHz };

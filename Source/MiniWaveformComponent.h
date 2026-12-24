@@ -77,7 +77,13 @@ public:
     // BeatGridEditor, que ja tem a logica canonica em setDownbeat().
     std::function<void (double seconds)> onDownbeatClicked;
 
+    // Seek por clique/arraste na onda (posicao relativa 0..1). No layout
+    // desktop a seek bar foi removida; a mini waveform e' o seek.
+    std::function<void (double relativePos)> onSeekPosition;
+
     void mouseDown (const juce::MouseEvent& event) override;
+    void mouseDrag (const juce::MouseEvent& event) override;
+    void mouseUp (const juce::MouseEvent& event) override;
 
     // Altura da faixa de overview (miniatura) acima da waveform, em pixels.
     // 0 = sem overview.
@@ -92,6 +98,7 @@ private:
 
     juce::AudioFormatManager& formatManager;
     juce::AudioThumbnail audioThumb;
+    bool seeking = false;   // drag de seek em curso (mini waveform)
 
     bool fileLoaded = false;
     double position = 0.0;

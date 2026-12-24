@@ -235,13 +235,65 @@ void JogWheelComponent::paint (juce::Graphics& g)
 
     const auto centre = area.getCentre().toFloat();
 
-    // Camadas do jog, de fora para dentro:
-    //   anel BRANCO com corte PRETO — gira com a BATIDA da musica;
-    //   banda PRETA com retangulo VERMELHO (= tempo da faixa);
-    //   anel AZUL fechado e parado;
-    //   fundo PRETO.
-    drawJogRings (g, centre, 46.0f, 32.0f,
-                  getPlatterAngle(), getTrackProgressAngle());
+    // Jog do mock 08 (sandbox DeckZoneComponent, px reais 161/137): anel de
+    // fora #D5D5D6 com corte de 16° (344°->360°) que gira com a levada;
+    // preenchimento #1B1B1B; retangulo vermelho no anel a 215° (tempo da
+    // faixa, estatico); elipse de dentro 137 com borda #8CACF2.
+    // (Paleta literal do mock; a centralizacao e' a Fase 9 do plano.)
+    {
+        constexpr float kDeg2Rad = 0.017453292519943295f;
+        const auto bounds = area.toFloat();
+        const float outerD = juce::jmin (bounds.getWidth(), bounds.getHeight());
+        const float cx = bounds.getCentreX();
+        const float cy = bounds.getCentreY();
+        const float jogX = cx - outerD / 2.0f;
+        const float jogY = cy - outerD / 2.0f;
+        const float k = outerD / 161.0f;   // escala px reais -> bounds
+
+        // 1. Anel de fora + corte a girar com a levada.
+        g.setColour (juce::Colour (0xFFD5D5D6));
+        g.fillEllipse (jogX, jogY, outerD, outerD);
+        {
+            const float rot = static_cast<float> (getPlatterAngle());
+            juce::Path wedge;
+            wedge.addPieSegment (juce::Rectangle<float> (jogX, jogY, outerD, outerD),
+                                 (344.0f + rot) * kDeg2Rad,
+                                 (360.0f + rot) * kDeg2Rad, 0.0f);
+            g.setColour (juce::Colour (0xFF1B1B1B));
+            g.fillPath (wedge);
+        }
+        // 2. Preenchimento (deixa ver ~3.875px de anel).
+        {
+            const float fillD = 153.25f * k;
+            g.setColour (juce::Colour (0xFF1B1B1B));
+            g.fillEllipse (cx - fillD / 2.0f, cy - fillD / 2.0f, fillD, fillD);
+        }
+        // 3. Retangulo vermelho no anel, a 215°, estatico.
+        {
+            g.saveState();
+            g.addTransform (juce::AffineTransform::rotation (215.0f * kDeg2Rad, cx, cy));
+            const float r = 72.5f * k;
+            const float rectW = 18.75f * k;
+            const float rectH = 5.0f * k;
+            g.setColour (juce::Colour (0xFFD0453A));
+            g.fillRoundedRectangle (cx - rectW / 2.0f, cy - r - rectH / 2.0f,
+                                    rectW, rectH, 1.0f);
+            g.restoreState();
+        }
+        // 4. Elipse de dentro 137: fill preto + borda #8CACF2 2.5.
+        {
+            const float innerD = 137.0f * k;
+            const float stroke = 2.5f * k;
+            g.setColour (juce::Colour (0xFF000000));
+            g.fillEllipse (cx - innerD / 2.0f, cy - innerD / 2.0f, innerD, innerD);
+            juce::Path ring;
+            ring.addEllipse (cx - innerD / 2.0f + stroke / 2.0f,
+                             cy - innerD / 2.0f + stroke / 2.0f,
+                             innerD - stroke, innerD - stroke);
+            g.setColour (juce::Colour (0xFF8CACF2));
+            g.strokePath (ring, juce::PathStrokeType (stroke));
+        }
+    }
 
     // ---- BPM no centro: 58.49 x 20.42 px, Inter Bold 15 (nao gira com o disco) ----
     g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,

@@ -85,41 +85,39 @@ void HotCuePadsComponent::buttonClicked (juce::Button* button)
 void HotCuePadsComponent::paint (juce::Graphics& g)
 {
     g.fillAll (djdeck::layout::colours::Panel);
+
+    // Rotulo "HOT CUE" (mock 08 v0.7): fonte 10 bold, #6f7079, topo 7 /
+    // esquerda 10. A banda de baixo fica vazia (efeitos/loop por definir,
+    // guia sec. 7 Q3 - o sandbox v0.7 tambem a deixou vazia).
+    g.setColour (juce::Colour (0xFF6F7079));
+    g.setFont (juce::Font (juce::FontOptions ("Segoe UI", 10.0f, juce::Font::bold)));
+    g.drawFittedText ("HOT CUE", juce::Rectangle<int> (10, 7, 120, 13),
+                      juce::Justification::topLeft, 1);
 }
 
 //==============================================================================
 void HotCuePadsComponent::resized()
 {
-    auto area = getLocalBounds();
+    // Grelha 4x2 via juce::Grid (sandbox PadsComponent, mock 08 v0.7):
+    // 4 colunas fraccionárias Fr(1), 2 linhas Px(44), gap 7.5. A grelha
+    // começa por baixo do rótulo "HOT CUE" (gridL 10, gridT 25). O Grid
+    // posiciona os filhos em bounds inteiros (o gap 7.5 arredonda - diff
+    // sub-pixel vs a pintura float, visualmente identico).
+    constexpr int gridL = 10, gridT = 25;
+    const int gridW = getWidth() - gridL - 8;   // padding direito 7.5 -> 8
+    const int gridH = 2 * 44 + 8;               // 2 linhas + gap 7.5 -> 8
 
-    // Grade de 2 colunas x 4 linhas:
-    //
-    //   ┌────┬────┐
-    //   │ A  │ E  │
-    //   ├────┼────┤
-    //   │ B  │ F  │
-    //   ├────┼────┤
-    //   │ C  │ G  │
-    //   ├────┼────┤
-    //   │ D  │ H  │
-    //   └────┴────┘
-    //
-    // Coluna 0 = pads A-D (de cima para baixo), coluna 1 = pads E-H.
-    const auto columnWidth = area.getWidth() / 2;
-    const auto rowHeight = area.getHeight() / 4;
-
-    for (int col = 0; col < 2; ++col)
-    {
-        for (int row = 0; row < 4; ++row)
-        {
-            const auto index = col * 4 + row;
-
-            const auto r = juce::Rectangle<int> (area.getX() + col * columnWidth,
-                                                 area.getY() + row * rowHeight,
-                                                 columnWidth,
-                                                 rowHeight);
-
-            padButtons[index]->setBounds (r.reduced (2));
-        }
-    }
+    juce::Grid grid;
+    using Track = juce::Grid::TrackInfo;
+    using Fr = juce::Grid::Fr;
+    using Px = juce::Grid::Px;
+    grid.templateColumns = { Track (Fr (1)), Track (Fr (1)), Track (Fr (1)), Track (Fr (1)) };
+    grid.templateRows    = { Track (Px (44.0f)), Track (Px (44.0f)) };
+    grid.columnGap = Px (7.5f);
+    grid.rowGap    = Px (7.5f);
+    grid.items = { juce::GridItem (*padButtons[0]), juce::GridItem (*padButtons[1]),
+                   juce::GridItem (*padButtons[2]), juce::GridItem (*padButtons[3]),
+                   juce::GridItem (*padButtons[4]), juce::GridItem (*padButtons[5]),
+                   juce::GridItem (*padButtons[6]), juce::GridItem (*padButtons[7]) };
+    grid.performLayout (juce::Rectangle<int> (gridL, gridT, gridW, gridH));
 }

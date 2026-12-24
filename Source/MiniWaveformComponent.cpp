@@ -230,9 +230,39 @@ void MiniWaveformComponent::mouseDown (const juce::MouseEvent& event)
         return;
 
     const auto x = juce::jlimit (0.0, w - 1.0, static_cast<double> (event.x));
-    const auto seconds = (x / w) * total;
-    if (onDownbeatClicked)
-        onDownbeatClicked (seconds);
+    const auto relative = x / w;
+
+    if (event.mods.isCtrlDown() || event.mods.isCommandDown())
+    {
+        // Ctrl/Cmd+clique define o downbeat no beat mais proximo (Task 10).
+        if (onDownbeatClicked)
+            onDownbeatClicked (relative * total);
+        return;
+    }
+
+    // Layout desktop: a seek bar foi removida; o clique/arraste na mini
+    // waveform e' o seek (decisao 2 do plano de migracao).
+    seeking = true;
+    if (onSeekPosition)
+        onSeekPosition (relative);
+}
+
+void MiniWaveformComponent::mouseDrag (const juce::MouseEvent& event)
+{
+    if (! seeking)
+        return;
+    const auto w = static_cast<double> (getWidth());
+    if (w <= 0.0)
+        return;
+    const auto relative = juce::jlimit (0.0, 1.0, static_cast<double> (event.x) / w);
+    if (onSeekPosition)
+        onSeekPosition (relative);
+}
+
+void MiniWaveformComponent::mouseUp (const juce::MouseEvent& event)
+{
+    juce::ignoreUnused (event);
+    seeking = false;
 }
 
 //==============================================================================

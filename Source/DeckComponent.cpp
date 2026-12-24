@@ -260,12 +260,26 @@ DeckComponent::DeckComponent (int deckId,
     addAndMakeVisible (gridEditButton);
 
     // Clique na mini waveform define o downbeat no beat mais proximo
-    // (Step 3 do brief). O componente so报告a o tempo; a decisao e do editor.
+    // (Step 3 do brief). O componente so report o tempo; a decisao e do
+    // editor. (Ctrl/Cmd+clique: ver MiniWaveformComponent::mouseDown.)
     waveformDisplay.onDownbeatClicked = [safeThis] (double seconds)
     {
         if (safeThis == nullptr || safeThis->gridEditor == nullptr)
             return;
         safeThis->gridEditor->setDownbeatAt (seconds);
+    };
+
+    // Seek pela mini waveform (layout desktop: a seek bar foi removida;
+    // decisao 2 do plano de migracao). Clique/arraste na onda faz seek;
+    // o mesmo caminho do slider antigo (setAudiblePosition compensa a
+    // latencia do transporte).
+    waveformDisplay.onSeekPosition = [safeThis] (double relativePos)
+    {
+        if (safeThis == nullptr || safeThis->player == nullptr)
+            return;
+        const auto length = safeThis->player->getLengthInSeconds();
+        if (length > 0.0)
+            safeThis->player->setAudiblePosition (relativePos * length);
     };
 
     // D5: a wiring de `player->setBpmDetectedHandler()` foi REMOVIDA junto com
@@ -372,15 +386,16 @@ void DeckComponent::resized()
     // Zona de pads: o componente HOT CUE desenha a grelha 4x2 dentro dela.
     hotCuePads.setBounds (padZoneX, ctrlY, padZoneW, ctrlH);
 
-    auto jogSz   = juce::jmin (137, juce::jmax (40, ctrlH - 8));
-    auto btnSz   = juce::jmin (44, juce::jmax (20, ctrlH / 2 - 4));
-    auto pitchWz = 30;
-    const auto pitchHz = juce::jmin (165, ctrlH);
-    const auto klSize  = 16;
-    const auto zGap    = 9;   // sandbox DeckZoneComponent: gap 8.75
-    // O key lock entra no cluster (4px à direita do pitch): a zona é
-    // estreita e o pitch pode ocupar a altura toda.
-    auto clusterW = btnSz + zGap + jogSz + zGap + pitchWz + 4 + klSize;
+    // Sandbox DeckZoneComponent (mock 08 v0.7, px reais): transport ~38
+    // (37.5), jog fora 161, coluna de pitch ~28 (27.5), gap ~9 (8.75). O key
+    // lock vive DENTRO da coluna de pitch (em baixo), como o cadeado
+    // desenhado do mockup - nao alarga o cluster.
+    auto jogSz   = juce::jmin (161, juce::jmax (40, ctrlH - 8));
+    auto btnSz   = juce::jmin (38, juce::jmax (16, ctrlH / 3));
+    auto pitchWz = 28;
+    const auto klSize = 16;
+    const auto zGap   = 9;
+    auto clusterW = btnSz + zGap + jogSz + zGap + pitchWz;
     if (clusterW > zoneW)
     {
         // Zona estreita: encolhe proporcionalmente para caber.
@@ -388,7 +403,7 @@ void DeckComponent::resized()
         jogSz   = juce::jmax (40, juce::roundToInt (jogSz * f));
         btnSz   = juce::jmax (16, juce::roundToInt (btnSz * f));
         pitchWz = juce::jmax (16, juce::roundToInt (pitchWz * f));
-        clusterW = btnSz + zGap + jogSz + zGap + pitchWz + 4 + klSize;
+        clusterW = btnSz + zGap + jogSz + zGap + pitchWz;
     }
     const auto startX  = zoneX + juce::jmax (0, (zoneW - clusterW) / 2);
     const auto centerY = ctrlY + ctrlH / 2;
@@ -396,24 +411,28 @@ void DeckComponent::resized()
     const auto jogX   = startX + btnSz + zGap;
     const auto jogY   = centerY - jogSz / 2;
     const auto pitchX = jogX + jogSz + zGap;
-    const auto pitchY = centerY - pitchHz / 2;
     // CUE cima, PLAY abaixo; base do PLAY alinhada com a base do jog.
     const auto playY = jogY + jogSz - btnSz;
     const auto cueY  = juce::jmax (ctrlY, playY - btnSz - 6);
+
+    // Coluna de pitch: Q no topo, rail no meio, cadeado em baixo (sandbox
+    // DeckZoneComponent). O slider ocupa so o rail, por isso o key lock
+    // (em baixo) nunca intersecta o pitch.
+    const int klX = pitchX + (pitchWz - klSize) / 2;
+    const auto klY = ctrlY + ctrlH - klSize - 4;
+    const auto railTop = ctrlY + 21;
+    const auto railBottom = klY - 6;
+    const auto pitchY = railTop;
+    const auto pitchHz = juce::jmax (10, railBottom - railTop);
 
     jogWheel.setBounds (jogX, jogY, jogSz, jogSz);
     pitchSlider.setBounds (pitchX, pitchY, pitchWz, pitchHz);
     cueButton.setBounds  (startX, cueY, btnSz, btnSz);
     playButton.setBounds (startX, playY, btnSz, btnSz);
-
-    // --- Key Lock: 16px discreto, 4px à direita do pitch, centrado na zona
-    // (igual nos dois decks; nao cobre o pitch) ---
-    const int klX = pitchX + pitchWz + 4;
-    const auto klY = centerY - klSize / 2;
     keyLockButton.setBounds (klX, klY, klSize, klSize);
 
-    // --- Quantize (Q): logo abaixo do key lock ---
-    quantizeMarker.setBounds (klX - 7, klY + klSize + 2, 30, 14);
+    // --- Quantize (Q): no topo da coluna de pitch ---
+    quantizeMarker.setBounds (pitchX + (pitchWz - 30) / 2, ctrlY + 2, 30, 14);
 
     beatJump.setBounds (0, 0, 0, 0);
     gridEditButton.setBounds (djdeck::headerLayout::calculate (area.getWidth()).grid);

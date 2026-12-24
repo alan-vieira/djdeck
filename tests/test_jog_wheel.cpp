@@ -119,11 +119,11 @@ TEST_CASE ("Arco interno nao depende do BPM", "[Jog][rotation]")
 }
 
 //==============================================================================
-// As quatro camadas do jog, conferidas por pixel:
-//   1) anel BRANCO por fora;
-//   2) espaco PRETO entre os aneis, onde corre o retangulo VERMELHO;
-//   3) anel AZUL fechado (parado);
-//   4) fundo PRETO.
+// As camadas do jog (mock 08 / sandbox DeckZoneComponent), por pixel:
+//   1) anel de fora #D5D5D6 (com corte de 16° que gira - nao amostrado);
+//   2) preenchimento #1B1B1B;
+//   3) elipse interior 137: preto com borda #8CACF2;
+//   4) retangulo vermelho #D0453A estatico a 215° no anel.
 namespace
 {
     bool nearColour (const juce::Colour& actual, const juce::Colour& expected, int tol = 24)
@@ -154,30 +154,42 @@ namespace
     }
 }
 
-TEST_CASE ("Jog desenha anel branco por fora, espaco preto e anel azul fechado", "[Jog][paint]")
+TEST_CASE ("Jog desenha anel exterior, preenchimento e elipse interior (mock 08)",
+           "[Jog][paint]")
 {
     const auto img = renderJog (0.0);
 
-    // Anel branco externo, na parte de baixo (raio 46).
-    CHECK (nearColour (img.getPixelAt (51, 97), djdeck::layout::colours::Primary));
+    // Anel de fora #D5D5D6 (raio ~49 no bitmap de 102). O corte de 16° gira
+    // com a levada e o rectangulo vermelho ocupa 215°, por isso o gate
+    // amostra os quatro cardinais e exige pelo menos um limpo.
+    const auto anelExterior = juce::Colour (0xFFD5D5D6);
+    const bool anelVisivel =
+        nearColour (img.getPixelAt (2, 51), anelExterior)
+        || nearColour (img.getPixelAt (51, 2), anelExterior)
+        || nearColour (img.getPixelAt (100, 51), anelExterior)
+        || nearColour (img.getPixelAt (51, 100), anelExterior);
+    CHECK (anelVisivel);
 
-    // Anel azul fechado, na direita (raio 32).
-    CHECK (nearColour (img.getPixelAt (83, 51), djdeck::layout::colours::Accent));
+    // Preenchimento #1B1B1B entre o anel e a elipse interior (raio ~46).
+    CHECK (nearColour (img.getPixelAt (5, 51), juce::Colour (0xFF1B1B1B)));
 
-    // Espaco preto entre os dois aneis (raio 41), longe do retangulo vermelho.
-    CHECK (nearColour (img.getPixelAt (10, 51), djdeck::layout::colours::Panel));
+    // Borda da elipse interior (raio ~43).
+    CHECK (nearColour (img.getPixelAt (8, 51), juce::Colour (0xFF8CACF2)));
+
+    // Fundo preto no centro (elipse interior 137).
+    CHECK (nearColour (img.getPixelAt (51, 51), juce::Colour (0xFF000000)));
 }
 
-TEST_CASE ("Retangulo vermelho corre no espaco preto entre os aneis", "[Jog][paint]")
+TEST_CASE ("Retangulo vermelho estatico a 215° no anel (mock 08)", "[Jog][paint]")
 {
-    // Em 25% da faixa o retangulo esta a direita, no espaco preto.
+    // O rectangulo e' um marcador ESTATICO (decisao do plano, §9 Q7): a
+    // mesma cor em qualquer posicao da faixa.
     const auto img = renderJog (0.25);
-    CHECK (nearColour (img.getPixelAt (90, 51), djdeck::layout::colours::Cue));
+    CHECK (nearColour (img.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
 
-    // E no inicio da faixa ele esta no topo.
     const auto imgTopo = renderJog (0.0);
-    CHECK (nearColour (imgTopo.getPixelAt (51, 12), djdeck::layout::colours::Cue));
+    CHECK (nearColour (imgTopo.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
 
-    // O retangulo NAO pode invadir o anel azul.
-    CHECK_FALSE (nearColour (img.getPixelAt (83, 51), djdeck::layout::colours::Cue));
+    // Nao invade a elipse interior (centro preto).
+    CHECK_FALSE (nearColour (img.getPixelAt (51, 51), juce::Colour (0xFFD0453A)));
 }
