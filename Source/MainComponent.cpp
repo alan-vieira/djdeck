@@ -2,6 +2,7 @@
 #include "ResponsiveLayout.h"
 #include "SettingsDialog.h"
 #include "LayoutConfig.hpp"
+#include "LayoutConfigCompact.hpp"
 #include "LibraryOpenReport.h"
 #include "WaveformEnvelope.h"
 
@@ -25,7 +26,7 @@ MainComponent::MainComponent()
     // indexado pelo hash do ARQUIVO, nao pela resolucao. Compartilhar o
     // cache entre Mini (1024) e Big (2048) do mesmo arquivo faria os dois
     // lerem dados de resolucao errada do mesmo slot.
-    deck1 = std::make_unique<DeckComponent>(1, false, false,
+    deck1 = std::make_unique<DeckComponent>(1, false, true,
                                              deckPlayer1.get(),
                                              formatManager,
                                              miniThumbnailCache);
@@ -34,6 +35,10 @@ MainComponent::MainComponent()
                                              deckPlayer2.get(),
                                              formatManager,
                                              miniThumbnailCache);
+
+    // Modo compacto: repassa para o interior dos decks
+    deck1->setCompactMode (compactMode);
+    deck2->setCompactMode (compactMode);
 
     // Seções do layout raiz.
     bigWaveforms = std::make_unique<BigWaveformsComponent>(formatManager, bigThumbnailCache);
@@ -383,7 +388,30 @@ MainComponent::MainComponent()
     // roda com a lista de filhos vazia e eles ficam com tamanho 0x0 -> tela preta.
     // Como a janela depois define bounds idênticos (1452x813), resized() não
     // dispara novamente, e os filhos nunca receberiam bounds.
-    setSize (djdeck::layout::screenWidth, djdeck::layout::screenHeight);
+    //
+    // O tamanho pretendido e' o do Figma, mas NUNCA maior que a area util do
+    // monitor — senao a janela nao cabe num notebook (ex.: 1440x900 num ecra
+    // de 1366x768). O layout responsivo (responsive::metricsFor) reduz a
+    // escala quando a janela e' menor que o canonico.
+    {
+        const auto desiredW = compactMode ? djdeck::layout::compact::screenWidth
+                                          : djdeck::layout::screenWidth;
+        const auto desiredH = compactMode ? djdeck::layout::compact::screenHeight
+                                          : djdeck::layout::screenHeight;
+
+        int fitW = desiredW;
+        int fitH = desiredH;
+
+        if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            const auto work = display->userArea.getWidth() > 0 ? display->userArea
+                                                              : display->totalArea;
+            fitW = juce::jmin (desiredW, work.getWidth());
+            fitH = juce::jmin (desiredH, work.getHeight());
+        }
+
+        setSize (fitW, fitH);
+    }
 
     // Task 9b: o UNICO timer de playhead da aplicacao (~30 fps).
     //
@@ -863,39 +891,125 @@ void MainComponent::paint(juce::Graphics& g)
 
 void MainComponent::resized()
 {
-    auto area = getLocalBounds();
-
-    // A geometria vem do motor responsivo (Source/ResponsiveLayout.h), que
-    // reproduz ao pixel o canvas do Figma — verificado por
-    // tests/test_responsive_layout.cpp.
-    //
-    // Ate a etapa E2 (o Full esticar com a janela), o layout e' calculado
-    // para o tamanho CANONICO e centrado na janela, exactamente como antes:
-    // esta mudanca nao move um pixel.
-    const auto canvas = djdeck::responsive::full (
-        djdeck::responsive::metricsFor (djdeck::layout::screenWidth,
-                                        djdeck::layout::screenHeight));
-
-    const int offsetX = (djdeck::layout::screenWidth  - canvas.library.getWidth())  / 2;
-    const int offsetY = (djdeck::layout::screenHeight - canvas.library.getBottom()) / 2;
-
-    // Os componentes sao unique_ptr: o template aceita ponteiros e smart
-    // pointers sem repetir a mesma linha.
-    const auto place = [offsetX, offsetY] (auto& c, const juce::Rectangle<int>& r)
+    if (compactMode)
     {
-        if (c != nullptr)
-            c->setBounds (r.getX() + offsetX, r.getY() + offsetY, r.getWidth(), r.getHeight());
-    };
+        // Modo compacto: geometria direta do Figma "rekordbox - mini auto layout"
+        // (LayoutConfigCompact.hpp, namespace djdeck::layout::compact).
+        // Nós usados: figmaNode1_427 (bigwaveform deck 1), figmaNode1_428 (bigwaveform deck 2),
+        // figmaNode1_222 (display deck 1), figmaNode1_226 (display deck 2).
+        // Mixer e Library não existem no compacto -> ocultados.
 
-    // Big waveforms: ocupam a largura toda da janela (como antes).
+        if (bigWaveforms != nullptr)
+            bigWaveforms->setBounds (djdeck::layout::compact::figmaNode1_427::xPx,
+                                     djdeck::layout::compact::figmaNode1_427::yPx,
+                                     djdeck::layout::compact::figmaNode1_427::widthPx,
+                                     djdeck::layout::compact::figmaNode1_427::heightPx);
+
+        // Big waveform 2 fica abaixo da 1 no compacto (mesmo x, y diferente).
+        // BigWaveformsComponent desenha os dois decks num só componente;
+        // o nó figmaNode1_428 está disponível em LayoutConfigCompact.hpp se
+        // precisar reposicionar futuramente.
+
+        if (deck1 != nullptr)
+            deck1->setBounds (djdeck::layout::compact::figmaNode1_222::xPx,
+                              djdeck::layout::compact::figmaNode1_222::yPx,
+                              djdeck::layout::compact::figmaNode1_222::widthPx,
+                              djdeck::layout::compact::figmaNode1_222::heightPx);
+        if (deck2 != nullptr)
+            deck2->setBounds (djdeck::layout::compact::figmaNode1_226::xPx,
+                              djdeck::layout::compact::figmaNode1_226::yPx,
+                              djdeck::layout::compact::figmaNode1_226::widthPx,
+                              djdeck::layout::compact::figmaNode1_226::heightPx);
+
+        if (mixer != nullptr)
+            mixer->setBounds (0, 0, 0, 0);
+        if (library != nullptr)
+            library->setBounds (0, 0, 0, 0);
+
+        // A escala global não se aplica ao compacto (controlos já têm tamanho fixo).
+        if (deck1 != nullptr)
+            deck1->setLayoutScale (1.0);
+        if (deck2 != nullptr)
+            deck2->setLayoutScale (1.0);
+
+        // Forçar resized() nos filhos: setBounds no pai não dispara resized()
+        // nos componentes filhos no JUCE.
+        if (deck1 != nullptr)
+            deck1->resized();
+        if (deck2 != nullptr)
+            deck2->resized();
+
+        if (mixer != nullptr)
+            mixer->setLayoutScale (1.0);
+        return;
+    }
+
+    // ========================================================================
+    // MODO FULL — medidas exatas do Figma MainLayout_Full (1440x900)
+    // ========================================================================
+    // Coluna raiz: header(113) | bigWaveforms(119) | decks+mixer(274) | biblioteca(375)
+    // Dentro de decks+mixer: deck1(654) | mixer(120) | deck2(654)
+    // Dentro de biblioteca: arvore(220) | tabela(restante)
+    //
+    // Em janelas maiores que o canonico, as secoes crescem proporcionalmente.
+    // Em janelas menores, as secoes encolhem proporcionalmente.
+    //
+    auto bounds = getLocalBounds();
+
+    // ---- 1. Header Global (113px) ----
+    auto headerArea = bounds.removeFromTop (113);
+    // header nao e um componente separado neste modo; a area fica livre
+
+    // ---- 2. Big Waveforms (119px) ----
+    auto waveArea = bounds.removeFromTop (119);
     if (bigWaveforms != nullptr)
-        bigWaveforms->setBounds (area.removeFromTop (canvas.bigWaveforms.getHeight()));
+        bigWaveforms->setBounds (waveArea);
 
-    // deck1 | mixer | deck2 | biblioteca — posicoes e tamanhos exactos do Figma.
-    place (deck1,   canvas.deck1);
-    place (mixer,   canvas.mixer);
-    place (deck2,   canvas.deck2);
-    place (library, canvas.library);
+    // ---- 3. Decks + Mixer (274px) ----
+    // spec v2.2.0 (Figma 1440x900): mixer 121x274 | deck 654x264.
+    // Os decks ficam BOTTOM-ALIGNED: no Figma o deck comeca em y=259 e o
+    // mixer em y=249, mas ambos terminam em y=523 — o mixer e 10px mais alto
+    // e ocupa a altura total; o deck (264) assenta em baixo.
+    auto perfArea = bounds.removeFromTop (274);
+
+    const auto mixerW = 121;
+    const auto gap = 4;
+    const auto deckW = (perfArea.getWidth() - mixerW - 2 * gap) / 2;
+    const auto deckH = juce::jmin (264, perfArea.getHeight());
+    const auto deckYOffset = perfArea.getHeight() - deckH;  // bottom-align
+
+    auto deck1Area = perfArea.removeFromLeft (deckW);
+    perfArea.removeFromLeft (gap);          // deck1 | mixer
+    auto mixerArea = perfArea.removeFromLeft (mixerW);
+    perfArea.removeFromLeft (gap);          // mixer | deck2
+    auto deck2Area = perfArea;              // resto e deck2
+
+    deck1Area.translate (0, deckYOffset);
+    deck1Area.setHeight (deckH);
+    deck2Area.translate (0, deckYOffset);
+    deck2Area.setHeight (deckH);
+
+    if (deck1 != nullptr)
+        deck1->setBounds (deck1Area);
+    if (mixer != nullptr)
+        mixer->setBounds (mixerArea);
+    if (deck2 != nullptr)
+        deck2->setBounds (deck2Area);
+
+    // ---- 4. Biblioteca (resto da altura) ----
+    auto libArea = bounds; // restante
+    if (library != nullptr)
+        library->setBounds (libArea);
+
+    // A escala global so e' repassada aos controlos — as regioes acima
+    // ja estao em pixeis reais.
+    const auto metrics = djdeck::responsive::metricsFor (getWidth(), getHeight());
+    if (deck1 != nullptr)
+        deck1->setLayoutScale (metrics.scale);
+    if (deck2 != nullptr)
+        deck2->setLayoutScale (metrics.scale);
+    if (mixer != nullptr)
+        mixer->setLayoutScale (metrics.scale);
 }
 
 //==============================================================================

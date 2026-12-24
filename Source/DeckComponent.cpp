@@ -1,7 +1,9 @@
 #include "DeckComponent.h"
+#include "DeckLayout.h"
 #include "DeckHeaderLayout.h"
 #include "DeckTransportLayout.h"
 #include "LayoutConfig.hpp"
+#include "LayoutConfigCompact.hpp"
 #include "TagLibReader.h"
 #include "TrackMetadata.h"
 #include "BeatGrid.h"
@@ -80,6 +82,16 @@ DeckComponent::DeckComponent (int deckId,
         addAndMakeVisible (hotCuePads);
     else
         addAndMakeVisible (beatJump);
+
+    // ---- Quantize (Q) ----
+    // O label existia como membro mas NUNCA entrava na arvore, por isso o Q
+    // do quantize nao aparecia. Adicionado aqui e posicionado no resized().
+    quantizeMarker.setJustificationType (juce::Justification::centred);
+    quantizeMarker.setColour (juce::Label::textColourId, djdeck::layout::colours::Primary);
+    quantizeMarker.setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+    quantizeMarker.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
+    quantizeMarker.setTooltip (juce::String::fromUTF8 (u8"Quantize"));
+    addAndMakeVisible (quantizeMarker);
 
     // ---- Jog wheel: scratch desloca a posicao ----
     jogWheel.onScratch = [this] (float deltaRadians)
@@ -286,134 +298,168 @@ void DeckComponent::paint (juce::Graphics& g)
 }
 
 //==============================================================================
+void DeckComponent::setLayoutScale (float newScale)
+{
+    layoutScale = juce::jlimit (0.1f, 4.0f, newScale);
+    resized();
+}
+
+void DeckComponent::setCompactMode (bool compact)
+{
+    compactMode = compact;
+    resized();
+}
+
 void DeckComponent::resized()
 {
+    if (compactMode)
+    {
+        resizedCompact();
+        return;
+    }
+
     auto area = getLocalBounds().reduced (2);
 
-    // Posicao absoluta do deck no canvas do Figma (para calcular posicoes relativas dos filhos)
+    // Posicao canonica do deck no canvas do Figma (para o cabecalho posicionar textos)
     auto deckAbsX = ! mirrored ? djdeck::layout::figmaNodedeck1::xPx
                                      : djdeck::layout::figmaNodedeck2::xPx;
     auto deckAbsY = ! mirrored ? djdeck::layout::figmaNodedeck1::yPx
                                      : djdeck::layout::figmaNodedeck2::yPx;
 
-    // Passa a posicao absoluta do deck para o cabecalho (posicionamento dos textos)
     header.setDeckPosition (static_cast<int> (deckAbsX), static_cast<int> (deckAbsY));
 
-    // ---- Cabecalho: altura do nó do Figma (deckHeader) ----
-    // Posicionado em (0, 0) relativo ao deck, com altura do nó do Figma.
-    header.setBounds (0, 0, area.getWidth(), djdeck::layout::deckHeader::heightPx);
+    // ========================================================================
+    // Interior do deck — medidas EXACTAS do Figma (654x274):
+    //   Header/Display:   46px   (topo, largura toda)
+    //   Mini Waveform:    34px   (abaixo header, largura toda)
+    //   Seek Bar:         39px   (base, largura toda)
+    //   Area de Controles: restante (~155px) entre mini waveform e seek bar
+    //   Jog Wheel:        137x137px (quadrado)
+    //   Pads (Hot Cue):   4x2, cada pad 87x44px, espacamento 4px
+    //   Pitch Slider:     30x165px
+    //   Key Lock:         30x30px
+    //   Quantize (Q):     30x14px
+    // ========================================================================
 
-    // ---- Miniwaveform: abaixo do cabecalho (miniwaveform1 ou miniwaveform2 relativo ao deck) ----
-    auto mwNodeX = ! mirrored ? djdeck::layout::figmaNodeminiwaveform1::xPx
-                                    : djdeck::layout::figmaNodeminiwaveform2::xPx;
-    auto mwNodeY = ! mirrored ? djdeck::layout::figmaNodeminiwaveform1::yPx
-                                    : djdeck::layout::figmaNodeminiwaveform2::yPx;
-    auto mwNodeW = ! mirrored ? djdeck::layout::figmaNodeminiwaveform1::widthPx
-                                    : djdeck::layout::figmaNodeminiwaveform2::widthPx;
-    auto mwNodeH = ! mirrored ? djdeck::layout::figmaNodeminiwaveform1::heightPx
-                                    : djdeck::layout::figmaNodeminiwaveform2::heightPx;
+    // ---- Header: topo, largura toda (46px) ----
+    header.setBounds (area.removeFromTop (46));
 
-    const auto mwRelX = static_cast<int> (mwNodeX - deckAbsX);
-    const auto mwRelY = static_cast<int> (mwNodeY - deckAbsY);
-    const auto mwW    = static_cast<int> (mwNodeW);
-    const auto mwH    = static_cast<int> (mwNodeH);
+    // ---- Mini Waveform: abaixo do header, largura toda (34px) ----
+    waveformDisplay.setBounds (area.removeFromTop (34));
 
-    // Sem `reduced (2)`: o no do Figma ja mede 670 x 34 exatamente na
-    // posicao 0,181 (relativo ao deck: 0,44). A reducao de 2 px encolhia e
-    // deslocava a onda em relacao ao cabecalho e ao deck.
-    waveformDisplay.setBounds (juce::Rectangle<int> (mwRelX, mwRelY, mwW, mwH));
+    // ---- Seek Bar: base do deck (39px) ----
+    positionSlider.setBounds (area.removeFromBottom (39));
 
-    // ---- Slider de posicao e grade de pads no rodape ----
-    // Geometria centralizada em DeckTransportLayout (funcao pura, coberta por
-    // teste), para nao repetir o defeito do retangulo calculado e nunca usado.
-    const auto transport = djdeck::DeckTransportLayout::calculate (
-        area, djdeck::layout::deckTransport::heightPx, mirrored);
+    // ---- Area de Controles — spec Figma v2.2.0 (layout ESPELHADO) ----
+    //   Fila horizontal centrada, sem sobreposicoes:
+    //     deck1 (nao espelhado): [hotCueGrid] [jog 161] [pitch 30x165]
+    //     deck2 (espelhado):     [pitch] [jog 161] [hotCueGrid]
+    //   Play/Cue: 26x26 empilhados (CUE cima, PLAY abaixo), na parte
+    //             inferior, ao lado do jog (deck1 esquerda / deck2 direita)
+    //   Key lock: 16px discreto junto ao pitch; Q do quantize abaixo dele
+    //
+    //   Medidas Figma (frame 1440x900, deck 654x264):
+    //     jog outer 161 (disco 137) | pitch 30x165 | pad 87x44, grade 4x2
+    const auto ctrlX = area.getX();
+    const auto ctrlY = area.getY();
+    const auto ctrlW = area.getWidth();
+    const auto ctrlH = area.getHeight();
 
-    positionSlider.setBounds (transport.position);
+    // --- Medidas da spec v2.2.0 ---
+    const auto jogFigma   = 161;   // jog outer (disco interior 137)
+    const auto pitchWFigma = 30;
+    const auto pitchHFigma = 165;
+    const auto padWFigma   = 87;
+    const auto padHFigma   = 44;
+    const auto padGapFigma = 4;
+    const auto rowGap      = 8;
 
-    if (useHotCuePads)
-        hotCuePads.setBounds (transport.pads);
+    const auto padsCols = 4;
+    const auto padsRows = 2;
+
+    // Escala: se a area de controlos for menor que a canonica, reduz tudo
+    // proporcionalmente para caber sem sobreposicoes.
+    const auto padsWFigma = padsCols * padWFigma + (padsCols - 1) * padGapFigma; // 360
+    const auto padsHFigma = padsRows * padHFigma + (padsRows - 1) * padGapFigma; // 92
+    const auto totalWFigma = padsWFigma + rowGap + jogFigma + rowGap + pitchWFigma; // 567
+    const auto scaleFit = juce::jmin (1.0f,
+                            juce::jmin (static_cast<float> (ctrlW) / totalWFigma,
+                                        static_cast<float> (ctrlH) / jogFigma));
+    const auto sc = [scaleFit] (int v) { return juce::roundToInt (v * scaleFit); };
+
+    const auto jogSize  = juce::jmax (40, sc (jogFigma));
+    const auto pitchW   = juce::jmax (16, sc (pitchWFigma));
+    const auto pitchH   = juce::jmax (40, sc (pitchHFigma));
+    const auto padW     = juce::jmax (30, sc (padWFigma));
+    const auto padH     = juce::jmax (18, sc (padHFigma));
+    const auto gap      = juce::jmax (2, sc (padGapFigma));
+    const auto rGap     = juce::jmax (2, sc (rowGap));
+    const auto padsW    = padsCols * padW + (padsCols - 1) * gap;
+    const auto padsH    = padsRows * padH + (padsRows - 1) * gap;
+
+    // Fila horizontal centrada: [pads][jog][pitch] ou espelhado
+    const auto totalW = padsW + rGap + jogSize + rGap + pitchW;
+    const auto startX = ctrlX + juce::jmax (0, (ctrlW - totalW) / 2);
+    const auto centerY = ctrlY + ctrlH / 2;
+
+    int cursorX = startX;
+    int pitchX = 0, pitchY = 0, jogX = 0, jogY = 0;
+
+    if (! mirrored)
+    {
+        // deck1: pads | jog | pitch
+        hotCuePads.setBounds (cursorX, centerY - padsH / 2, padsW, padsH);
+        cursorX += padsW + rGap;
+
+        jogX = cursorX;
+        jogY = centerY - jogSize / 2;
+        jogWheel.setBounds (jogX, jogY, jogSize, jogSize);
+        cursorX += jogSize + rGap;
+
+        pitchX = cursorX;
+        pitchY = centerY - pitchH / 2;
+        pitchSlider.setBounds (pitchX, pitchY, pitchW, pitchH);
+    }
     else
-        beatJump.setBounds (transport.pads);
-    // ---- Jog wheel, CUE, Play e pitch (todos a partir dos nos do Figma, relativos ao deck) ----
+    {
+        // deck2 (espelhado): pitch | jog | pads
+        pitchX = cursorX;
+        pitchY = centerY - pitchH / 2;
+        pitchSlider.setBounds (pitchX, pitchY, pitchW, pitchH);
+        cursorX += pitchW + rGap;
 
-        // Jog wheel: posicao relativa ao deck (jog1 para deck 1, jog2 para deck 2)
-    auto jogNodeX = ! mirrored ? djdeck::layout::figmaNodejog1::xPx
-                                     : djdeck::layout::figmaNodejog2::xPx;
-    auto jogNodeY = ! mirrored ? djdeck::layout::figmaNodejog1::yPx
-                                     : djdeck::layout::figmaNodejog2::yPx;
-    auto jogNodeW = ! mirrored ? djdeck::layout::figmaNodejog1::widthPx
-                                     : djdeck::layout::figmaNodejog2::widthPx;
+        jogX = cursorX;
+        jogY = centerY - jogSize / 2;
+        jogWheel.setBounds (jogX, jogY, jogSize, jogSize);
+        cursorX += jogSize + rGap;
 
-    const auto jogRelX = static_cast<int> (jogNodeX - deckAbsX);
-    const auto jogRelY = static_cast<int> (jogNodeY - deckAbsY);
-    const auto jogSize = static_cast<int> (jogNodeW);
+        hotCuePads.setBounds (cursorX, centerY - padsH / 2, padsW, padsH);
+    }
 
-    auto jogArea = juce::Rectangle<int> (jogRelX, jogRelY, jogSize, jogSize);
-    jogWheel.setBounds (jogArea);
+    // --- Play e Cue: 26x26 empilhados (CUE cima, PLAY abaixo), parte inferior ---
+    //     deck1: a ESQUERDA do jog | deck2: a DIREITA do jog (espelhado)
+    const auto btnSize = juce::jmin (26, juce::jmax (16, ctrlH / 4));
+    const auto btnGap  = 4;
+    const auto btnStackH = btnSize * 2 + btnGap;
+    const auto btnX = mirrored ? juce::jmin (ctrlX + ctrlW - btnSize, jogX + jogSize + rGap)
+                               : juce::jmax (ctrlX, jogX - btnSize - rGap);
+    const auto btnY = ctrlY + ctrlH - btnStackH;
+    cueButton.setBounds  (btnX, btnY, btnSize, btnSize);
+    playButton.setBounds (btnX, btnY + btnSize + btnGap, btnSize, btnSize);
 
-    // Pitch slider: posicao absoluta do Figma convertida para relativa ao deck.
-    // Fica SEMPRE à direita do jog wheel nos dois decks (o espelhamento inverte o
-    // lado do jog, o pitch acompanha o jog).
-        auto pitchNodeX = ! mirrored ? djdeck::layout::figmaNodepitch_slider_1::xPx
-                                           : djdeck::layout::figmaNodepitch_slider_2::xPx;
-        auto pitchNodeY = ! mirrored ? djdeck::layout::figmaNodepitch_slider_1::yPx
-                                           : djdeck::layout::figmaNodepitch_slider_2::yPx;
-        auto pitchNodeW = ! mirrored ? djdeck::layout::figmaNodepitch_slider_1::widthPx
-                                           : djdeck::layout::figmaNodepitch_slider_2::widthPx;
-        auto pitchNodeH = ! mirrored ? djdeck::layout::figmaNodepitch_slider_1::heightPx
-                                           : djdeck::layout::figmaNodepitch_slider_2::heightPx;
+    // --- Key Lock: 16px discreto junto ao pitch ---
+    //     deck1: a direita do pitch | deck2: a esquerda do pitch (espelhado)
+    const auto klSize = 16;
+    const int klX = mirrored ? juce::jmax (ctrlX, pitchX - klSize - 4)
+                             : juce::jmin (ctrlX + ctrlW - klSize, pitchX + pitchW + 4);
+    const auto klY = pitchY;
+    keyLockButton.setBounds (klX, klY, klSize, klSize);
 
-        const auto pitchRelX = static_cast<int> (pitchNodeX - deckAbsX);
-        const auto pitchRelY = static_cast<int> (pitchNodeY - deckAbsY);
-        const auto pitchW    = static_cast<int> (juce::roundToInt (pitchNodeW));
-        const auto pitchH    = static_cast<int> (juce::roundToInt (pitchNodeH));
+    // --- Quantize (Q): logo abaixo do key lock ---
+    quantizeMarker.setBounds (klX - 7, klY + klSize + 2, 30, 14);
 
-        pitchSlider.setBounds (pitchRelX, pitchRelY, pitchW, pitchH);
-
-        // Botao do Key Lock: o no do Figma (`keyLock1`/`keyLock2`) fica
-        //imediatamente ao lado do slider de pitch, no terco superior do fader
-        // — como o cadeado do Serato.
-        auto keyLockNodeX = ! mirrored ? djdeck::layout::figmaNodekeyLock1::xPx
-                                              : djdeck::layout::figmaNodekeyLock2::xPx;
-        auto keyLockNodeY = ! mirrored ? djdeck::layout::figmaNodekeyLock1::yPx
-                                              : djdeck::layout::figmaNodekeyLock2::yPx;
-        auto keyLockNodeW = ! mirrored ? djdeck::layout::figmaNodekeyLock1::widthPx
-                                              : djdeck::layout::figmaNodekeyLock2::widthPx;
-        auto keyLockNodeH = ! mirrored ? djdeck::layout::figmaNodekeyLock1::heightPx
-                                              : djdeck::layout::figmaNodekeyLock2::heightPx;
-
-        keyLockButton.setBounds (static_cast<int> (keyLockNodeX - deckAbsX),
-                                 static_cast<int> (keyLockNodeY - deckAbsY),
-                                 static_cast<int> (juce::roundToInt (keyLockNodeW)),
-                                 static_cast<int> (juce::roundToInt (keyLockNodeH)));
-
-    // CUE e Play: posicoes relativas ao deck (CUE1/play1 para deck 1, cue2/play2 para deck 2)
-    auto cueNodeX = ! mirrored ? djdeck::layout::figmaNodecue1::xPx
-                                     : djdeck::layout::figmaNodecue2::xPx;
-    auto cueNodeY = ! mirrored ? djdeck::layout::figmaNodecue1::yPx
-                                     : djdeck::layout::figmaNodecue2::yPx;
-    auto playNodeX = ! mirrored ? djdeck::layout::figmaNodeplay1::xPx
-                                      : djdeck::layout::figmaNodeplay2::xPx;
-    auto playNodeY = ! mirrored ? djdeck::layout::figmaNodeplay1::yPx
-                                      : djdeck::layout::figmaNodeplay2::yPx;
-    const auto buttonSize = djdeck::layout::deckCue::widthPx;
-
-    const auto cueRelX  = static_cast<int> (cueNodeX  - deckAbsX);
-    const auto cueRelY  = static_cast<int> (cueNodeY  - deckAbsY);
-    const auto playRelX = static_cast<int> (playNodeX - deckAbsX);
-    const auto playRelY = static_cast<int> (playNodeY - deckAbsY);
-
-    playButton.setBounds (playRelX, playRelY, buttonSize, buttonSize);
-    cueButton.setBounds  (cueRelX,  cueRelY,  buttonSize, buttonSize);
-
-    // ---- Botao GRID: imediatamente a esquerda do MASTER (geometria pura
-    // compartilhada com DeckHeaderComponent) ----
+    beatJump.setBounds (0, 0, 0, 0);
     gridEditButton.setBounds (djdeck::headerLayout::calculate (area.getWidth()).grid);
-
-    // O editor cobre a faixa definida no JSON, imediatamente acima da mini
-    // waveform — nunca a propria onda (Step 4 do brief).
-    updateGridEditorBounds();
 }
 
 void DeckComponent::updateGridEditorBounds()
@@ -978,4 +1024,68 @@ void DeckComponent::loadPersistedPeaks (const juce::MemoryBlock& blob)
     }
 
     waveformDisplay.loadPeaks (blob);
+}
+
+//==============================================================================
+// Modo compacto: geometria direta do Figma "rekordbox - mini auto layout"
+// (namespace djdeck::layout::compact, fonte: Source/layout.compact.json).
+//
+// Os nos do compacto estao em coordenadas absolutas do Frame 1. Como este
+// componente e filho do MainComponent, basta subtrair a origem do deck
+// (x=17/652, y=675/671 do Frame 1) para obter coordenadas locais.
+//
+// Deck 1 (nao espelhado): origem (17, 675)
+// Deck 2 (espelhado):     origem (652, 671)
+void DeckComponent::resizedCompact()
+{
+    const auto w = getWidth();
+    const auto h = getHeight();
+
+    if (! mirrored)
+    {
+        // ---- Deck 1 ----
+        // Header: faixa superior com numero, titulo, artista
+        header.setBounds (0, 0, w, 40);
+
+        // Miniwaveform: figmaNode1_580 (relativo ao Frame 1: 117, 819, 506, 46)
+        // Relativo ao deck: (117-17, 819-675) = (100, 144)
+        waveformDisplay.setBounds (100, 144, 506, 46);
+
+        // Slider de posicao: linhas Rectangle 65/66 (1_212, 1_213)
+        // Relativo ao deck: y = 851-675 = 176
+        positionSlider.setBounds (97, 176, 507, 4);
+
+        // Pitch slider vertical no lado direito
+        pitchSlider.setBounds (w - 24, 150, 16, 100);
+
+        // Botoes CUE/Play aproximados (nao temos nos exatos no compacto)
+        cueButton.setBounds (10, 120, 36, 20);
+        playButton.setBounds (52, 120, 36, 20);
+
+        // Componentes que nao existem no compacto -> ocultar
+        jogWheel.setBounds (0, 0, 0, 0);
+        keyLockButton.setBounds (0, 0, 0, 0);
+        beatJump.setBounds (0, 0, 0, 0);
+        hotCuePads.setBounds (0, 0, 0, 0);
+    }
+    else
+    {
+        // ---- Deck 2 ----
+        header.setBounds (0, 0, w, 40);
+
+        // Miniwaveform: figmaNode1_749 (relativo ao Frame 1: 751, 815.94, 506, 45.06)
+        // Relativo ao deck: (751-652, 815.94-671) = (99, 144.94)
+        waveformDisplay.setBounds (99, 145, 506, 45);
+
+        positionSlider.setBounds (97, 176, 507, 4);
+        pitchSlider.setBounds (w - 24, 150, 16, 100);
+
+        cueButton.setBounds (w - 52, 120, 36, 20);
+        playButton.setBounds (w - 94, 120, 36, 20);
+
+        jogWheel.setBounds (0, 0, 0, 0);
+        keyLockButton.setBounds (0, 0, 0, 0);
+        beatJump.setBounds (0, 0, 0, 0);
+        hotCuePads.setBounds (0, 0, 0, 0);
+    }
 }

@@ -61,8 +61,17 @@ public:
                    juce::AudioThumbnailCache& cacheToUse);
     ~DeckComponent() override;
 
+    // Ativa o modo compacto (layout direto do Figma "rekordbox - mini auto layout").
+    // Quando ativo, resized() ignora DeckLayout::calculate() e usa as coordenadas
+    // dos nós do LayoutConfigCompact.hpp.
+    void setCompactMode (bool compact);
+
     void paint (juce::Graphics& g) override;
     void resized() override;
+
+    // Escala global dos controlos (abaixo de 1280x768). Repassada pelo
+    // MainComponent; 1.0 = sem escala.
+    void setLayoutScale (float newScale);
 
     // Listeners
     void buttonClicked (juce::Button* button) override;
@@ -263,9 +272,19 @@ private:
     // o dimensiona se ele estiver escondido naquele momento.
     void updateGridEditorBounds();
 
+    // Layout compacto (E3): geometria direta do Figma quando compactMode e true.
+    void resizedCompact();
+
     int id;
     bool mirrored;
     bool useHotCuePads;
+
+    // Escala global dos controlos (1.0 = sem escala).
+    float layoutScale = 1.0f;
+
+    // Modo compacto: quando true, resized() usa as coordenadas do
+    // LayoutConfigCompact.hpp em vez de DeckLayout::calculate().
+    bool compactMode = false;
 
     DeckPlayer* player;
 
@@ -286,6 +305,12 @@ private:
     // nao ha botao STOP nem setas << / >> — a posicao e ajustada aqui.
     juce::Slider positionSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     bool positionSliderDragging = false;
+
+    // Knob do filter (conforme Figma MainLayout_Full)
+    juce::Slider filterKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+
+    // Marcador do quantizer (Q)
+    juce::Label quantizeMarker { "Q" };
 
     // Estado visual do drag-and-drop (para dar feedback ao usuario)
     bool dragOverActive = false;

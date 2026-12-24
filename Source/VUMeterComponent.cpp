@@ -44,8 +44,8 @@ void VUMeterComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
 
-    // Fundo
-    g.setColour (djdeck::layout::colours::VuMeter);
+    // Fundo escuro
+    g.setColour (juce::Colour(0xff1a1a1a));
     g.fillRect (area);
 
     constexpr float minDb = -60.0f;
@@ -67,35 +67,19 @@ void VUMeterComponent::paint (juce::Graphics& g)
         g.setGradientFill (gradient);
         g.fillRect (area.getX(), area.getBottom() - fillHeight,
                     area.getWidth(), fillHeight);
-
-        // Limpa o gradiente: a escala e o LED usam cores solidas.
-        g.setColour (juce::Colours::transparentBlack);
     }
 
     // LED de clip
     g.setColour (clipDetected ? djdeck::layout::colours::Cue : djdeck::layout::colours::Canvas);
     g.fillRect (area.removeFromTop (4));
 
-    drawScale (g, area);
-}
+    // NOTA: a escala numerica (-3, -6, -10, ...) foi removida a pedido do
+    // utilizador — poluía o VU meter de 2px. O nivel continua a ser
+    // normalizado internamente, mas nao e' desenhado.
 
-//==============================================================================
-void VUMeterComponent::drawScale (juce::Graphics& g, const juce::Rectangle<int>& area)
-{
-    const float marks[] = { 0.0f, -3.0f, -6.0f, -10.0f, -16.0f, -22.0f, -32.0f, -48.0f };
-    constexpr float minDb = -60.0f;
-
-    g.setFont (juce::Font (juce::FontOptions (8.0f)));
-    g.setColour (djdeck::layout::colours::TextPrimary);
-
-    for (const auto mark : marks)
-    {
-        const auto y = area.getBottom() - (mark / minDb) * area.getHeight();
-
-        g.drawLine (static_cast<float> (area.getRight() - 4), static_cast<float> (y),
-                    static_cast<float> (area.getRight()), static_cast<float> (y), 1.0f);
-        g.drawText (juce::String (static_cast<int> (mark)),
-                    area.getX(), static_cast<int> (y) - 6,
-                    area.getWidth() - 6, 12, juce::Justification::topLeft, false);
-    }
+    // Borda subtil: o fundo (0x1a1a1a) fundia-se com o mixer escuro quando nao
+    // ha sinal, tornando a tira de 2px invisivel. Uma borda discreta garante
+    // que o VU e' sempre visivel como tira.
+    g.setColour (juce::Colour (0xff3a3a3a));
+    g.drawRect (getLocalBounds(), 1);
 }

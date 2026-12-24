@@ -152,6 +152,10 @@ private:
     std::unique_ptr<MixerComponent> mixer;
     std::unique_ptr<LibraryComponent> library;
 
+    // Modo de layout: false = Full (1440x900 com motor responsivo),
+    // true = compacto (Figma "rekordbox - mini auto layout", 1289x904).
+    bool compactMode = false;
+
     // Look and feel personalizado.
     //
     // IMPORTANTE: este member DEVE ser o ULTIMO da classe. Os members sao

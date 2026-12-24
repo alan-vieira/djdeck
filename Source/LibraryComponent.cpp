@@ -1,4 +1,6 @@
 #include "LibraryComponent.h"
+#include "RegionLayouts.h"
+#include "ResponsiveLayout.h"
 #include "LayoutConfig.hpp"
 #include "PlaylistMoveMenu.h"
 #include "PlaylistRecords.h"
@@ -183,10 +185,20 @@ void LibraryComponent::resized()
     // preferred=0.25): o "0.25" e um valor ABSOLUTO em pixels (proporcao
     // exige sinal negativo), entao a arvore colapsava no minimo de 100 px
     // e a lista comecava em x=100, 149 px antes da posicao do Figma.
-    const auto treeWidth = juce::jmin (djdeck::layout::figmaNodelibraryTree::widthPx, getWidth());
+    // A largura da arvore e' uma regra do layout responsivo: 220 px enquanto
+    // a janela tem pelo menos 1200 px de largura, 200 px abaixo disso
+    // (medidas do Figma MainLayout_Full).
+    const auto metrics = djdeck::responsive::metricsFor (getWidth(), getHeight());
 
-    treeView.setBounds (0, 0, treeWidth, getHeight());
-    trackList->setBounds (treeWidth, 0, getWidth() - treeWidth, getHeight());
+    // Flex Box horizontal: arvore (largura fixa) | tabela (flex: 1).
+    auto libBounds = getLocalBounds();
+    const auto treeWidth = libBounds.getWidth() >= djdeck::layout::treeWidthThresholdPx
+                               ? djdeck::layout::treeWidthPx
+                               : djdeck::layout::treeMinWidthPx;
+
+    auto treeArea = libBounds.removeFromLeft (treeWidth);
+    treeView.setBounds (treeArea);
+    trackList->setBounds (libBounds);
 }
 
 

@@ -17,6 +17,9 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
 
+    // Escala global dos controlos (abaixo de 1280x768).
+    void setLayoutScale (float newScale);
+
     // Crossfader: -1.0 = deck A no maximo, +1.0 = deck B no maximo.
     void setCrossfaderPosition (double position);
     double getCrossfaderPosition() const { return crossfader.getPosition(); }
@@ -30,6 +33,9 @@ private:
     ChannelStripComponent channelB;
 
     CrossfaderComponent crossfader;
+
+    // Escala global dos controlos (1.0 = sem escala).
+    float layoutScale = 1.0f;
 
     DeckPlayer* playerA;
     DeckPlayer* playerB;

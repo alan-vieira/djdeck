@@ -1,18 +1,22 @@
 #pragma once
 
-#include <juce_core/juce_core.h>
-#include <juce_graphics/juce_graphics.h>
-
-namespace djdeck
-{
 //==============================================================================
-// Geometria pura do rodape do deck e da area de pads.
+// Geometria pura do rodape do deck e da area de pads, agora em Flex Box.
 //
 // Nao ha botao STOP nem setas << / >>: o proprio botao Play alterna
-// play/pause, e a posicao e ajustada arrastando o slider. Este helper existe
-// para que a geometria seja testavel sem instanciar DeckComponent (que puxa
-// TagLib e a arvore de GUI inteira).
+// play/pause, e a posicao e ajustada arrastando o slider.
+//
+// Estrutura Flex Box:
+//   - Slider de posicao: faixa na parte inferior, altura fixa, centrado
+//     verticalmente dentro da faixa.
+//   - Grade de pads: no lado oposto ao jog (deck 1 = esquerda, deck 2 = direita).
+//
 //==============================================================================
+
+#include <juce_core/juce_core.h>
+#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
 struct DeckTransportLayout
 {
     juce::Rectangle<int> position; // slider horizontal de posicao da faixa
@@ -20,23 +24,46 @@ struct DeckTransportLayout
 
     static DeckTransportLayout calculate (const juce::Rectangle<int>& deckBounds,
                                           int stripHeight,
-                                          bool mirrored = false)
+                                          bool mirrored = false,
+                                          juce::Component* positionSliderComp = nullptr,
+                                          juce::Component* padsComp = nullptr)
     {
         DeckTransportLayout layout;
 
         // ---- Slider de posicao no rodape ----
         const auto stripHeightSafe = juce::jlimit (0, deckBounds.getHeight(), stripHeight);
-        auto deck = deckBounds;
-        auto strip = deck.removeFromBottom (stripHeightSafe).reduced (8, 5);
+        auto strip = deckBounds;
+        strip = strip.removeFromBottom (stripHeightSafe).reduced (8, 5);
 
         const auto sliderHeight = juce::jmin (12, strip.getHeight());
-        layout.position = juce::Rectangle<int> (strip.getX(),
-                                               strip.getY() + (strip.getHeight() - sliderHeight) / 2,
-                                               strip.getWidth(), sliderHeight);
+
+        // FLEX BOX: slider centrado verticalmente na faixa do rodape.
+        juce::Component sliderPlaceholder;
+        juce::FlexBox sliderCol;
+        sliderCol.flexDirection = juce::FlexBox::Direction::column;
+        sliderCol.justifyContent = juce::FlexBox::JustifyContent::center;
+        sliderCol.alignItems = juce::FlexBox::AlignItems::center;
+
+        if (positionSliderComp != nullptr)
+            sliderCol.items.add (juce::FlexItem (*positionSliderComp)
+                                     .withFlex (0.0f)
+                                     .withWidth (strip.getWidth())
+                                     .withHeight (sliderHeight));
+        else
+            sliderCol.items.add (juce::FlexItem (sliderPlaceholder)
+                                     .withFlex (0.0f)
+                                     .withWidth (strip.getWidth())
+                                     .withHeight (sliderHeight));
+
+        sliderCol.performLayout (strip);
+
+        layout.position = positionSliderComp != nullptr
+                              ? positionSliderComp->getBounds()
+                              : juce::Rectangle<int> (strip.getX(),
+                                                      strip.getY() + (strip.getHeight() - sliderHeight) / 2,
+                                                      strip.getWidth(), sliderHeight);
 
         // ---- Grade de pads no lado oposto ao jog ----
-        // Deck 1 (mirrored=false) tem o jog a direita -> pads a esquerda.
-        // Deck 2 (mirrored=true) tem o jog a esquerda -> pads a direita.
         const auto padsW = juce::jlimit (60, 160, deckBounds.getWidth() / 3);
         const auto padsH = juce::jlimit (40, 120, deckBounds.getHeight() / 2);
 
@@ -48,7 +75,9 @@ struct DeckTransportLayout
 
         layout.pads = juce::Rectangle<int> (padsX, padsY, padsW, padsH);
 
+        if (padsComp != nullptr)
+            padsComp->setBounds (layout.pads);
+
         return layout;
     }
 };
-} // namespace djdeck

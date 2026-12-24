@@ -73,6 +73,15 @@ BuildsNoTests/
 # Figma / design (arquivos de layout, não código-fonte)
 figma/
 
+# Exports da API do Figma — regeneráveis com tools/export_figma_api.py
+# (precisa de FIGMA_TOKEN); não são artefactos do repo.
+figma_tree.json
+figma_tree_raw.json
+
+# Backups e temporários de sessões de edição
+*.bak
+.hermes-tmp.*
+
 # Worktrees locais de implementação (ramas isoladas)
 .worktrees/
 

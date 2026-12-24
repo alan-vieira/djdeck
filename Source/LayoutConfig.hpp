@@ -49,6 +49,11 @@ constexpr int deckBHeightPx  = 242;
 constexpr int libraryTreeWidthPercent  = 249;
 constexpr int trackListWidthPercent    = 1203;
 
+// Largura de threshold para a arvore da biblioteca (px)
+constexpr int treeWidthThresholdPx = 1200;
+constexpr int treeWidthPx       = 249;
+constexpr int treeMinWidthPx    = 180;
+
 // Espaçamento (px)
 constexpr int gapTiny = 2;
 constexpr int gapSmall = 4;
@@ -60,16 +65,16 @@ constexpr int sectionBorder = 1;
 // Cores (valores medidos no Rekordbox — docs/DOCUMENTACAO_LAYOUT_UI.md §1)
 namespace colours {
     // surfaces
-    inline const juce::Colour Background = juce::Colour(0xff191919);
+    inline const juce::Colour Background = juce::Colour(0xff0d0d12);
     inline const juce::Colour Panel = juce::Colour(0xff1A1A1A);
     inline const juce::Colour Panelraised = juce::Colour(0xff282828);
     inline const juce::Colour Mixerbackground = juce::Colour(0xff0F0F14);
     inline const juce::Colour Canvas = juce::Colour(0xff000000);
     inline const juce::Colour Separator = juce::Colour(0xff323232);
     // text
-    inline const juce::Colour Primary = juce::Colour(0xffFFFFFF);
-    inline const juce::Colour Secondary = juce::Colour(0xffCCCCCC);
-    inline const juce::Colour Tertiary = juce::Colour(0xffAEAEAE);
+    inline const juce::Colour Primary = juce::Colour(0xfff2f2f2);
+    inline const juce::Colour Secondary = juce::Colour(0xff9999a6);
+    inline const juce::Colour Tertiary = juce::Colour(0xff666673);
     inline const juce::Colour Disabled = juce::Colour(0xff707070);
     // states
     inline const juce::Colour Accent = juce::Colour(0xff007DE1);
@@ -84,8 +89,8 @@ namespace colours {
     inline const juce::Colour Beatgrid = juce::Colour(0xffB8B8B8);
     inline const juce::Colour Downbeat = juce::Colour(0xffA30000);
     // waveform
-    inline const juce::Colour Deck1 = juce::Colour(0xff007DE1);
-    inline const juce::Colour Deck2 = juce::Colour(0xffA63031);
+    inline const juce::Colour Deck1 = juce::Colour(0xff33e566);
+    inline const juce::Colour Deck2 = juce::Colour(0xff3380ff);
     inline const juce::Colour Low = juce::Colour(0xff006EFF);
     inline const juce::Colour Mid = juce::Colour(0xff00B4C2);
     inline const juce::Colour High = juce::Colour(0xff3EB4B4);
@@ -699,6 +704,41 @@ namespace figmaNodebigWaveform2Label {
     constexpr int  yPx  = 8;
     constexpr int  widthPx  = 200;
     constexpr int heightPx = 20;
+}
+
+namespace figmaNodemixerVuMeterFrame {
+    constexpr int  xPx  = 680;
+    constexpr int  yPx  = 143;
+    constexpr int  widthPx  = 30;
+    constexpr int heightPx = 122;
+}
+
+namespace figmaNodemixerKnobFilter1 {
+    constexpr float  xPx  = 692.74f;
+    constexpr float  yPx  = 277.04f;
+    constexpr int  widthPx  = 20;
+    constexpr int heightPx = 20;
+}
+
+namespace figmaNodemixerKnobFilter2 {
+    constexpr float  xPx  = 744.42f;
+    constexpr float  yPx  = 277.04f;
+    constexpr int  widthPx  = 20;
+    constexpr int heightPx = 20;
+}
+
+namespace figmaNode147_1015 {
+    constexpr int  xPx  = 0;
+    constexpr int  yPx  = 0;
+    constexpr int  widthPx  = 18;
+    constexpr int heightPx = 24;
+}
+
+namespace figmaNode8_1165 {
+    constexpr int  xPx  = 0;
+    constexpr int  yPx  = 0;
+    constexpr int  widthPx  = 18;
+    constexpr int heightPx = 24;
 }
 
 // Regras do layout responsivo - Full hibrido + Compact.

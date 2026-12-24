@@ -86,10 +86,10 @@ void RekordboxLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
         const auto centreX = rail.getCentreX();
         const auto handleY = juce::jlimit (rail.getY(), rail.getBottom(), sliderPos);
         handle = juce::Rectangle<float> (
-            centreX - djdeck::layout::figmaNodemixerVolBtn1::widthPx / 2.0f,
-            handleY - djdeck::layout::figmaNodemixerVolBtn1::heightPx / 2.0f,
-            djdeck::layout::figmaNodemixerVolBtn1::widthPx,
-            djdeck::layout::figmaNodemixerVolBtn1::heightPx);
+            juce::Point<float> (centreX - djdeck::layout::figmaNode147_1015::widthPx / 2.0f,
+                                handleY - djdeck::layout::figmaNode147_1015::heightPx / 2.0f),
+            juce::Point<float> (centreX + djdeck::layout::figmaNode147_1015::widthPx / 2.0f,
+                                handleY + djdeck::layout::figmaNode147_1015::heightPx / 2.0f));
     }
     else if (isMixerCrossfader)
     {
@@ -98,10 +98,10 @@ void RekordboxLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
         const auto centreY = rail.getCentreY();
         const auto handleX = juce::jlimit (rail.getX(), rail.getRight(), sliderPos);
         handle = juce::Rectangle<float> (
-            handleX - djdeck::layout::figmaNodemixerCrossfaderBtn1::widthPx / 2.0f,
-            centreY - djdeck::layout::figmaNodemixerCrossfaderBtn1::heightPx / 2.0f,
-            djdeck::layout::figmaNodemixerCrossfaderBtn1::widthPx,
-            djdeck::layout::figmaNodemixerCrossfaderBtn1::heightPx);
+            juce::Point<float> (handleX - djdeck::layout::figmaNode8_1165::widthPx / 2.0f,
+                                centreY - djdeck::layout::figmaNode8_1165::heightPx / 2.0f),
+            juce::Point<float> (handleX + djdeck::layout::figmaNode8_1165::widthPx / 2.0f,
+                                centreY + djdeck::layout::figmaNode8_1165::heightPx / 2.0f));
     }
     else
     {

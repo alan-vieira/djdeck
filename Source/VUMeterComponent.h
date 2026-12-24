@@ -32,7 +32,6 @@ public:
 
 private:
     void timerCallback() override;
-    void drawScale (juce::Graphics& g, const juce::Rectangle<int>& area);
 
     juce::Atomic<float>& sourceLevelDb;
     float currentGain = 0.0f;

@@ -1,4 +1,5 @@
 #include "BigWaveformsComponent.h"
+#include "RegionLayouts.h"
 #include "LayoutConfig.hpp"
 
 //==============================================================================
@@ -51,14 +52,12 @@ void BigWaveformsComponent::paint (juce::Graphics& g)
 //==============================================================================
 void BigWaveformsComponent::resized()
 {
-    // Alturas EXATAS dos nos do Figma (bigwaveform1: 71 px; bigwaveform2:
-    // 66 px). A divisao em partes iguais (68/69) e o `reduced (2)` deixavam
-    // as ondas fora das medidas do Figma e do prototipo HTML.
-    const auto heightA = djdeck::layout::figmaNodebigwaveform1::heightPx;
-    const auto heightB = djdeck::layout::figmaNodebigwaveform2::heightPx;
+    // A divisao segue a PROPORCAO do Figma (71:66) — nao em partes iguais.
+    // A funcao e' pura e esta coberta por tests/test_responsive_layout.cpp.
+    const auto layout = djdeck::BigWaveformsLayout::calculate (getLocalBounds());
 
-    waveformA.setBounds (0, 0, getWidth(), heightA);
-    waveformB.setBounds (0, heightA, getWidth(), heightB);
+    waveformA.setBounds (layout.waveformA);
+    waveformB.setBounds (layout.waveformB);
 }
 
 //==============================================================================

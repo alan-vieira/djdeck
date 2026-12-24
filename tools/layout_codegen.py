@@ -129,6 +129,16 @@ def generate_header(spec):
     out.append(f"constexpr int libraryTreeWidthPercent  = {lib['libraryTree']};")
     out.append(f"constexpr int trackListWidthPercent    = {lib['trackList']};")
 
+    dmd = spec["decksAndMixer"]
+    if "libraryWidthThresholdPx" in dmd:
+        out.append(f"")
+        out.append(f"// Largura de threshold para a arvore da biblioteca (px)")
+        out.append(f"constexpr int treeWidthThresholdPx = {dmd['libraryWidthThresholdPx']};")
+    if "treeWidthPx" in dmd:
+        out.append(f"constexpr int treeWidthPx       = {dmd['treeWidthPx']};")
+    if "treeMinWidthPx" in dmd:
+        out.append(f"constexpr int treeMinWidthPx    = {dmd['treeMinWidthPx']};")
+
     # ---- spacing ----
     out.append(f"")
     out.append(f"// Espaçamento (px)")
@@ -462,9 +472,12 @@ def generate_header(spec):
             out.append(f"        constexpr float scale = {cpp_literal(scr['scale'])};")
             for sec in scr["sections"]:
                 sid = "".join(c if c.isalnum() else "_" for c in sec["id"])
+                # Namespace nao pode comecar com digito
+                if sid[0].isdigit():
+                    sid = "n" + sid
                 out.append(f"        namespace {sid} {{")
                 for axis in ("x", "y", "w", "h"):
-                    val = sec[axis]
+                    val = sec.get(axis, sec.get("width" if axis == "w" else "height" if axis == "h" else axis))
                     name = {"x": "xPx", "y": "yPx", "w": "widthPx", "h": "heightPx"}[axis]
                     out.append(f"            constexpr {cpp_type_for_value(val)} {name} = {cpp_literal(val)};")
                 out.append(f"        }}")
