@@ -34,6 +34,12 @@ private:
 
     CrossfaderComponent crossfader;
 
+    // VU do mock 10 (sandbox MixerStripComponent): coluna central de 14px
+    // entre os canais — um medidor funcional por deck (o nivel vem do
+    // atomic publicado pelo DeckPlayer).
+    VUMeterComponent vuA;
+    VUMeterComponent vuB;
+
     // Escala global dos controlos (1.0 = sem escala).
     float layoutScale = 1.0f;
 

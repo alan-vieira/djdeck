@@ -8,10 +8,7 @@ ChannelStripComponent::ChannelStripComponent (DeckPlayer* playerToUse,
                                               int channelOffsetXArg)
     : player (playerToUse),
       mirrored (mirroredToUse),
-      channelOffsetX (channelOffsetXArg),
-      // `player` e declarado ANTES de `vuMeter` no header, e os members sao
-      // inicializados na ordem da declaracao — entao o ponteiro ja vale aqui.
-      vuMeter (playerToUse->getLevelSource (0))
+      channelOffsetX (channelOffsetXArg)
 {
     // ---- Knobs ----
     trimKnob.setRange (-12.0f, 12.0f);
@@ -57,8 +54,8 @@ ChannelStripComponent::ChannelStripComponent (DeckPlayer* playerToUse,
     volumeFader.setName ("mixerVolume");
     addAndMakeVisible (volumeFader);
 
-    // ---- VU meter ----
-    addAndMakeVisible (vuMeter);
+    // O VU mudou de sitio no mock 10: a coluna central (14px) e' do
+    // MixerComponent (vuA/vuB), nao do canal.
 }
 
 ChannelStripComponent::~ChannelStripComponent() = default;
@@ -126,17 +123,17 @@ void ChannelStripComponent::resized()
     const auto baseH  = faderH + cueH + 8;              // fader + cue + margens
     const auto topH   = bounds.getHeight() - baseH;     // altura para knobs + VU
 
-    // ---- Knobs compactos no topo (16px, gap 3) ----
-    const auto knobW = 16;
-    const auto knobH = 16;
-    const auto knobGap = 3;
+    // ---- Mock 10: knob 21, unidade de linha 32 ----
+    const auto knobW = 21;
+    const auto knobH = 21;
+    const auto knobUnit = 32;
     const auto knobX = bounds.getCentreX() - (knobW / 2);
-    auto knobY = 3;
+    auto knobY = 4;
 
     auto setKnobBounds = [&] (juce::Component& knob)
     {
         knob.setBounds (knobX, knobY, knobW, knobH);
-        knobY += knobH + knobGap;
+        knobY += knobUnit;
     };
 
     setKnobBounds (trimKnob);
@@ -145,18 +142,8 @@ void ChannelStripComponent::resized()
     setKnobBounds (lowKnob);
     setKnobBounds (filterKnob);
 
-    const auto knobsBottom = knobY;  // y onde os knobs terminam
-
-    // ---- VU Meter: tira de 2px no centro, entre os knobs e o fader ----
-    // Ocupa TODO o espaco vertical livre abaixo dos knobs e acima do fader,
-    // centrado horizontalmente. toFront() garante que nao fica tapado.
-    const auto vuW = 2;
-    const auto vuTop = knobsBottom + 2;
-    const auto vuBottom = bounds.getHeight() - baseH;
-    const auto vuH = juce::jmax (20, vuBottom - vuTop);
-    const auto vuX = bounds.getCentreX() - (vuW / 2);
-    vuMeter.setBounds (vuX, vuTop, vuW, vuH);
-    vuMeter.toFront (false);
+    // O VU saiu do canal no mock 10: a coluna central (14px) e' do
+    // MixerComponent (vuA/vuB). O espaco abaixo dos knobs e do canal.
 
     // ---- Volume Fader: base, centrado ----
     const auto faderW = 10;

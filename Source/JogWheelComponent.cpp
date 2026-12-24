@@ -254,7 +254,11 @@ void JogWheelComponent::paint (juce::Graphics& g)
         g.setColour (juce::Colour (0xFFD5D5D6));
         g.fillEllipse (jogX, jogY, outerD, outerD);
         {
-            const float rot = static_cast<float> (getPlatterAngle());
+            // getPlatterAngle() devolve RADIANOS; o wedge e' especificado em
+            // graus (344-360). Antes o radiano era somado aos graus e o
+            // anel de fora quasi nao girava.
+            const float rot = static_cast<float> (getPlatterAngle () * 180.0
+                                                  / juce::MathConstants<double>::pi);
             juce::Path wedge;
             wedge.addPieSegment (juce::Rectangle<float> (jogX, jogY, outerD, outerD),
                                  (344.0f + rot) * kDeg2Rad,

@@ -3,7 +3,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "DeckPlayer.h"
 #include "KnobComponent.h"
-#include "VUMeterComponent.h"
 
 //==============================================================================
 // Canal do mixer (ChannelStrip).
@@ -83,9 +82,8 @@ private:
     // DeckPlayer::setGain() sem conversao extra.
     juce::Slider volumeFader { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
 
-    // O VU le o nivel publicado pelo DeckPlayer. O DeckPlayer e destruido
-    // DEPOIS dos componentes de UI, entao a referencia continua valida.
-    VUMeterComponent vuMeter;
+    // O VU mudou de sitio no mock 10: a coluna central (14px) e' do
+    // MixerComponent (vuA/vuB), nao do canal.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChannelStripComponent)
 };

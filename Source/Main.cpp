@@ -175,14 +175,47 @@ public:
 #if JUCE_IOS || JUCE_ANDROID
             setFullScreen (true);
 #else
-            setResizable (true, true);
+            setResizable (true, false);   // bordas em todos os lados (sandbox)
             // Piso do layout desktop (decisao 2026-12-22, sandbox
             // flexbox_juce / HANDOFF sec. 4): a janela nao desce de
             // 1024x640 - abaixo disso os decks (W-94)/2 deixam de valer.
             // INT_MAX (nao numeric_limits::max): windows.h define a macro
             // max, que partia o C2589 em 'std::numeric_limits<int>::max()'.
             setResizeLimits (1024, 640, INT_MAX, INT_MAX);
-            centreWithSize (getWidth(), getHeight());
+
+            // Auto-ajuste ao ecran (portado de flexbox_juce/Source/Main.cpp):
+            // o design 1440x900 pode ser MAIOR que o ecran do notebook; o
+            // userBounds exclui a taskbar e limita o tamanho inicial. O
+            // layout e' responsivo: os decks encolhem para (W-94)/2.
+            int launchW = 1440;
+            int launchH = 900;
+            int usableW = INT_MAX;
+            int usableH = INT_MAX;
+            if (const auto* const primary =
+                    juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            {
+                usableW = static_cast<int> (primary->userBounds.getWidth());
+                usableH = static_cast<int> (primary->userBounds.getHeight());
+                launchW = juce::jmin (launchW, usableW);
+                launchH = juce::jmin (launchH, usableH);
+            }
+            setSize (launchW, launchH);
+
+            // O design mede a AREA DE CONTEUDO; em Win32 os limites da
+            // janela incluem title bar e bordas. Depois de apresentada, meco
+            // a decoracao e compenso para o conteudo ficar em launchW x
+            // launchH (limitado a area util para a janela caber no ecran).
+            juce::MessageManager::callAsync ([this, launchW, launchH, usableW, usableH]
+            {
+                auto* const content = getContentComponent();
+                if (content == nullptr)
+                    return;
+                const int frameW = getWidth() - content->getWidth();
+                const int frameH = getHeight() - content->getHeight();
+                if (frameW > 0 && frameW < 100 && frameH > 0 && frameH < 200)
+                    setSize (juce::jmin (launchW + frameW, usableW),
+                             juce::jmin (launchH + frameH, usableH));
+            });
 #endif
 
             setVisible (true);
