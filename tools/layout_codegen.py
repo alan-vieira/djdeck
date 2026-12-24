@@ -480,6 +480,21 @@ def generate_header(spec):
                     val = sec.get(axis, sec.get("width" if axis == "w" else "height" if axis == "h" else axis))
                     name = {"x": "xPx", "y": "yPx", "w": "widthPx", "h": "heightPx"}[axis]
                     out.append(f"            constexpr {cpp_type_for_value(val)} {name} = {cpp_literal(val)};")
+                # Filhos com geometria (deck1, mixer, arvore, ...): o gate do
+                # C++ compara o motor contra esta fixture ao pixel. Os filhos
+                # ja vem achatados do gerador: {"id", x, y, w, h}.
+                for child in sec.get("children", []):
+                    if "id" not in child:
+                        continue
+                    cid = "".join(c if c.isalnum() else "_" for c in child["id"])
+                    if cid[0].isdigit():
+                        cid = "n" + cid
+                    out.append(f"            namespace {cid} {{")
+                    for axis in ("x", "y", "w", "h"):
+                        val = child[axis]
+                        name = {"x": "xPx", "y": "yPx", "w": "widthPx", "h": "heightPx"}[axis]
+                        out.append(f"                constexpr {cpp_type_for_value(val)} {name} = {cpp_literal(val)};")
+                    out.append(f"            }}")
                 out.append(f"        }}")
             out.append(f"    }}")
         out.append(f"}}")

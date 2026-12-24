@@ -46,22 +46,23 @@ from typing import Any
 # Constantes de referencia (o canvas canonico ja existente no Figma)
 # ---------------------------------------------------------------------------
 
-CANONICAL_W = 1452
-CANONICAL_H = 813
+CANONICAL_W = 1440
+CANONICAL_H = 900
 
 # Abaixo deste par, a escala global dos controlos entra.
 SCALE_THRESHOLD_W = 1280
 SCALE_THRESHOLD_H = 768
 MIN_SCALE = 0.75
 
-# Geometria canonica do modo Full, medida no frame "Frame principal" (45:3).
-FULL_WAVE_H = 137          # bigwaveform1 (71) + bigwaveform2 (66)
-FULL_DECKS_H = 242
-FULL_MIXER_W = 109
-FULL_GAP = 1               # respiro entre deck1 e mixer
-FULL_TREE_W = 249          # arvore da biblioteca
-FULL_TREE_W_NARROW = 200   # abaixo de TREE_W_THRESHOLD
-FULL_TREE_W_THRESHOLD = 1200
+# Geometria canonica do modo Full (design 1440x900, HANDOFF sec. 4).
+# As bandas do topo sao FIXAS (232 e 274); a biblioteca e o resto (flex).
+# mixer fica com largura fixa de 94; os decks repartem o resto ((W-94)/2).
+FULL_WAVE_H = 232          # bigwaveform1 (116) + bigwaveform2 (116)
+FULL_DECKS_H = 274
+FULL_MIXER_W = 94
+FULL_GAP = 0
+FULL_TREE_W = 218          # arvore da biblioteca
+FULL_MIN_LIB_H = 120      # piso da biblioteca (apenas para janelas baixas)
 
 # ---------------------------------------------------------------------------
 # Anatomia do modo Compact — transcrita das telas do Nexus DJ.
@@ -81,6 +82,10 @@ COMPACT_HEADER_H = 44
 COMPACT_CATEGORY_W = 190          # coluna de categorias do browse
 COMPACT_BROWSE_ROWS = 9
 COMPACT_MIN_WAVES_H = 120      # piso da regiao elastica das ondas
+COMPACT_MIN_TOPBAR_H = 36      # pisos das bandas fixas do Compact
+COMPACT_MIN_STATUS_H = 22
+COMPACT_MIN_FXBAND_H = 56
+COMPACT_MIN_FOOTER_H = 150
 
 # Fraccoes de altura medidas nas capturas do Nexus.
 NEXUS_TOPBAR_FRAC = 64 / 1200        # barra de navegacao
@@ -274,14 +279,15 @@ def full_layout(width: int, height: int) -> Screen:
     """Layout Full — reparticao proporcional a partir do canvas canonico."""
     scale = compute_scale(width, height)
 
-    # As alturas mantem a proporcao do canvas canonico, com pisos.
-    wave_h = max(100, round(FULL_WAVE_H / CANONICAL_H * height))
-    decks_h = max(200, round(FULL_DECKS_H / CANONICAL_H * height))
-    lib_h = max(180, height - wave_h - decks_h)
+    # Alturas preferidas das secoes verticais (medidas do Figma).
+    # As bandas do topo sao FIXAS (232 e 274); a biblioteca e o resto.
+    wave_h = FULL_WAVE_H
+    decks_h = FULL_DECKS_H
+    lib_h = max(FULL_MIN_LIB_H, height - wave_h - decks_h)
 
     mixer_w = FULL_MIXER_W
-    deck_w = (width - mixer_w - FULL_GAP) / 2
-    tree_w = FULL_TREE_W if width >= FULL_TREE_W_THRESHOLD else FULL_TREE_W_NARROW
+    deck_w = (width - mixer_w - FULL_GAP) // 2
+    tree_w = FULL_TREE_W
     list_w = width - tree_w
 
     sections: list[Section] = []
@@ -291,10 +297,10 @@ def full_layout(width: int, height: int) -> Screen:
         rect=Rect(0, 0, width, wave_h),
         kind="wave",
         children=[
-            {"id": "bigwaveform1", "rect": Rect(0, 0, width, wave_h / 2).as_dict(),
+            {"id": "bigwaveform1", "rect": Rect(0, 0, width, wave_h // 2).as_dict(),
              "colour": COLOURS["wave1"], "label": "DECK 1 — Too Hot For Drumstep"},
             {"id": "bigwaveform2",
-             "rect": Rect(0, wave_h / 2, width, wave_h / 2).as_dict(),
+             "rect": Rect(0, wave_h // 2, width, wave_h - wave_h // 2).as_dict(),
              "colour": COLOURS["wave2"], "label": "DECK 2 — On My Knees (MEDUN Remix)"},
         ],
     ))
@@ -506,8 +512,9 @@ def compact_layout(width: int, height: int, state: str = "performance") -> Scree
 def all_screens() -> list[Screen]:
     """Os frames que o gerador cria no Figma."""
     return [
+        full_layout(1440, 900),
         full_layout(1280, 768),
-        full_layout(1024, 600),
+        full_layout(1024, 640),
         compact_layout(1452, 813, "performance"),
         compact_layout(1452, 813, "browse"),
         compact_layout(1024, 600, "performance"),
@@ -527,7 +534,7 @@ def reference_screens() -> list[Screen]:
     return [
         full_layout(CANONICAL_W, CANONICAL_H),
         full_layout(1280, 768),
-        full_layout(1024, 600),
+        full_layout(1024, 640),
         compact_layout(1452, 813, "performance"),
         compact_layout(1452, 813, "browse"),
         compact_layout(1024, 600, "performance"),
@@ -553,16 +560,14 @@ def layout_json_fragment() -> dict[str, Any]:
                 "minScale": MIN_SCALE,
             },
             "full": {
-                "waveHeightFraction": round(FULL_WAVE_H / CANONICAL_H, 12),
-                "decksHeightFraction": round(FULL_DECKS_H / CANONICAL_H, 12),
+                "waveHeightPx": FULL_WAVE_H,
+                "decksHeightPx": FULL_DECKS_H,
+                "minWaveHeightPx": FULL_WAVE_H,
+                "minDecksHeightPx": FULL_DECKS_H,
+                "minLibraryHeightPx": FULL_MIN_LIB_H,
                 "mixerWidthPx": FULL_MIXER_W,
                 "columnGapPx": FULL_GAP,
-                "treeWidthPx": FULL_TREE_W,
-                "treeWidthPxNarrow": FULL_TREE_W_NARROW,
-                "treeWidthThresholdPx": FULL_TREE_W_THRESHOLD,
-                "minWaveHeightPx": 100,
-                "minDecksHeightPx": 200,
-                "minLibraryHeightPx": 180,
+                "treeWidthPx": FULL_TREE_W
             },
             "compact": {
                 "barHeightPx": COMPACT_BAR_H,
@@ -570,6 +575,11 @@ def layout_json_fragment() -> dict[str, Any]:
                 "headerHeightPx": COMPACT_HEADER_H,
                 "browseRows": COMPACT_BROWSE_ROWS,
                 "categoryColumnWidthPx": COMPACT_CATEGORY_W,
+                # Pisos das bandas do Compact (gerador + motor leem daqui).
+                "minTopbarHeightPx": COMPACT_MIN_TOPBAR_H,
+                "minStatusHeightPx": COMPACT_MIN_STATUS_H,
+                "minFxBandHeightPx": COMPACT_MIN_FXBAND_H,
+                "minFooterHeightPx": COMPACT_MIN_FOOTER_H,
                 # Fraccoes de altura medidas nas capturas do Nexus DJ.
                 "topbarHeightFraction": round(NEXUS_TOPBAR_FRAC, 12),
                 "statusHeightFraction": round(NEXUS_STATUS_FRAC, 12),
@@ -609,7 +619,16 @@ def layout_json_fragment() -> dict[str, Any]:
                 "scale": round(s.scale, 6),
                 "sections": [
                     {"id": sec.id, "x": sec.rect.x, "y": sec.rect.y,
-                     "w": sec.rect.w, "h": sec.rect.h}
+                     "w": sec.rect.w, "h": sec.rect.h,
+                     # Filhos com geometria (deck1, mixer, arvore, ...): o
+                     # gate do C++ compara o motor contra isto AO PIXEL.
+                     # As coordenadas dos filhos sao as absolutas do frame
+                     # no modo Full (como no generator); no Compact os
+                     # filhos sem rect (rotulos) ficam de fora.
+                     "children": [
+                         {"id": c["id"], **c["rect"]}
+                         for c in sec.children if "rect" in c and "id" in c
+                     ]}
                     for sec in s.sections
                 ],
             }

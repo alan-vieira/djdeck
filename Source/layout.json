@@ -2,18 +2,18 @@
   "$schema": "layout.schema.json",
   "version": "1.1.0",
   "name": "djdeck UI Layout",
-  "description": "Centralized UI configuration for djdeck. Source of truth: visualdj/djdeck-layout.html + Figma canvas 1452x813. Waveforms (big/mini) are rendered at runtime by JUCE (AudioThumbnail / MiniWaveformComponent) \u2014 only geometry is stored here.",
+  "description": "Centralized UI configuration for djdeck. Source of truth: visualdj/djdeck-layout.html + Figma canvas 1440x900. Waveforms (big/mini) are rendered at runtime by JUCE (AudioThumbnail / MiniWaveformComponent) \u2014 only geometry is stored here.",
   "screen": {
-    "width": 1452,
-    "height": 813
+    "width": 1440,
+    "height": 900
   },
   "figmaNodes": {
     "fileKey": "W3Bup5XbRVyM5wH52Ir5Mn",
     "canvas": {
       "id": "45:3",
       "name": "Frame principal",
-      "width": 1452,
-      "height": 813
+      "width": 1440,
+      "height": 900
     },
     "nodes": [
       {
@@ -22,8 +22,8 @@
         "type": "frame",
         "x": 0,
         "y": 0,
-        "width": 1452,
-        "height": 813,
+        "width": 1440,
+        "height": 900,
         "parent": null
       },
       {
@@ -32,8 +32,8 @@
         "type": "frame",
         "x": 0,
         "y": 0,
-        "width": 1452,
-        "height": 71,
+        "width": 1440,
+        "height": 116,
         "parent": "framePrincipal"
       },
       {
@@ -41,9 +41,9 @@
         "name": "Bigwaveform2",
         "type": "frame",
         "x": 0,
-        "y": 71,
-        "width": 1452,
-        "height": 66,
+        "y": 116,
+        "width": 1440,
+        "height": 116,
         "parent": "framePrincipal"
       },
       {
@@ -51,19 +51,19 @@
         "name": "deck1",
         "type": "frame",
         "x": 0,
-        "y": 137,
-        "width": 671,
-        "height": 242,
+        "y": 232,
+        "width": 673,
+        "height": 274,
         "parent": "framePrincipal"
       },
       {
         "id": "deck2",
         "name": "deck2",
         "type": "frame",
-        "x": 781,
-        "y": 137,
-        "width": 671,
-        "height": 242,
+        "x": 767,
+        "y": 232,
+        "width": 673,
+        "height": 274,
         "parent": "framePrincipal"
       },
       {
@@ -71,8 +71,8 @@
         "name": "miniwaveform1",
         "type": "frame",
         "x": 0,
-        "y": 181,
-        "width": 670,
+        "y": 272,
+        "width": 673,
         "height": 34,
         "parent": "framePrincipal"
       },
@@ -80,9 +80,9 @@
         "id": "miniwaveform2",
         "name": "miniwaveform2",
         "type": "frame",
-        "x": 781,
-        "y": 181,
-        "width": 670,
+        "x": 767,
+        "y": 272,
+        "width": 673,
         "height": 34,
         "parent": "framePrincipal"
       },
@@ -140,8 +140,8 @@
         "id": "gridEditButton1",
         "name": "gridEditButton1",
         "type": "frame",
-        "x": 613,
-        "y": 143,
+        "x": 615,
+        "y": 238,
         "width": 52,
         "height": 22,
         "parent": "framePrincipal"
@@ -151,17 +151,17 @@
         "name": "gridEditor1",
         "type": "frame",
         "x": 0,
-        "y": 137,
-        "width": 670,
-        "height": 44,
+        "y": 232,
+        "width": 673,
+        "height": 40,
         "parent": "framePrincipal"
       },
       {
         "id": "gridEditButton2",
         "name": "gridEditButton2",
         "type": "frame",
-        "x": 1394,
-        "y": 143,
+        "x": 1382,
+        "y": 238,
         "width": 52,
         "height": 22,
         "parent": "framePrincipal"
@@ -170,10 +170,10 @@
         "id": "gridEditor2",
         "name": "gridEditor2",
         "type": "frame",
-        "x": 781,
-        "y": 137,
-        "width": 670,
-        "height": 44,
+        "x": 767,
+        "y": 232,
+        "width": 673,
+        "height": 40,
         "parent": "framePrincipal"
       },
       {
@@ -370,10 +370,10 @@
         "id": "mixer",
         "name": "mixer",
         "type": "frame",
-        "x": 672,
-        "y": 137,
-        "width": 109,
-        "height": 242,
+        "x": 673,
+        "y": 232,
+        "width": 94,
+        "height": 274,
         "parent": "framePrincipal"
       },
       {
@@ -571,19 +571,19 @@
         "name": "arvore",
         "type": "frame",
         "x": 0,
-        "y": 379,
-        "width": 249,
-        "height": 434,
+        "y": 506,
+        "width": 218,
+        "height": 394,
         "parent": "biblioteca"
       },
       {
         "id": "trackTable",
         "name": "biblioteca de faixas",
         "type": "frame",
-        "x": 249,
-        "y": 379,
-        "width": 1203,
-        "height": 434,
+        "x": 218,
+        "y": 506,
+        "width": 1222,
+        "height": 394,
         "parent": "biblioteca"
       },
       {
@@ -663,7 +663,7 @@
       {
         "id": "bigWaveforms",
         "heightPercent": 0,
-        "heightPx": 137,
+        "heightPx": 232,
         "content": [
           "bigwaveform1",
           "bigwaveform2"
@@ -672,7 +672,7 @@
       {
         "id": "decksAndMixer",
         "heightPercent": 0,
-        "heightPx": 242,
+        "heightPx": 274,
         "content": [
           "deck1",
           "mixer",
@@ -682,7 +682,7 @@
       {
         "id": "library",
         "heightPercent": 0,
-        "heightPx": 434,
+        "heightPx": 394,
         "content": [
           "libraryTree",
           "trackTable"
@@ -695,16 +695,16 @@
     "bigWaveform1": {
       "x": 0,
       "y": 0,
-      "width": 1452,
-      "height": 71,
+      "width": 1440,
+      "height": 116,
       "color": "#007DE1",
       "label": "DECK 1 \u2014 {trackTitle}"
     },
     "bigWaveform2": {
       "x": 0,
-      "y": 71,
-      "width": 1452,
-      "height": 66,
+      "y": 116,
+      "width": 1440,
+      "height": 116,
       "color": "#A63031",
       "label": "DECK 2 \u2014 {trackTitle}"
     },
@@ -725,8 +725,8 @@
   },
   "library": {
     "columns": {
-      "libraryTree": 249,
-      "trackList": 1203
+      "libraryTree": 218,
+      "trackList": 1222
     },
     "columnDefinitions": [
       {
@@ -983,23 +983,21 @@
   },
   "decksAndMixer": {
     "columns": {
-      "deckA": 45,
-      "mixer": 10,
-      "deckB": 45
+      "deckA": 47,
+      "mixer": 6,
+      "deckB": 47
     },
     "deckWidths": {
-      "deckA": 671,
-      "mixer": 109,
-      "deckB": 671
+      "deckA": 673,
+      "mixer": 94,
+      "deckB": 673
     },
     "deckHeights": {
-      "deckA": 242,
-      "mixer": 242,
-      "deckB": 242
+      "deckA": 274,
+      "mixer": 274,
+      "deckB": 274
     },
-    "libraryWidthThresholdPx": 1200,
-    "treeWidthPx": 249,
-    "treeMinWidthPx": 180
+    "treeWidthPx": 218
   },
   "spacing": {
     "gapTiny": 2,
@@ -1181,8 +1179,8 @@
   "responsive": {
     "note": "Gerado por tools/figma_layout_generator.py. O modo Full e' o layout completo actual, tornado responsivo; Compact e' o modo XDJ/DDJ-400. A escala global so entra abaixo de 1280x768.",
     "reference": {
-      "width": 1452,
-      "height": 813
+      "width": 1440,
+      "height": 900
     },
     "scale": {
       "thresholdWidth": 1280,
@@ -1190,16 +1188,14 @@
       "minScale": 0.75
     },
     "full": {
-      "waveHeightFraction": 0.168511685117,
-      "decksHeightFraction": 0.29766297663,
-      "mixerWidthPx": 109,
-      "columnGapPx": 1,
-      "treeWidthPx": 249,
-      "treeWidthPxNarrow": 200,
-      "treeWidthThresholdPx": 1200,
-      "minWaveHeightPx": 100,
-      "minDecksHeightPx": 200,
-      "minLibraryHeightPx": 180
+      "waveHeightPx": 232,
+      "decksHeightPx": 274,
+      "minWaveHeightPx": 232,
+      "minDecksHeightPx": 274,
+      "minLibraryHeightPx": 120,
+      "mixerWidthPx": 94,
+      "columnGapPx": 0,
+      "treeWidthPx": 218
     },
     "compact": {
       "barHeightPx": 44,
@@ -1207,6 +1203,10 @@
       "headerHeightPx": 44,
       "browseRows": 9,
       "categoryColumnWidthPx": 190,
+      "minTopbarHeightPx": 36,
+      "minStatusHeightPx": 22,
+      "minFxBandHeightPx": 56,
+      "minFooterHeightPx": 150,
       "topbarHeightFraction": 0.053333333333,
       "statusHeightFraction": 0.050833333333,
       "minWavesHeightPx": 120,
@@ -1304,6 +1304,148 @@
   },
   "figmaFrames": [
     {
+      "id": "full-1440x900",
+      "name": "Full 1440x900 \u2014 responsivo",
+      "width": 1440,
+      "height": 900,
+      "scale": 1.0,
+      "mode": "full",
+      "state": "performance",
+      "sections": [
+        {
+          "id": "bigwaveforms",
+          "kind": "wave",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 1440,
+            "h": 232
+          },
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 1440,
+                "h": 116
+              },
+              "colour": "#007DE1",
+              "label": "DECK 1 \u2014 Too Hot For Drumstep"
+            },
+            {
+              "id": "bigwaveform2",
+              "rect": {
+                "x": 0,
+                "y": 116,
+                "w": 1440,
+                "h": 116
+              },
+              "colour": "#A63031",
+              "label": "DECK 2 \u2014 On My Knees (MEDUN Remix)"
+            }
+          ]
+        },
+        {
+          "id": "decksAndMixer",
+          "kind": "deckrow",
+          "rect": {
+            "x": 0,
+            "y": 232,
+            "w": 1440,
+            "h": 274
+          },
+          "children": [
+            {
+              "id": "deck1",
+              "rect": {
+                "x": 0,
+                "y": 232,
+                "w": 673,
+                "h": 274
+              },
+              "mirrored": false,
+              "meta": {
+                "title": "Too Hot For Drumstep",
+                "artist": "Wondawulf",
+                "bpm": "132.0",
+                "key": "8A",
+                "remain": "04:55.334",
+                "tempo": "+1.54%",
+                "source": "USB1",
+                "bars": "159.4 BARS",
+                "trackNo": "21",
+                "status": "CONTINUE",
+                "master": true
+              }
+            },
+            {
+              "id": "mixer",
+              "rect": {
+                "x": 673,
+                "y": 232,
+                "w": 94,
+                "h": 274
+              }
+            },
+            {
+              "id": "deck2",
+              "rect": {
+                "x": 767,
+                "y": 232,
+                "w": 673,
+                "h": 274
+              },
+              "mirrored": true,
+              "meta": {
+                "title": "On My Knees (MEDUN Remix)",
+                "artist": "MEDUN, Schwartz",
+                "bpm": "130.0",
+                "key": "11A",
+                "remain": "03:56.284",
+                "tempo": "0.00%",
+                "source": "USB1",
+                "bars": "127.4 BARS",
+                "trackNo": "05",
+                "status": "CONTINUE",
+                "master": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "library",
+          "kind": "library",
+          "rect": {
+            "x": 0,
+            "y": 506,
+            "w": 1440,
+            "h": 394
+          },
+          "children": [
+            {
+              "id": "libraryTree",
+              "rect": {
+                "x": 0,
+                "y": 506,
+                "w": 218,
+                "h": 394
+              }
+            },
+            {
+              "id": "trackTable",
+              "rect": {
+                "x": 218,
+                "y": 506,
+                "w": 1222,
+                "h": 394
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "full-1280x768",
       "name": "Full 1280x768 \u2014 responsivo",
       "width": 1280,
@@ -1319,7 +1461,7 @@
             "x": 0,
             "y": 0,
             "w": 1280,
-            "h": 129
+            "h": 232
           },
           "children": [
             {
@@ -1328,7 +1470,7 @@
                 "x": 0,
                 "y": 0,
                 "w": 1280,
-                "h": 64.5
+                "h": 116
               },
               "colour": "#007DE1",
               "label": "DECK 1 \u2014 Too Hot For Drumstep"
@@ -1337,9 +1479,9 @@
               "id": "bigwaveform2",
               "rect": {
                 "x": 0,
-                "y": 64.5,
+                "y": 116,
                 "w": 1280,
-                "h": 64.5
+                "h": 116
               },
               "colour": "#A63031",
               "label": "DECK 2 \u2014 On My Knees (MEDUN Remix)"
@@ -1351,18 +1493,18 @@
           "kind": "deckrow",
           "rect": {
             "x": 0,
-            "y": 129,
+            "y": 232,
             "w": 1280,
-            "h": 229
+            "h": 274
           },
           "children": [
             {
               "id": "deck1",
               "rect": {
                 "x": 0,
-                "y": 129,
-                "w": 585.0,
-                "h": 229
+                "y": 232,
+                "w": 593,
+                "h": 274
               },
               "mirrored": false,
               "meta": {
@@ -1382,19 +1524,19 @@
             {
               "id": "mixer",
               "rect": {
-                "x": 586.0,
-                "y": 129,
-                "w": 109,
-                "h": 229
+                "x": 593,
+                "y": 232,
+                "w": 94,
+                "h": 274
               }
             },
             {
               "id": "deck2",
               "rect": {
-                "x": 695.0,
-                "y": 129,
-                "w": 585.0,
-                "h": 229
+                "x": 687,
+                "y": 232,
+                "w": 593,
+                "h": 274
               },
               "mirrored": true,
               "meta": {
@@ -1418,27 +1560,27 @@
           "kind": "library",
           "rect": {
             "x": 0,
-            "y": 358,
+            "y": 506,
             "w": 1280,
-            "h": 410
+            "h": 262
           },
           "children": [
             {
               "id": "libraryTree",
               "rect": {
                 "x": 0,
-                "y": 358,
-                "w": 249,
-                "h": 410
+                "y": 506,
+                "w": 218,
+                "h": 262
               }
             },
             {
               "id": "trackTable",
               "rect": {
-                "x": 249,
-                "y": 358,
-                "w": 1031,
-                "h": 410
+                "x": 218,
+                "y": 506,
+                "w": 1062,
+                "h": 262
               }
             }
           ]
@@ -1446,11 +1588,11 @@
       ]
     },
     {
-      "id": "full-1024x600",
-      "name": "Full 1024x600 \u2014 responsivo",
+      "id": "full-1024x640",
+      "name": "Full 1024x640 \u2014 responsivo",
       "width": 1024,
-      "height": 600,
-      "scale": 0.7812,
+      "height": 640,
+      "scale": 0.8,
       "mode": "full",
       "state": "performance",
       "sections": [
@@ -1461,7 +1603,7 @@
             "x": 0,
             "y": 0,
             "w": 1024,
-            "h": 101
+            "h": 232
           },
           "children": [
             {
@@ -1470,7 +1612,7 @@
                 "x": 0,
                 "y": 0,
                 "w": 1024,
-                "h": 50.5
+                "h": 116
               },
               "colour": "#007DE1",
               "label": "DECK 1 \u2014 Too Hot For Drumstep"
@@ -1479,9 +1621,9 @@
               "id": "bigwaveform2",
               "rect": {
                 "x": 0,
-                "y": 50.5,
+                "y": 116,
                 "w": 1024,
-                "h": 50.5
+                "h": 116
               },
               "colour": "#A63031",
               "label": "DECK 2 \u2014 On My Knees (MEDUN Remix)"
@@ -1493,18 +1635,18 @@
           "kind": "deckrow",
           "rect": {
             "x": 0,
-            "y": 101,
+            "y": 232,
             "w": 1024,
-            "h": 200
+            "h": 274
           },
           "children": [
             {
               "id": "deck1",
               "rect": {
                 "x": 0,
-                "y": 101,
-                "w": 457.0,
-                "h": 200
+                "y": 232,
+                "w": 465,
+                "h": 274
               },
               "mirrored": false,
               "meta": {
@@ -1524,19 +1666,19 @@
             {
               "id": "mixer",
               "rect": {
-                "x": 458.0,
-                "y": 101,
-                "w": 109,
-                "h": 200
+                "x": 465,
+                "y": 232,
+                "w": 94,
+                "h": 274
               }
             },
             {
               "id": "deck2",
               "rect": {
-                "x": 567.0,
-                "y": 101,
-                "w": 457.0,
-                "h": 200
+                "x": 559,
+                "y": 232,
+                "w": 465,
+                "h": 274
               },
               "mirrored": true,
               "meta": {
@@ -1560,27 +1702,27 @@
           "kind": "library",
           "rect": {
             "x": 0,
-            "y": 301,
+            "y": 506,
             "w": 1024,
-            "h": 299
+            "h": 134
           },
           "children": [
             {
               "id": "libraryTree",
               "rect": {
                 "x": 0,
-                "y": 301,
-                "w": 200,
-                "h": 299
+                "y": 506,
+                "w": 218,
+                "h": 134
               }
             },
             {
               "id": "trackTable",
               "rect": {
-                "x": 200,
-                "y": 301,
-                "w": 824,
-                "h": 299
+                "x": 218,
+                "y": 506,
+                "w": 806,
+                "h": 134
               }
             }
           ]
@@ -2523,33 +2665,88 @@
   ],
   "responsiveSpec": [
     {
-      "id": "full-1452x813",
+      "id": "full-1440x900",
       "mode": "full",
       "state": "performance",
-      "width": 1452,
-      "height": 813,
+      "width": 1440,
+      "height": 900,
       "scale": 1.0,
       "sections": [
         {
           "id": "bigwaveforms",
           "x": 0,
           "y": 0,
-          "w": 1452,
-          "h": 137
+          "w": 1440,
+          "h": 232,
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "x": 0,
+              "y": 0,
+              "w": 1440,
+              "h": 116
+            },
+            {
+              "id": "bigwaveform2",
+              "x": 0,
+              "y": 116,
+              "w": 1440,
+              "h": 116
+            }
+          ]
         },
         {
           "id": "decksAndMixer",
           "x": 0,
-          "y": 137,
-          "w": 1452,
-          "h": 242
+          "y": 232,
+          "w": 1440,
+          "h": 274,
+          "children": [
+            {
+              "id": "deck1",
+              "x": 0,
+              "y": 232,
+              "w": 673,
+              "h": 274
+            },
+            {
+              "id": "mixer",
+              "x": 673,
+              "y": 232,
+              "w": 94,
+              "h": 274
+            },
+            {
+              "id": "deck2",
+              "x": 767,
+              "y": 232,
+              "w": 673,
+              "h": 274
+            }
+          ]
         },
         {
           "id": "library",
           "x": 0,
-          "y": 379,
-          "w": 1452,
-          "h": 434
+          "y": 506,
+          "w": 1440,
+          "h": 394,
+          "children": [
+            {
+              "id": "libraryTree",
+              "x": 0,
+              "y": 506,
+              "w": 218,
+              "h": 394
+            },
+            {
+              "id": "trackTable",
+              "x": 218,
+              "y": 506,
+              "w": 1222,
+              "h": 394
+            }
+          ]
         }
       ]
     },
@@ -2566,52 +2763,162 @@
           "x": 0,
           "y": 0,
           "w": 1280,
-          "h": 129
+          "h": 232,
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "x": 0,
+              "y": 0,
+              "w": 1280,
+              "h": 116
+            },
+            {
+              "id": "bigwaveform2",
+              "x": 0,
+              "y": 116,
+              "w": 1280,
+              "h": 116
+            }
+          ]
         },
         {
           "id": "decksAndMixer",
           "x": 0,
-          "y": 129,
+          "y": 232,
           "w": 1280,
-          "h": 229
+          "h": 274,
+          "children": [
+            {
+              "id": "deck1",
+              "x": 0,
+              "y": 232,
+              "w": 593,
+              "h": 274
+            },
+            {
+              "id": "mixer",
+              "x": 593,
+              "y": 232,
+              "w": 94,
+              "h": 274
+            },
+            {
+              "id": "deck2",
+              "x": 687,
+              "y": 232,
+              "w": 593,
+              "h": 274
+            }
+          ]
         },
         {
           "id": "library",
           "x": 0,
-          "y": 358,
+          "y": 506,
           "w": 1280,
-          "h": 410
+          "h": 262,
+          "children": [
+            {
+              "id": "libraryTree",
+              "x": 0,
+              "y": 506,
+              "w": 218,
+              "h": 262
+            },
+            {
+              "id": "trackTable",
+              "x": 218,
+              "y": 506,
+              "w": 1062,
+              "h": 262
+            }
+          ]
         }
       ]
     },
     {
-      "id": "full-1024x600",
+      "id": "full-1024x640",
       "mode": "full",
       "state": "performance",
       "width": 1024,
-      "height": 600,
-      "scale": 0.78125,
+      "height": 640,
+      "scale": 0.8,
       "sections": [
         {
           "id": "bigwaveforms",
           "x": 0,
           "y": 0,
           "w": 1024,
-          "h": 101
+          "h": 232,
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "x": 0,
+              "y": 0,
+              "w": 1024,
+              "h": 116
+            },
+            {
+              "id": "bigwaveform2",
+              "x": 0,
+              "y": 116,
+              "w": 1024,
+              "h": 116
+            }
+          ]
         },
         {
           "id": "decksAndMixer",
           "x": 0,
-          "y": 101,
+          "y": 232,
           "w": 1024,
-          "h": 200
+          "h": 274,
+          "children": [
+            {
+              "id": "deck1",
+              "x": 0,
+              "y": 232,
+              "w": 465,
+              "h": 274
+            },
+            {
+              "id": "mixer",
+              "x": 465,
+              "y": 232,
+              "w": 94,
+              "h": 274
+            },
+            {
+              "id": "deck2",
+              "x": 559,
+              "y": 232,
+              "w": 465,
+              "h": 274
+            }
+          ]
         },
         {
           "id": "library",
           "x": 0,
-          "y": 301,
+          "y": 506,
           "w": 1024,
-          "h": 299
+          "h": 134,
+          "children": [
+            {
+              "id": "libraryTree",
+              "x": 0,
+              "y": 506,
+              "w": 218,
+              "h": 134
+            },
+            {
+              "id": "trackTable",
+              "x": 218,
+              "y": 506,
+              "w": 806,
+              "h": 134
+            }
+          ]
         }
       ]
     },
@@ -2628,42 +2935,78 @@
           "x": 0,
           "y": 0,
           "w": 1452,
-          "h": 43
+          "h": 43,
+          "children": []
         },
         {
           "id": "statusbar",
           "x": 0,
           "y": 43,
           "w": 1452,
-          "h": 41
+          "h": 41,
+          "children": []
         },
         {
           "id": "bigwaveforms",
           "x": 0,
           "y": 84,
           "w": 1452,
-          "h": 468
+          "h": 468,
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "x": 177,
+              "y": 0,
+              "w": 1090,
+              "h": 234.0
+            },
+            {
+              "id": "bigwaveform2",
+              "x": 177,
+              "y": 234.0,
+              "w": 1090,
+              "h": 234.0
+            }
+          ]
         },
         {
           "id": "fxcolumn",
           "x": 1267,
           "y": 84,
           "w": 185,
-          "h": 468
+          "h": 468,
+          "children": []
         },
         {
           "id": "fxband",
           "x": 0,
           "y": 552,
           "w": 1452,
-          "h": 58
+          "h": 58,
+          "children": []
         },
         {
           "id": "deckfooter",
           "x": 0,
           "y": 610,
           "w": 1452,
-          "h": 203
+          "h": 203,
+          "children": [
+            {
+              "id": "deck1",
+              "x": 0,
+              "y": 0,
+              "w": 726.0,
+              "h": 203
+            },
+            {
+              "id": "deck2",
+              "x": 726.0,
+              "y": 0,
+              "w": 726.0,
+              "h": 203
+            }
+          ]
         }
       ]
     },
@@ -2680,49 +3023,101 @@
           "x": 0,
           "y": 0,
           "w": 1452,
-          "h": 43
+          "h": 43,
+          "children": []
         },
         {
           "id": "statusbar",
           "x": 0,
           "y": 43,
           "w": 1452,
-          "h": 41
+          "h": 41,
+          "children": []
         },
         {
           "id": "bigwaveforms",
           "x": 0,
           "y": 84,
           "w": 1452,
-          "h": 468
+          "h": 468,
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "x": 177,
+              "y": 0,
+              "w": 1090,
+              "h": 234.0
+            },
+            {
+              "id": "bigwaveform2",
+              "x": 177,
+              "y": 234.0,
+              "w": 1090,
+              "h": 234.0
+            }
+          ]
         },
         {
           "id": "fxcolumn",
           "x": 1267,
           "y": 84,
           "w": 185,
-          "h": 468
+          "h": 468,
+          "children": []
         },
         {
           "id": "fxband",
           "x": 0,
           "y": 552,
           "w": 1452,
-          "h": 58
+          "h": 58,
+          "children": []
         },
         {
           "id": "deckfooter",
           "x": 0,
           "y": 610,
           "w": 1452,
-          "h": 203
+          "h": 203,
+          "children": [
+            {
+              "id": "deck1",
+              "x": 0,
+              "y": 0,
+              "w": 726.0,
+              "h": 203
+            },
+            {
+              "id": "deck2",
+              "x": 726.0,
+              "y": 0,
+              "w": 726.0,
+              "h": 203
+            }
+          ]
         },
         {
           "id": "browseOverlay",
           "x": 0,
           "y": 610,
           "w": 1452,
-          "h": 203
+          "h": 203,
+          "children": [
+            {
+              "id": "browseCategories",
+              "x": 0,
+              "y": 0,
+              "w": 190,
+              "h": 203
+            },
+            {
+              "id": "browseTracks",
+              "x": 190,
+              "y": 0,
+              "w": 1262,
+              "h": 203
+            }
+          ]
         }
       ]
     },
@@ -2739,42 +3134,78 @@
           "x": 0,
           "y": 0,
           "w": 1024,
-          "h": 36
+          "h": 36,
+          "children": []
         },
         {
           "id": "statusbar",
           "x": 0,
           "y": 36,
           "w": 1024,
-          "h": 24
+          "h": 24,
+          "children": []
         },
         {
           "id": "bigwaveforms",
           "x": 0,
           "y": 60,
           "w": 1024,
-          "h": 334
+          "h": 334,
+          "children": [
+            {
+              "id": "bigwaveform1",
+              "x": 125,
+              "y": 0,
+              "w": 769,
+              "h": 167.0
+            },
+            {
+              "id": "bigwaveform2",
+              "x": 125,
+              "y": 167.0,
+              "w": 769,
+              "h": 167.0
+            }
+          ]
         },
         {
           "id": "fxcolumn",
           "x": 894,
           "y": 60,
           "w": 130,
-          "h": 334
+          "h": 334,
+          "children": []
         },
         {
           "id": "fxband",
           "x": 0,
           "y": 394,
           "w": 1024,
-          "h": 56
+          "h": 56,
+          "children": []
         },
         {
           "id": "deckfooter",
           "x": 0,
           "y": 450,
           "w": 1024,
-          "h": 150
+          "h": 150,
+          "children": [
+            {
+              "id": "deck1",
+              "x": 0,
+              "y": 0,
+              "w": 512.0,
+              "h": 150
+            },
+            {
+              "id": "deck2",
+              "x": 512.0,
+              "y": 0,
+              "w": 512.0,
+              "h": 150
+            }
+          ]
         }
       ]
     }

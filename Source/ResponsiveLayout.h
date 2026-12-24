@@ -1,32 +1,25 @@
 #pragma once
 
 //==============================================================================
-// Motor de layout responsivo — Full (hibrido) e Compact.
+// Motor de layout responsivo — Full (layout desktop) e Compact.
 //
-// Medidas EXACTAS do Figma MainLayout_Full (1440x900):
-//   Header Global: 113px
-//   Big Waveforms: 119px
-//   Performance (decks+mixer): 274px
-//   Biblioteca: 375px
-//   Mixer largura: 120px
-//   Árvore largura: 220px
+// Layout desktop (design 1440x900, decisao 2026-12-22, sandbox flexbox_juce):
+//   Coluna raiz: bigWaveforms  (FIXA 232 = 2 x 116)
+//                decksAndMixer (FIXA 274)
+//                biblioteca    (flex = resto da altura, piso 120)
+//   Linha decks:  deck1 (flex) | mixer (FIXO 94) | deck2 (flex), gap 0
+//   Biblioteca:   arvore (FIXA 218) | tracklist (flex)
 //
-// Interior do Deck (654x274):
-//   Header/Display:   46px
-//   Mini Waveform:    34px
-//   Seek Bar:         39px (na base)
-//   Area de Controles: restante (~155px)
-//   Jog Wheel:        137x137px (quadrado)
-//   Pads (Hot Cue):   4x2, cada pad 87x44px, espacamento 4px
-//   Pitch Slider:     30x165px
-//
-// Todas as geometrias sao calculadas com removeFromTop/removeFromBottom/
-// removeFromLeft para ser deterministico e bater exatamente com o Figma.
+// As regras vivem em djdeck::layout::responsive::full (gerado de
+// Source/layout.json via tools/layout_codegen.py) — nenhum numero de
+// geometria vivo neste ficheiro.
 //
 //==============================================================================
 
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+
+#include "LayoutConfig.hpp"
 
 namespace djdeck
 {
@@ -97,20 +90,17 @@ namespace djdeck
                 RootLayout r;
                 r.metrics = m;
 
-                // ---- Alturas preferidas das secoes verticais (medidas do Figma) ----
-                // Em janelas maiores que o canonico (1440x900), cada secao cresce
-                // proporcionalmente ao espaco disponivel.
-                const auto totalCanonH = 900;
-                const auto waveH   = juce::jmax (60, 119);
-                const auto decksH  = juce::jmax (150, 274);
-                const auto libH    = juce::jmax (200, 375);
-                const auto headerH = 113;
-
-                const auto canonContentH = headerH + waveH + decksH + libH;
+                // ---- Bandas verticais (layout desktop 1440x900) ----
+                // bigWaveforms e decksAndMixer sao FIXAS; a biblioteca e o
+                // resto da altura (flex), com piso. Sem header global: o
+                // topo novo tem exactamente tres bandas.
+                const auto waveH  = layout::responsive::full::waveHeightPx;
+                const auto decksH = layout::responsive::full::decksHeightPx;
+                const auto libH   = juce::jmax (layout::responsive::full::minLibraryHeightPx,
+                                                m.height - waveH - decksH);
 
                 // ---- Coluna raiz (coluna vertical direcional) ----
-                // header (fixo) | bigWaveforms (flex) | decksAndMixer (flex) | library (flex)
-                juce::Component headerPlaceholder;
+                // bigWaveforms (fixa) | decksAndMixer (fixa) | library (flex)
                 juce::Component bwPlaceholder;
                 juce::Component decksPlaceholder;
                 juce::Component libPlaceholder;
@@ -120,35 +110,22 @@ namespace djdeck
                 root.justifyContent = juce::FlexBox::JustifyContent::flexStart;
                 root.alignItems = juce::FlexBox::AlignItems::stretch;
 
-                // Header: altura fixa
-                root.items.add (juce::FlexItem (headerPlaceholder)
-                                        .withFlex (0.0f)
-                                        .withHeight (headerH));
+                // Big waveforms: FIXA (basis = 232, sem crescer/encolher)
+                root.items.add (juce::FlexItem (bigWaveformsComp != nullptr
+                                                    ? *bigWaveformsComp
+                                                    : bwPlaceholder)
+                                    .withFlex (0.0f, 0.0f, (float) waveH));
 
-                // Big waveforms: flex (cresce com a janela)
-                if (bigWaveformsComp != nullptr)
-                    root.items.add (juce::FlexItem (*bigWaveformsComp)
-                                        .withFlex (1.0f)
-                                        .withMinHeight (waveH));
-                else
-                    root.items.add (juce::FlexItem (bwPlaceholder)
-                                        .withFlex (1.0f)
-                                        .withMinHeight (waveH));
-
-                // Decks+mixer: flex (cresce com a janela)
+                // Decks+mixer: FIXA (basis = 274)
                 root.items.add (juce::FlexItem (decksPlaceholder)
-                                        .withFlex (1.0f)
-                                        .withMinHeight (decksH));
+                                    .withFlex (0.0f, 0.0f, (float) decksH));
 
-                // Biblioteca: flex (cresce com a janela)
-                if (libraryComp != nullptr)
-                    root.items.add (juce::FlexItem (*libraryComp)
-                                        .withFlex (1.0f)
-                                        .withMinHeight (libH));
-                else
-                    root.items.add (juce::FlexItem (libPlaceholder)
-                                        .withFlex (1.0f)
-                                        .withMinHeight (libH));
+                // Biblioteca: flex (cresce/encolhe, basis 0) com piso
+                root.items.add (juce::FlexItem (libraryComp != nullptr
+                                                    ? *libraryComp
+                                                    : libPlaceholder)
+                                    .withFlex (1.0f, 1.0f, 0.0f)
+                                    .withMinHeight ((float) libH));
 
                 root.performLayout (juce::Rectangle<int> (0, 0, m.width, m.height));
 
@@ -161,10 +138,10 @@ namespace djdeck
 
                 // ================================================================
                 // Linha decks + mixer (linha horizontal direcional)
-                // Dentro de r.decksAndMixer: deck1 | mixer (fixo 120px) | deck2
+                // Dentro de r.decksAndMixer: deck1 | mixer (fixo 94px) | deck2
                 // ================================================================
-                const auto mixerW = 120;
-                const auto gap = 4;
+                const auto mixerW = layout::responsive::full::mixerWidthPx;
+                const auto gap    = layout::responsive::full::columnGapPx;
                 const auto deckW = juce::jmax (0, (r.decksAndMixer.getWidth() - mixerW - gap) / 2);
                 const auto deck2X = deckW + gap + mixerW;
 
@@ -173,21 +150,17 @@ namespace djdeck
                 decksRow.justifyContent = juce::FlexBox::JustifyContent::flexStart;
                 decksRow.alignItems = juce::FlexBox::AlignItems::stretch;
 
+                // Padrao do sandbox flexbox_juce (LayoutPanels.h): decks com
+                // flex 1:1:0 (repartem o resto), mixer FIXO (basis = 94).
                 if (deck1Comp != nullptr)
                     decksRow.items.add (juce::FlexItem (*deck1Comp)
-                                            .withFlex (1.0f)
-                                            .withMinWidth (deckW)
-                                            .withHeight (decksH));
+                                            .withFlex (1.0f, 1.0f, 0.0f));
                 if (mixerComp != nullptr)
                     decksRow.items.add (juce::FlexItem (*mixerComp)
-                                            .withFlex (0.0f)
-                                            .withWidth (mixerW)
-                                            .withHeight (decksH));
+                                            .withFlex (0.0f, 0.0f, (float) mixerW));
                 if (deck2Comp != nullptr)
                     decksRow.items.add (juce::FlexItem (*deck2Comp)
-                                            .withFlex (1.0f)
-                                            .withMinWidth (deckW)
-                                            .withHeight (decksH));
+                                            .withFlex (1.0f, 1.0f, 0.0f));
 
                 decksRow.performLayout (r.decksAndMixer);
 
@@ -202,25 +175,23 @@ namespace djdeck
 
                 // ================================================================
                 // Biblioteca (linha horizontal direcional)
-                // Dentro de r.library: arvore (fixa 220px) | tabela (flex)
+                // Dentro de r.library: arvore (fixa 218px) | tabela (flex)
                 // ================================================================
-                const auto treeW = m.width >= 1200 ? 220 : 200;
+                const auto treeW = layout::responsive::full::treeWidthPx;
 
                 juce::FlexBox libraryRow;
                 libraryRow.flexDirection = juce::FlexBox::Direction::row;
                 libraryRow.justifyContent = juce::FlexBox::JustifyContent::flexStart;
                 libraryRow.alignItems = juce::FlexBox::AlignItems::stretch;
 
+                // Padrao do sandbox (BrowserArea): sidebar FIXA (basis 218),
+                // tracklist flex 1:1:0.
                 if (libraryTreeComp != nullptr)
                     libraryRow.items.add (juce::FlexItem (*libraryTreeComp)
-                                              .withFlex (0.0f)
-                                              .withWidth (treeW)
-                                              .withHeight (libH));
+                                              .withFlex (0.0f, 0.0f, (float) treeW));
                 if (trackTableComp != nullptr)
                     libraryRow.items.add (juce::FlexItem (*trackTableComp)
-                                              .withFlex (1.0f)
-                                              .withMinWidth (0)
-                                              .withHeight (libH));
+                                              .withFlex (1.0f, 1.0f, 0.0f));
 
                 libraryRow.performLayout (r.library);
 
@@ -266,15 +237,24 @@ namespace djdeck
 
                 const auto scale = m.scale;
 
-                const auto topbarH  = juce::roundToInt ((float) m.height * 0.053f);
-                const auto statusH  = juce::roundToInt ((float) m.height * 0.05f);
-                const auto fxbandH  = juce::roundToInt ((float) m.height * 0.071f);
-                auto       footerH  = juce::jmax (150, juce::roundToInt ((float) m.height * 0.25f));
+                // Regras do gerador (tools/figma_layout_generator.py): fraccoes
+                // medidas nas capturas do Nexus, com pisos - lidas de
+                // djdeck::layout::responsive::compact (layout.json).
+                namespace RC = layout::responsive::compact;
+
+                const auto topbarH = juce::jmax (RC::minTopbarHeightPx,
+                                 juce::roundToInt ((float) m.height * RC::topbarHeightFraction * scale));
+                const auto statusH = juce::jmax (RC::minStatusHeightPx,
+                                 juce::roundToInt ((float) m.height * RC::statusHeightFraction * scale));
+                const auto fxbandH = juce::jmax (RC::minFxBandHeightPx,
+                                 juce::roundToInt ((float) m.height * RC::fxBandHeightFraction * scale));
+                auto       footerH = juce::jmax (RC::minFooterHeightPx,
+                                 juce::roundToInt ((float) m.height * RC::footerHeightFraction * scale));
 
                 auto wavesH = m.height - topbarH - statusH - fxbandH - footerH;
-                if (wavesH < 120)
+                if (wavesH < RC::minWavesHeightPx)
                 {
-                    wavesH = 120;
+                    wavesH = RC::minWavesHeightPx;
                     footerH = m.height - topbarH - statusH - fxbandH - wavesH;
                 }
 
@@ -282,7 +262,7 @@ namespace djdeck
                 const auto fxbandTop = wavesTop + wavesH;
                 const auto footerTop = fxbandTop + fxbandH;
 
-                const auto fxColW = juce::roundToInt ((float) m.width * 0.12f);
+                const auto fxColW = juce::roundToInt ((float) m.width * RC::fxColumnWidthFraction);
 
                 // ---- Posições verticais (calculadas manualmente, exatas) ----
                 c.modeBar = { 0, 0, m.width, topbarH };
@@ -326,8 +306,9 @@ namespace djdeck
 
                 c.fxColumn = fxColumnComp != nullptr ? fxColumnComp->getBounds()
                                                      : fxColPlaceholder.getBounds();
-                if (wavesComp == nullptr)
-                    c.waves = wavesPlaceholder.getBounds();
+                // c.waves continua a banda COMPLETA (0, wavesTop, m.width,
+                // wavesH): o inset da onda (info_w) e' geometria de FILHO,
+                // nao da secao - a fixture compara a secao.
 
                 // ---- Flex Box horizontal: deck1 | deck2 ----
                 const auto deckW = m.width / 2;

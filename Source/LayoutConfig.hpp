@@ -19,40 +19,36 @@ namespace djdeck {
 namespace layout {
 
 // Tela (px)
-constexpr int screenWidth  = 1452;
-constexpr int screenHeight = 813;
+constexpr int screenWidth  = 1440;
+constexpr int screenHeight = 900;
 
 // Seções verticais (percentagem da altura da janela)
 constexpr int sectionBigwaveformsHeightPercent = 0;
-constexpr int sectionBigwaveformsHeightPx        = 137;
+constexpr int sectionBigwaveformsHeightPx        = 232;
 constexpr int sectionDecksandmixerHeightPercent = 0;
-constexpr int sectionDecksandmixerHeightPx        = 242;
+constexpr int sectionDecksandmixerHeightPx        = 274;
 constexpr int sectionLibraryHeightPercent = 0;
-constexpr int sectionLibraryHeightPx        = 434;
+constexpr int sectionLibraryHeightPx        = 394;
 
 // Colunas da seção Decks+Mixer (% da largura)
-constexpr int deckAWidthPercent  = 45;
-constexpr int mixerWidthPercent  = 10;
-constexpr int deckBWidthPercent  = 45;
+constexpr int deckAWidthPercent  = 47;
+constexpr int mixerWidthPercent  = 6;
+constexpr int deckBWidthPercent  = 47;
 
 // Larguras absolutas dos decks (px, medida do Figma)
-constexpr int deckAWidthPx  = 671;
-constexpr int mixerWidthPx  = 109;
-constexpr int deckBWidthPx  = 671;
+constexpr int deckAWidthPx  = 673;
+constexpr int mixerWidthPx  = 94;
+constexpr int deckBWidthPx  = 673;
 
 // Alturas absolutas dos decks (px, medida do Figma)
-constexpr int deckAHeightPx  = 242;
-constexpr int mixerHeightPx  = 242;
-constexpr int deckBHeightPx  = 242;
+constexpr int deckAHeightPx  = 274;
+constexpr int mixerHeightPx  = 274;
+constexpr int deckBHeightPx  = 274;
 
 // Colunas da Biblioteca (% da largura)
-constexpr int libraryTreeWidthPercent  = 249;
-constexpr int trackListWidthPercent    = 1203;
-
-// Largura de threshold para a arvore da biblioteca (px)
-constexpr int treeWidthThresholdPx = 1200;
-constexpr int treeWidthPx       = 249;
-constexpr int treeMinWidthPx    = 180;
+constexpr int libraryTreeWidthPercent  = 218;
+constexpr int trackListWidthPercent    = 1222;
+constexpr int treeWidthPx       = 218;
 
 // Espaçamento (px)
 constexpr int gapTiny = 2;
@@ -289,56 +285,56 @@ namespace mixerCue {
 
 // Nós do Figma (profundidade 0 e 1) — fileKey W3Bup5XbRVyM5wH52Ir5Mn
 namespace figmaCanvas {
-    constexpr int  widthPx  = 1452;
-    constexpr int heightPx = 813;
+    constexpr int  widthPx  = 1440;
+    constexpr int heightPx = 900;
 }
 
 namespace figmaNodeframePrincipal {
     constexpr int  xPx  = 0;
     constexpr int  yPx  = 0;
-    constexpr int  widthPx  = 1452;
-    constexpr int heightPx = 813;
+    constexpr int  widthPx  = 1440;
+    constexpr int heightPx = 900;
 }
 
 namespace figmaNodebigwaveform1 {
     constexpr int  xPx  = 0;
     constexpr int  yPx  = 0;
-    constexpr int  widthPx  = 1452;
-    constexpr int heightPx = 71;
+    constexpr int  widthPx  = 1440;
+    constexpr int heightPx = 116;
 }
 
 namespace figmaNodebigwaveform2 {
     constexpr int  xPx  = 0;
-    constexpr int  yPx  = 71;
-    constexpr int  widthPx  = 1452;
-    constexpr int heightPx = 66;
+    constexpr int  yPx  = 116;
+    constexpr int  widthPx  = 1440;
+    constexpr int heightPx = 116;
 }
 
 namespace figmaNodedeck1 {
     constexpr int  xPx  = 0;
-    constexpr int  yPx  = 137;
-    constexpr int  widthPx  = 671;
-    constexpr int heightPx = 242;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 673;
+    constexpr int heightPx = 274;
 }
 
 namespace figmaNodedeck2 {
-    constexpr int  xPx  = 781;
-    constexpr int  yPx  = 137;
-    constexpr int  widthPx  = 671;
-    constexpr int heightPx = 242;
+    constexpr int  xPx  = 767;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 673;
+    constexpr int heightPx = 274;
 }
 
 namespace figmaNodeminiwaveform1 {
     constexpr int  xPx  = 0;
-    constexpr int  yPx  = 181;
-    constexpr int  widthPx  = 670;
+    constexpr int  yPx  = 272;
+    constexpr int  widthPx  = 673;
     constexpr int heightPx = 34;
 }
 
 namespace figmaNodeminiwaveform2 {
-    constexpr int  xPx  = 781;
-    constexpr int  yPx  = 181;
-    constexpr int  widthPx  = 670;
+    constexpr int  xPx  = 767;
+    constexpr int  yPx  = 272;
+    constexpr int  widthPx  = 673;
     constexpr int heightPx = 34;
 }
 
@@ -378,31 +374,31 @@ namespace figmaNodedeck1Timer {
 }
 
 namespace figmaNodegridEditButton1 {
-    constexpr int  xPx  = 613;
-    constexpr int  yPx  = 143;
+    constexpr int  xPx  = 615;
+    constexpr int  yPx  = 238;
     constexpr int  widthPx  = 52;
     constexpr int heightPx = 22;
 }
 
 namespace figmaNodegridEditor1 {
     constexpr int  xPx  = 0;
-    constexpr int  yPx  = 137;
-    constexpr int  widthPx  = 670;
-    constexpr int heightPx = 44;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 673;
+    constexpr int heightPx = 40;
 }
 
 namespace figmaNodegridEditButton2 {
-    constexpr int  xPx  = 1394;
-    constexpr int  yPx  = 143;
+    constexpr int  xPx  = 1382;
+    constexpr int  yPx  = 238;
     constexpr int  widthPx  = 52;
     constexpr int heightPx = 22;
 }
 
 namespace figmaNodegridEditor2 {
-    constexpr int  xPx  = 781;
-    constexpr int  yPx  = 137;
-    constexpr int  widthPx  = 670;
-    constexpr int heightPx = 44;
+    constexpr int  xPx  = 767;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 673;
+    constexpr int heightPx = 40;
 }
 
 namespace figmaNodedeck2Number {
@@ -539,10 +535,10 @@ namespace figmaNodekeyLock2 {
 }
 
 namespace figmaNodemixer {
-    constexpr int  xPx  = 672;
-    constexpr int  yPx  = 137;
-    constexpr int  widthPx  = 109;
-    constexpr int heightPx = 242;
+    constexpr int  xPx  = 673;
+    constexpr int  yPx  = 232;
+    constexpr int  widthPx  = 94;
+    constexpr int heightPx = 274;
 }
 
 namespace figmaNodemixerVu1 {
@@ -680,16 +676,16 @@ namespace figmaNodebiblioteca {
 
 namespace figmaNodelibraryTree {
     constexpr int  xPx  = 0;
-    constexpr int  yPx  = 379;
-    constexpr int  widthPx  = 249;
-    constexpr int heightPx = 434;
+    constexpr int  yPx  = 506;
+    constexpr int  widthPx  = 218;
+    constexpr int heightPx = 394;
 }
 
 namespace figmaNodetrackTable {
-    constexpr int  xPx  = 249;
-    constexpr int  yPx  = 379;
-    constexpr int  widthPx  = 1203;
-    constexpr int heightPx = 434;
+    constexpr int  xPx  = 218;
+    constexpr int  yPx  = 506;
+    constexpr int  widthPx  = 1222;
+    constexpr int heightPx = 394;
 }
 
 namespace figmaNodebigWaveform1Label {
@@ -744,8 +740,8 @@ namespace figmaNode8_1165 {
 // Regras do layout responsivo - Full hibrido + Compact.
 namespace responsive {
     namespace reference {
-        constexpr int  widthPx  = 1452;
-        constexpr int  heightPx = 813;
+        constexpr int  widthPx  = 1440;
+        constexpr int  heightPx = 900;
     }
     namespace scale {
         constexpr int thresholdWidthPx  = 1280;
@@ -753,16 +749,14 @@ namespace responsive {
         constexpr float minScale = 0.75f;
     }
     namespace full {
-        constexpr float waveHeightFraction = 0.168511685117f;
-        constexpr float decksHeightFraction = 0.29766297663f;
-        constexpr int mixerWidthPx = 109;
-        constexpr int columnGapPx = 1;
-        constexpr int treeWidthPx = 249;
-        constexpr int treeWidthPxNarrow = 200;
-        constexpr int treeWidthThresholdPx = 1200;
-        constexpr int minWaveHeightPx = 100;
-        constexpr int minDecksHeightPx = 200;
-        constexpr int minLibraryHeightPx = 180;
+        constexpr int waveHeightPx = 232;
+        constexpr int decksHeightPx = 274;
+        constexpr int minWaveHeightPx = 232;
+        constexpr int minDecksHeightPx = 274;
+        constexpr int minLibraryHeightPx = 120;
+        constexpr int mixerWidthPx = 94;
+        constexpr int columnGapPx = 0;
+        constexpr int treeWidthPx = 218;
     }
     namespace compact {
         constexpr int barHeightPx = 44;
@@ -770,6 +764,10 @@ namespace responsive {
         constexpr int headerHeightPx = 44;
         constexpr int browseRows = 9;
         constexpr int categoryColumnWidthPx = 190;
+        constexpr int minTopbarHeightPx = 36;
+        constexpr int minStatusHeightPx = 22;
+        constexpr int minFxBandHeightPx = 56;
+        constexpr int minFooterHeightPx = 150;
         constexpr float topbarHeightFraction = 0.053333333333f;
         constexpr float statusHeightFraction = 0.050833333333f;
         constexpr int minWavesHeightPx = 120;
@@ -783,27 +781,69 @@ namespace responsive {
 // Geometria de referencia — saida exacta do gerador.
 // O motor (ResponsiveLayout.h) tem de a reproduzir ao pixel.
 namespace responsiveSpec {
-    namespace sfull_1452x813 {
-        constexpr int  widthPx  = 1452;
-        constexpr int  heightPx = 813;
+    namespace sfull_1440x900 {
+        constexpr int  widthPx  = 1440;
+        constexpr int  heightPx = 900;
         constexpr float scale = 1.0f;
         namespace bigwaveforms {
             constexpr int xPx = 0;
             constexpr int yPx = 0;
-            constexpr int widthPx = 1452;
-            constexpr int heightPx = 137;
+            constexpr int widthPx = 1440;
+            constexpr int heightPx = 232;
+            namespace bigwaveform1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 1440;
+                constexpr int heightPx = 116;
+            }
+            namespace bigwaveform2 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 116;
+                constexpr int widthPx = 1440;
+                constexpr int heightPx = 116;
+            }
         }
         namespace decksAndMixer {
             constexpr int xPx = 0;
-            constexpr int yPx = 137;
-            constexpr int widthPx = 1452;
-            constexpr int heightPx = 242;
+            constexpr int yPx = 232;
+            constexpr int widthPx = 1440;
+            constexpr int heightPx = 274;
+            namespace deck1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 673;
+                constexpr int heightPx = 274;
+            }
+            namespace mixer {
+                constexpr int xPx = 673;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 94;
+                constexpr int heightPx = 274;
+            }
+            namespace deck2 {
+                constexpr int xPx = 767;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 673;
+                constexpr int heightPx = 274;
+            }
         }
         namespace library {
             constexpr int xPx = 0;
-            constexpr int yPx = 379;
-            constexpr int widthPx = 1452;
-            constexpr int heightPx = 434;
+            constexpr int yPx = 506;
+            constexpr int widthPx = 1440;
+            constexpr int heightPx = 394;
+            namespace libraryTree {
+                constexpr int xPx = 0;
+                constexpr int yPx = 506;
+                constexpr int widthPx = 218;
+                constexpr int heightPx = 394;
+            }
+            namespace trackTable {
+                constexpr int xPx = 218;
+                constexpr int yPx = 506;
+                constexpr int widthPx = 1222;
+                constexpr int heightPx = 394;
+            }
         }
     }
     namespace sfull_1280x768 {
@@ -814,42 +854,126 @@ namespace responsiveSpec {
             constexpr int xPx = 0;
             constexpr int yPx = 0;
             constexpr int widthPx = 1280;
-            constexpr int heightPx = 129;
+            constexpr int heightPx = 232;
+            namespace bigwaveform1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 1280;
+                constexpr int heightPx = 116;
+            }
+            namespace bigwaveform2 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 116;
+                constexpr int widthPx = 1280;
+                constexpr int heightPx = 116;
+            }
         }
         namespace decksAndMixer {
             constexpr int xPx = 0;
-            constexpr int yPx = 129;
+            constexpr int yPx = 232;
             constexpr int widthPx = 1280;
-            constexpr int heightPx = 229;
+            constexpr int heightPx = 274;
+            namespace deck1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 593;
+                constexpr int heightPx = 274;
+            }
+            namespace mixer {
+                constexpr int xPx = 593;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 94;
+                constexpr int heightPx = 274;
+            }
+            namespace deck2 {
+                constexpr int xPx = 687;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 593;
+                constexpr int heightPx = 274;
+            }
         }
         namespace library {
             constexpr int xPx = 0;
-            constexpr int yPx = 358;
+            constexpr int yPx = 506;
             constexpr int widthPx = 1280;
-            constexpr int heightPx = 410;
+            constexpr int heightPx = 262;
+            namespace libraryTree {
+                constexpr int xPx = 0;
+                constexpr int yPx = 506;
+                constexpr int widthPx = 218;
+                constexpr int heightPx = 262;
+            }
+            namespace trackTable {
+                constexpr int xPx = 218;
+                constexpr int yPx = 506;
+                constexpr int widthPx = 1062;
+                constexpr int heightPx = 262;
+            }
         }
     }
-    namespace sfull_1024x600 {
+    namespace sfull_1024x640 {
         constexpr int  widthPx  = 1024;
-        constexpr int  heightPx = 600;
-        constexpr float scale = 0.78125f;
+        constexpr int  heightPx = 640;
+        constexpr float scale = 0.8f;
         namespace bigwaveforms {
             constexpr int xPx = 0;
             constexpr int yPx = 0;
             constexpr int widthPx = 1024;
-            constexpr int heightPx = 101;
+            constexpr int heightPx = 232;
+            namespace bigwaveform1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 1024;
+                constexpr int heightPx = 116;
+            }
+            namespace bigwaveform2 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 116;
+                constexpr int widthPx = 1024;
+                constexpr int heightPx = 116;
+            }
         }
         namespace decksAndMixer {
             constexpr int xPx = 0;
-            constexpr int yPx = 101;
+            constexpr int yPx = 232;
             constexpr int widthPx = 1024;
-            constexpr int heightPx = 200;
+            constexpr int heightPx = 274;
+            namespace deck1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 465;
+                constexpr int heightPx = 274;
+            }
+            namespace mixer {
+                constexpr int xPx = 465;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 94;
+                constexpr int heightPx = 274;
+            }
+            namespace deck2 {
+                constexpr int xPx = 559;
+                constexpr int yPx = 232;
+                constexpr int widthPx = 465;
+                constexpr int heightPx = 274;
+            }
         }
         namespace library {
             constexpr int xPx = 0;
-            constexpr int yPx = 301;
+            constexpr int yPx = 506;
             constexpr int widthPx = 1024;
-            constexpr int heightPx = 299;
+            constexpr int heightPx = 134;
+            namespace libraryTree {
+                constexpr int xPx = 0;
+                constexpr int yPx = 506;
+                constexpr int widthPx = 218;
+                constexpr int heightPx = 134;
+            }
+            namespace trackTable {
+                constexpr int xPx = 218;
+                constexpr int yPx = 506;
+                constexpr int widthPx = 806;
+                constexpr int heightPx = 134;
+            }
         }
     }
     namespace scompact_1452x813_performance {
@@ -873,6 +997,18 @@ namespace responsiveSpec {
             constexpr int yPx = 84;
             constexpr int widthPx = 1452;
             constexpr int heightPx = 468;
+            namespace bigwaveform1 {
+                constexpr int xPx = 177;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 1090;
+                constexpr float heightPx = 234.0f;
+            }
+            namespace bigwaveform2 {
+                constexpr int xPx = 177;
+                constexpr float yPx = 234.0f;
+                constexpr int widthPx = 1090;
+                constexpr float heightPx = 234.0f;
+            }
         }
         namespace fxcolumn {
             constexpr int xPx = 1267;
@@ -891,6 +1027,18 @@ namespace responsiveSpec {
             constexpr int yPx = 610;
             constexpr int widthPx = 1452;
             constexpr int heightPx = 203;
+            namespace deck1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr float widthPx = 726.0f;
+                constexpr int heightPx = 203;
+            }
+            namespace deck2 {
+                constexpr float xPx = 726.0f;
+                constexpr int yPx = 0;
+                constexpr float widthPx = 726.0f;
+                constexpr int heightPx = 203;
+            }
         }
     }
     namespace scompact_1452x813_browse {
@@ -914,6 +1062,18 @@ namespace responsiveSpec {
             constexpr int yPx = 84;
             constexpr int widthPx = 1452;
             constexpr int heightPx = 468;
+            namespace bigwaveform1 {
+                constexpr int xPx = 177;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 1090;
+                constexpr float heightPx = 234.0f;
+            }
+            namespace bigwaveform2 {
+                constexpr int xPx = 177;
+                constexpr float yPx = 234.0f;
+                constexpr int widthPx = 1090;
+                constexpr float heightPx = 234.0f;
+            }
         }
         namespace fxcolumn {
             constexpr int xPx = 1267;
@@ -932,12 +1092,36 @@ namespace responsiveSpec {
             constexpr int yPx = 610;
             constexpr int widthPx = 1452;
             constexpr int heightPx = 203;
+            namespace deck1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr float widthPx = 726.0f;
+                constexpr int heightPx = 203;
+            }
+            namespace deck2 {
+                constexpr float xPx = 726.0f;
+                constexpr int yPx = 0;
+                constexpr float widthPx = 726.0f;
+                constexpr int heightPx = 203;
+            }
         }
         namespace browseOverlay {
             constexpr int xPx = 0;
             constexpr int yPx = 610;
             constexpr int widthPx = 1452;
             constexpr int heightPx = 203;
+            namespace browseCategories {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 190;
+                constexpr int heightPx = 203;
+            }
+            namespace browseTracks {
+                constexpr int xPx = 190;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 1262;
+                constexpr int heightPx = 203;
+            }
         }
     }
     namespace scompact_1024x600_performance {
@@ -961,6 +1145,18 @@ namespace responsiveSpec {
             constexpr int yPx = 60;
             constexpr int widthPx = 1024;
             constexpr int heightPx = 334;
+            namespace bigwaveform1 {
+                constexpr int xPx = 125;
+                constexpr int yPx = 0;
+                constexpr int widthPx = 769;
+                constexpr float heightPx = 167.0f;
+            }
+            namespace bigwaveform2 {
+                constexpr int xPx = 125;
+                constexpr float yPx = 167.0f;
+                constexpr int widthPx = 769;
+                constexpr float heightPx = 167.0f;
+            }
         }
         namespace fxcolumn {
             constexpr int xPx = 894;
@@ -979,6 +1175,18 @@ namespace responsiveSpec {
             constexpr int yPx = 450;
             constexpr int widthPx = 1024;
             constexpr int heightPx = 150;
+            namespace deck1 {
+                constexpr int xPx = 0;
+                constexpr int yPx = 0;
+                constexpr float widthPx = 512.0f;
+                constexpr int heightPx = 150;
+            }
+            namespace deck2 {
+                constexpr float xPx = 512.0f;
+                constexpr int yPx = 0;
+                constexpr float widthPx = 512.0f;
+                constexpr int heightPx = 150;
+            }
         }
     }
 }

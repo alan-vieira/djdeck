@@ -28,10 +28,10 @@ namespace
 }
 
 //==============================================================================
-TEST_CASE ("Full a 1452x813 produz regioes validas e ordenadas",
+TEST_CASE ("Full a 1440x900 produz regioes validas e ordenadas",
            "[ui][layout][responsive]")
 {
-    const auto m = responsive::metricsFor (1452, 813);
+    const auto m = responsive::metricsFor (1440, 900);
     const auto r = responsive::RootLayout::full (m);
 
     // Todas as regioes tem tamanho positivo.
@@ -52,10 +52,11 @@ TEST_CASE ("Full a 1452x813 produz regioes validas e ordenadas",
     // Ordenacao horizontal na linha decks+mixer: deck1 | mixer | deck2.
     CHECK (r.deck1.getRight() <= r.mixer.getX());
     CHECK (r.mixer.getRight() <= r.deck2.getX());
-    CHECK (r.deck2.getRight() <= 1452);
+    CHECK (r.deck2.getRight() <= 1440);
 
-    // Mixer tem largura fixa (120px no novo modelo).
-    CHECK (r.mixer.getWidth() == 120);
+    // Mixer tem largura fixa (94px no layout desktop, decisao 2026-12-22).
+    CHECK (r.mixer.getWidth() == layout::responsive::full::mixerWidthPx);
+    CHECK (r.mixer.getWidth() == 94);
 
     // Biblioteca: arvore a esquerda, tabela a direita.
     CHECK (r.libraryTree.getRight() <= r.trackTable.getX());
@@ -71,22 +72,22 @@ TEST_CASE ("Full a 1280x768 produz regioes validas",
     CHECK (r.bigWaveforms.getHeight() > 0);
     CHECK (r.decksAndMixer.getHeight() > 0);
     CHECK (r.library.getHeight() > 0);
-    CHECK (r.mixer.getWidth() == 120);
+    CHECK (r.mixer.getWidth() == layout::responsive::full::mixerWidthPx);
     CHECK (r.deck1.getRight() <= r.mixer.getX());
     CHECK (r.mixer.getRight() <= r.deck2.getX());
 }
 
 //==============================================================================
-TEST_CASE ("Full a 1024x600 produz regioes validas",
+TEST_CASE ("Full a 1024x640 (piso de janela) produz regioes validas",
            "[ui][layout][responsive]")
 {
-    const auto m = responsive::metricsFor (1024, 600);
+    const auto m = responsive::metricsFor (1024, 640);
     const auto r = responsive::RootLayout::full (m);
 
     CHECK (r.bigWaveforms.getHeight() > 0);
     CHECK (r.decksAndMixer.getHeight() > 0);
     CHECK (r.library.getHeight() > 0);
-    CHECK (r.mixer.getWidth() == 120);
+    CHECK (r.mixer.getWidth() == layout::responsive::full::mixerWidthPx);
 }
 
 //==============================================================================
@@ -157,15 +158,15 @@ TEST_CASE ("Escala global so entra abaixo de 1280x768",
 TEST_CASE ("No Full o mixer nunca encolhe e os decks repartem o resto",
            "[ui][layout][responsive]")
 {
-    for (const auto size : { juce::Point<int> { 1452, 813 },
+    for (const auto size : { juce::Point<int> { 1440, 900 },
                              juce::Point<int> { 1280, 768 },
-                             juce::Point<int> { 1024, 600 },
+                             juce::Point<int> { 1024, 640 },
                              juce::Point<int> { 900, 700 } })
     {
         const auto r = responsive::RootLayout::full (responsive::metricsFor (size.x, size.y));
 
-        // O mixer tem largura fixa de 120px no modelo FlexBox (ResponsiveLayout.h).
-        CHECK (r.mixer.getWidth() == 120);
+        // O mixer tem largura fixa de 94px no layout desktop (decisao 2026-12-22).
+        CHECK (r.mixer.getWidth() == layout::responsive::full::mixerWidthPx);
         CHECK (r.mixer.getHeight() == r.decksAndMixer.getHeight());
 
         // Os tres blocos, lado a lado, sem sobreposicao nem buraco.
@@ -179,8 +180,8 @@ TEST_CASE ("No Full o mixer nunca encolhe e os decks repartem o resto",
 TEST_CASE ("As regioes do Full nunca ficam com altura zero",
            "[ui][layout][responsive]")
 {
-    for (const auto size : { juce::Point<int> { 1452, 813 },
-                             juce::Point<int> { 1024, 600 },
+    for (const auto size : { juce::Point<int> { 1440, 900 },
+                             juce::Point<int> { 1024, 640 },
                              juce::Point<int> { 800, 600 },
                              juce::Point<int> { 640, 480 } })
     {
@@ -341,14 +342,14 @@ TEST_CASE ("BigWaveformsLayout divide a altura entre as duas ondas",
 {
     namespace L = djdeck::layout;
 
-    // Na caixa canonica: 71 e 66, como o Figma.
+    // Na caixa canonica: 116 e 116 (layout desktop 1440x900).
     const auto canonical = djdeck::BigWaveformsLayout::calculate (
-        { 0, 0, 1452, L::figmaNodebigwaveform1::heightPx + L::figmaNodebigwaveform2::heightPx });
+        { 0, 0, 1440, L::figmaNodebigwaveform1::heightPx + L::figmaNodebigwaveform2::heightPx });
     CHECK (canonical.waveformA.getHeight() == L::figmaNodebigwaveform1::heightPx);
     CHECK (canonical.waveformB.getHeight() == L::figmaNodebigwaveform2::heightPx);
 
     // Numa regiao mais alta, a proporcao mantem-se e nada se perde.
-    const auto tall = djdeck::BigWaveformsLayout::calculate ({ 0, 0, 1452, 274 });
+    const auto tall = djdeck::BigWaveformsLayout::calculate ({ 0, 0, 1440, 274 });
     CHECK (tall.waveformA.getHeight() + tall.waveformB.getHeight() == 274);
     // A altura de A e' sempre menor que a de B (proporcao do Figma: 71 < 66? nao, 71 > 66)
     // Na verdade 71/137 ~ 0.518, 66/137 ~ 0.482. Entao A > B na proporcao canonica.
@@ -357,8 +358,8 @@ TEST_CASE ("BigWaveformsLayout divide a altura entre as duas ondas",
     CHECK (tall.waveformB.getHeight() > 0);
 
     // As duas ondas ocupam sempre a largura toda.
-    CHECK (tall.waveformA.getWidth() == 1452);
-    CHECK (tall.waveformB.getWidth() == 1452);
+    CHECK (tall.waveformA.getWidth() == 1440);
+    CHECK (tall.waveformB.getWidth() == 1440);
     CHECK (tall.waveformB.getY() == tall.waveformA.getBottom());
 }
 
@@ -453,4 +454,128 @@ TEST_CASE ("O grupo de baixo da coluna assenta no fundo do mixer",
     // O fader e o CUE descem com o fundo.
     CHECK (tallStrip.volume.getY() == shortStrip.volume.getY() + 60);
     CHECK (tallStrip.cue.getY() == shortStrip.cue.getY() + 60);
+}
+
+//==============================================================================
+// Gate de paridade: o motor (ResponsiveLayout.h) tem de reproduzir a saida
+// EXACTA do gerador (tools/figma_layout_generator.py) nos tamanhos de
+// referencia — secoes E filhos (deck1, mixer, deck2, arvore, tracklist) ao
+// pixel. A fixture e a mesma que os frames do Figma: divergir um pixel aqui
+// significa que o codigo nao reproduz o design.
+//==============================================================================
+TEST_CASE ("O motor reproduz a fixture responsiveSpec ao pixel (Full)",
+           "[ui][layout][responsive][gate]")
+{
+    namespace S = djdeck::layout::responsiveSpec;
+    using R = juce::Rectangle<int>;
+
+    const auto check = [](const R& got, int x, int y, int w, int h, const char* what)
+    {
+        INFO (what);
+        CHECK (got == R (x, y, w, h));
+    };
+
+    // ---- Full 1440x900 (canvas canonico do layout desktop) ----
+    {
+        const auto r = responsive::RootLayout::full (responsive::metricsFor (1440, 900));
+        namespace F = S::sfull_1440x900;
+        check (r.bigWaveforms,  F::bigwaveforms::xPx,  F::bigwaveforms::yPx,
+                F::bigwaveforms::widthPx,  F::bigwaveforms::heightPx,  "bigWaveforms");
+        check (r.decksAndMixer, F::decksAndMixer::xPx, F::decksAndMixer::yPx,
+                F::decksAndMixer::widthPx, F::decksAndMixer::heightPx, "decksAndMixer");
+        check (r.library,       F::library::xPx,       F::library::yPx,
+                F::library::widthPx,       F::library::heightPx,       "library");
+        check (r.deck1, F::decksAndMixer::deck1::xPx, F::decksAndMixer::deck1::yPx,
+                F::decksAndMixer::deck1::widthPx, F::decksAndMixer::deck1::heightPx, "deck1");
+        check (r.mixer, F::decksAndMixer::mixer::xPx, F::decksAndMixer::mixer::yPx,
+                F::decksAndMixer::mixer::widthPx, F::decksAndMixer::mixer::heightPx, "mixer");
+        check (r.deck2, F::decksAndMixer::deck2::xPx, F::decksAndMixer::deck2::yPx,
+                F::decksAndMixer::deck2::widthPx, F::decksAndMixer::deck2::heightPx, "deck2");
+        check (r.libraryTree, F::library::libraryTree::xPx, F::library::libraryTree::yPx,
+                F::library::libraryTree::widthPx, F::library::libraryTree::heightPx, "libraryTree");
+        check (r.trackTable, F::library::trackTable::xPx, F::library::trackTable::yPx,
+                F::library::trackTable::widthPx, F::library::trackTable::heightPx, "trackTable");
+    }
+
+    // ---- Full 1280x768 ----
+    {
+        const auto r = responsive::RootLayout::full (responsive::metricsFor (1280, 768));
+        namespace F = S::sfull_1280x768;
+        check (r.bigWaveforms,  F::bigwaveforms::xPx,  F::bigwaveforms::yPx,
+                F::bigwaveforms::widthPx,  F::bigwaveforms::heightPx,  "bigWaveforms");
+        check (r.decksAndMixer, F::decksAndMixer::xPx, F::decksAndMixer::yPx,
+                F::decksAndMixer::widthPx, F::decksAndMixer::heightPx, "decksAndMixer");
+        check (r.library,       F::library::xPx,       F::library::yPx,
+                F::library::widthPx,       F::library::heightPx,       "library");
+        check (r.deck1, F::decksAndMixer::deck1::xPx, F::decksAndMixer::deck1::yPx,
+                F::decksAndMixer::deck1::widthPx, F::decksAndMixer::deck1::heightPx, "deck1");
+        check (r.mixer, F::decksAndMixer::mixer::xPx, F::decksAndMixer::mixer::yPx,
+                F::decksAndMixer::mixer::widthPx, F::decksAndMixer::mixer::heightPx, "mixer");
+        check (r.deck2, F::decksAndMixer::deck2::xPx, F::decksAndMixer::deck2::yPx,
+                F::decksAndMixer::deck2::widthPx, F::decksAndMixer::deck2::heightPx, "deck2");
+        check (r.libraryTree, F::library::libraryTree::xPx, F::library::libraryTree::yPx,
+                F::library::libraryTree::widthPx, F::library::libraryTree::heightPx, "libraryTree");
+        check (r.trackTable, F::library::trackTable::xPx, F::library::trackTable::yPx,
+                F::library::trackTable::widthPx, F::library::trackTable::heightPx, "trackTable");
+    }
+
+    // ---- Full 1024x640 (piso de janela) ----
+    {
+        const auto r = responsive::RootLayout::full (responsive::metricsFor (1024, 640));
+        namespace F = S::sfull_1024x640;
+        check (r.bigWaveforms,  F::bigwaveforms::xPx,  F::bigwaveforms::yPx,
+                F::bigwaveforms::widthPx,  F::bigwaveforms::heightPx,  "bigWaveforms");
+        check (r.decksAndMixer, F::decksAndMixer::xPx, F::decksAndMixer::yPx,
+                F::decksAndMixer::widthPx, F::decksAndMixer::heightPx, "decksAndMixer");
+        check (r.library,       F::library::xPx,       F::library::yPx,
+                F::library::widthPx,       F::library::heightPx,       "library");
+        check (r.deck1, F::decksAndMixer::deck1::xPx, F::decksAndMixer::deck1::yPx,
+                F::decksAndMixer::deck1::widthPx, F::decksAndMixer::deck1::heightPx, "deck1");
+        check (r.mixer, F::decksAndMixer::mixer::xPx, F::decksAndMixer::mixer::yPx,
+                F::decksAndMixer::mixer::widthPx, F::decksAndMixer::mixer::heightPx, "mixer");
+        check (r.deck2, F::decksAndMixer::deck2::xPx, F::decksAndMixer::deck2::yPx,
+                F::decksAndMixer::deck2::widthPx, F::decksAndMixer::deck2::heightPx, "deck2");
+        check (r.libraryTree, F::library::libraryTree::xPx, F::library::libraryTree::yPx,
+                F::library::libraryTree::widthPx, F::library::libraryTree::heightPx, "libraryTree");
+        check (r.trackTable, F::library::trackTable::xPx, F::library::trackTable::yPx,
+                F::library::trackTable::widthPx, F::library::trackTable::heightPx, "trackTable");
+    }
+}
+
+//==============================================================================
+TEST_CASE ("O motor reproduz a fixture responsiveSpec ao pixel (Compact)",
+           "[ui][layout][responsive][gate]")
+{
+    namespace S = djdeck::layout::responsiveSpec;
+    using R = juce::Rectangle<int>;
+
+    const auto check = [](const R& got, int x, int y, int w, int h, const char* what)
+    {
+        INFO (what);
+        CHECK (got == R (x, y, w, h));
+    };
+
+    // ---- Compact 1452x813 (performance) ----
+    {
+        const auto c = responsive::CompactLayout::compact (responsive::metricsFor (1452, 813));
+        namespace F = S::scompact_1452x813_performance;
+        check (c.modeBar,    F::modebar::xPx,    F::modebar::yPx,    F::modebar::widthPx,    F::modebar::heightPx,    "modeBar");
+        check (c.statusBar,  F::statusbar::xPx,  F::statusbar::yPx,  F::statusbar::widthPx,  F::statusbar::heightPx,  "statusBar");
+        check (c.waves,      F::bigwaveforms::xPx, F::bigwaveforms::yPx, F::bigwaveforms::widthPx, F::bigwaveforms::heightPx, "waves");
+        check (c.fxColumn,   F::fxcolumn::xPx,   F::fxcolumn::yPx,   F::fxcolumn::widthPx,   F::fxcolumn::heightPx,   "fxColumn");
+        check (c.fxBand,     F::fxband::xPx,     F::fxband::yPx,     F::fxband::widthPx,     F::fxband::heightPx,     "fxBand");
+        check (c.deckFooter, F::deckfooter::xPx, F::deckfooter::yPx, F::deckfooter::widthPx, F::deckfooter::heightPx, "deckFooter");
+    }
+
+    // ---- Compact 1024x600 (performance) ----
+    {
+        const auto c = responsive::CompactLayout::compact (responsive::metricsFor (1024, 600));
+        namespace F = S::scompact_1024x600_performance;
+        check (c.modeBar,    F::modebar::xPx,    F::modebar::yPx,    F::modebar::widthPx,    F::modebar::heightPx,    "modeBar");
+        check (c.statusBar,  F::statusbar::xPx,  F::statusbar::yPx,  F::statusbar::widthPx,  F::statusbar::heightPx,  "statusBar");
+        check (c.waves,      F::bigwaveforms::xPx, F::bigwaveforms::yPx, F::bigwaveforms::widthPx, F::bigwaveforms::heightPx, "waves");
+        check (c.fxColumn,   F::fxcolumn::xPx,   F::fxcolumn::yPx,   F::fxcolumn::widthPx,   F::fxcolumn::heightPx,   "fxColumn");
+        check (c.fxBand,     F::fxband::xPx,     F::fxband::yPx,     F::fxband::widthPx,     F::fxband::heightPx,     "fxBand");
+        check (c.deckFooter, F::deckfooter::xPx, F::deckfooter::yPx, F::deckfooter::widthPx, F::deckfooter::heightPx, "deckFooter");
+    }
 }

@@ -945,65 +945,36 @@ void MainComponent::resized()
     }
 
     // ========================================================================
-    // MODO FULL — medidas exatas do Figma MainLayout_Full (1440x900)
+    // MODO FULL — layout desktop (design 1440x900, decisao 2026-12-22)
     // ========================================================================
-    // Coluna raiz: header(113) | bigWaveforms(119) | decks+mixer(274) | biblioteca(375)
-    // Dentro de decks+mixer: deck1(654) | mixer(120) | deck2(654)
-    // Dentro de biblioteca: arvore(220) | tabela(restante)
+    // A geometria vem do motor responsivo (RootLayout::full), que transcreve
+    // as regras de djdeck::layout::responsive::full (Source/layout.json, via
+    // tools/layout_codegen.py). Padrao de FlexBox aninhado do sandbox
+    // flexbox_juce (docs/HANDOFF.md sec. 8):
     //
-    // Em janelas maiores que o canonico, as secoes crescem proporcionalmente.
-    // Em janelas menores, as secoes encolhem proporcionalmente.
+    //   coluna raiz: bigWaveforms  (fixa 232 = 2 x 116)
+    //                decksAndMixer (fixa 274)
+    //                biblioteca    (flex = resto da altura, piso 120)
+    //   linha decks: deck1 (flex) | mixer (fixo 94) | deck2 (flex), gap 0
+    //   biblioteca:  arvore (fixa 218) | tracklist (flex)
     //
-    auto bounds = getLocalBounds();
+    // O gate pixel-vs-fixture vive em tests/test_responsive_layout.cpp.
+    const auto metrics = djdeck::responsive::metricsFor (getWidth(), getHeight());
+    const auto rootLayout = djdeck::responsive::RootLayout::full (metrics);
 
-    // ---- 1. Header Global (113px) ----
-    auto headerArea = bounds.removeFromTop (113);
-    // header nao e um componente separado neste modo; a area fica livre
-
-    // ---- 2. Big Waveforms (119px) ----
-    auto waveArea = bounds.removeFromTop (119);
     if (bigWaveforms != nullptr)
-        bigWaveforms->setBounds (waveArea);
-
-    // ---- 3. Decks + Mixer (274px) ----
-    // spec v2.2.0 (Figma 1440x900): mixer 121x274 | deck 654x264.
-    // Os decks ficam BOTTOM-ALIGNED: no Figma o deck comeca em y=259 e o
-    // mixer em y=249, mas ambos terminam em y=523 — o mixer e 10px mais alto
-    // e ocupa a altura total; o deck (264) assenta em baixo.
-    auto perfArea = bounds.removeFromTop (274);
-
-    const auto mixerW = 121;
-    const auto gap = 4;
-    const auto deckW = (perfArea.getWidth() - mixerW - 2 * gap) / 2;
-    const auto deckH = juce::jmin (264, perfArea.getHeight());
-    const auto deckYOffset = perfArea.getHeight() - deckH;  // bottom-align
-
-    auto deck1Area = perfArea.removeFromLeft (deckW);
-    perfArea.removeFromLeft (gap);          // deck1 | mixer
-    auto mixerArea = perfArea.removeFromLeft (mixerW);
-    perfArea.removeFromLeft (gap);          // mixer | deck2
-    auto deck2Area = perfArea;              // resto e deck2
-
-    deck1Area.translate (0, deckYOffset);
-    deck1Area.setHeight (deckH);
-    deck2Area.translate (0, deckYOffset);
-    deck2Area.setHeight (deckH);
-
+        bigWaveforms->setBounds (rootLayout.bigWaveforms);
     if (deck1 != nullptr)
-        deck1->setBounds (deck1Area);
+        deck1->setBounds (rootLayout.deck1);
     if (mixer != nullptr)
-        mixer->setBounds (mixerArea);
+        mixer->setBounds (rootLayout.mixer);
     if (deck2 != nullptr)
-        deck2->setBounds (deck2Area);
-
-    // ---- 4. Biblioteca (resto da altura) ----
-    auto libArea = bounds; // restante
+        deck2->setBounds (rootLayout.deck2);
     if (library != nullptr)
-        library->setBounds (libArea);
+        library->setBounds (rootLayout.library);
 
     // A escala global so e' repassada aos controlos — as regioes acima
     // ja estao em pixeis reais.
-    const auto metrics = djdeck::responsive::metricsFor (getWidth(), getHeight());
     if (deck1 != nullptr)
         deck1->setLayoutScale (metrics.scale);
     if (deck2 != nullptr)

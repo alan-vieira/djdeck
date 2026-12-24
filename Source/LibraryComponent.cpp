@@ -177,24 +177,14 @@ void LibraryComponent::paint (juce::Graphics& g)
 //==============================================================================
 void LibraryComponent::resized()
 {
-    // Divisao de largura EXATA do Figma (no "arvore": x=0, w=249; no
-    // "biblioteca de faixas": x=249, w=1203) — e a mesma do prototipo HTML
-    // (.folder-tree { width: 249px; flex-shrink: 0 }).
+    // Layout desktop (design 1440x900, decisao 2026-12-22): a sidebar da
+    // biblioteca e' FIXA em 218 px (djdeck::layout::treeWidthPx, gerado de
+    // Source/layout.json); a tracklist e' o resto (flex). Ja nao existe
+    // modo estreito (threshold 1200 px) no layout novo.
     //
-    // Antes o StretchableLayoutManager recebia (min=100, max=400,
-    // preferred=0.25): o "0.25" e um valor ABSOLUTO em pixels (proporcao
-    // exige sinal negativo), entao a arvore colapsava no minimo de 100 px
-    // e a lista comecava em x=100, 149 px antes da posicao do Figma.
-    // A largura da arvore e' uma regra do layout responsivo: 220 px enquanto
-    // a janela tem pelo menos 1200 px de largura, 200 px abaixo disso
-    // (medidas do Figma MainLayout_Full).
-    const auto metrics = djdeck::responsive::metricsFor (getWidth(), getHeight());
-
     // Flex Box horizontal: arvore (largura fixa) | tabela (flex: 1).
     auto libBounds = getLocalBounds();
-    const auto treeWidth = libBounds.getWidth() >= djdeck::layout::treeWidthThresholdPx
-                               ? djdeck::layout::treeWidthPx
-                               : djdeck::layout::treeMinWidthPx;
+    const auto treeWidth = djdeck::layout::treeWidthPx;
 
     auto treeArea = libBounds.removeFromLeft (treeWidth);
     treeView.setBounds (treeArea);

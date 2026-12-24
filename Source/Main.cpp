@@ -5,6 +5,9 @@
 */
 
 #include <juce_core/juce_core.h>
+
+#include <climits>
+
 #include "MainComponent.h"
 
 #if defined(_WIN32)
@@ -99,6 +102,12 @@ public:
             setFullScreen (true);
 #else
             setResizable (true, true);
+            // Piso do layout desktop (decisao 2026-12-22, sandbox
+            // flexbox_juce / HANDOFF sec. 4): a janela nao desce de
+            // 1024x640 - abaixo disso os decks (W-94)/2 deixam de valer.
+            // INT_MAX (nao numeric_limits::max): windows.h define a macro
+            // max, que partia o C2589 em 'std::numeric_limits<int>::max()'.
+            setResizeLimits (1024, 640, INT_MAX, INT_MAX);
             centreWithSize (getWidth(), getHeight());
 #endif
 
