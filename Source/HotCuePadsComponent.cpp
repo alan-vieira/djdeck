@@ -1,6 +1,21 @@
 #include "HotCuePadsComponent.h"
 #include "LayoutConfig.hpp"
 
+#include <string>
+
+namespace
+{
+    // "A".."H" como String de UM caractere. juce::String nao tem construtor
+    // util para char: o overload numeral imprimia o codigo ASCII do pad
+    // (65..72 no botao) em vez da letra. Via std::string -> const char* o
+    // compilador escolhe String (const char*) sem ambiguidade.
+    juce::String padLetter (int index)
+    {
+        const std::string one (1, static_cast<char> ('A' + index));
+        return juce::String (one.c_str());
+    }
+} // namespace
+
 //==============================================================================
 HotCuePadsComponent::HotCuePadsComponent()
 {
@@ -8,7 +23,7 @@ HotCuePadsComponent::HotCuePadsComponent()
     {
         cueTimes[i] = -1.0;
 
-        padButtons[i] = std::make_unique<juce::TextButton> (juce::String (static_cast<char> ('A' + i)));
+        padButtons[i] = std::make_unique<juce::TextButton> (padLetter (i));
         padButtons[i]->setClickingTogglesState (false);
         padButtons[i]->addListener (this);
 
@@ -32,7 +47,7 @@ void HotCuePadsComponent::setCueTime (int padIndex, double seconds)
     cueTimes[padIndex] = seconds;
 
     // Atualiza o rotulo do pad com o timestamp.
-    const auto letter = juce::String (static_cast<char> ('A' + padIndex));
+    const auto letter = padLetter (padIndex);
 
     if (seconds < 0.0)
     {
