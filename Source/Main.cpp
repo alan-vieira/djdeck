@@ -5,10 +5,76 @@
 */
 
 #include <juce_core/juce_core.h>
+#include <juce_graphics/juce_graphics.h>
 
 #include <climits>
 
 #include "MainComponent.h"
+
+//==============================================================================
+// Modo snapshot off-screen (portado do sandbox flexbox_juce/Source/Main.cpp):
+//   djdeck.exe --snapshot <caminho.png> [--snapshot-size WxH]
+// Renderiza o MainComponent sem janela para um PNG — verificacao visual
+// deterministica contra os mockups (gate de regressao visual futuro). Nota:
+// o construtor do MainComponent abre a base de dados da biblioteca (leitura/
+// escrita); o audio NAO e' inicializado (initialiseAudio=false).
+namespace
+{
+juce::String snapshotTargetFrom (const juce::String& commandLine)
+{
+    const auto args = juce::StringArray::fromTokens (commandLine, " ", "\"");
+    for (int i = 0; i < args.size(); ++i)
+        if (args[i] == "--snapshot" && i + 1 < args.size())
+            return args[i + 1];
+    return {};
+}
+
+juce::Point<int> snapshotSizeFrom (const juce::String& commandLine)
+{
+    // Design 1440x900 (layout desktop); sobreponha para verificar a
+    // responsividade a olho (o FlexBox adapta-se; os decks encolhem/crescem).
+    juce::Point<int> size { 1440, 900 };
+    const auto args = juce::StringArray::fromTokens (commandLine, " ", "\"");
+    for (int i = 0; i < args.size(); ++i)
+        if (args[i] == "--snapshot-size" && i + 1 < args.size())
+        {
+            const auto wh = juce::StringArray::fromTokens (args[i + 1], "x", "");
+            if (wh.size() == 2)
+            {
+                size.x = wh[0].getIntValue();
+                size.y = wh[1].getIntValue();
+            }
+        }
+    return size;
+}
+
+void renderSnapshot (const juce::String& path, int width, int height)
+{
+    MainComponent content (false);   // sem device de audio no render off-screen
+    content.setSize (width, height);
+
+    juce::Image image (juce::Image::ARGB, width, height, true);
+    {
+        juce::Graphics g (image);
+        content.paintEntireComponent (g, true);
+    }
+
+    // Chaves (nao parenteses): `FileOutputStream file (File(path))` cai no
+    // most vexing parse — o compilador le uma DECLARACAO de funcao.
+    {
+        juce::FileOutputStream file { juce::File (path) };
+        juce::PNGImageFormat pngFormat;
+        pngFormat.writeImageToStream (image, file);
+    }   // o FileOutputStream fecha no destructor
+
+    // OutputStream nao expoe isOpen(): o resultado e' verificado pelo
+    // ficheiro (existe + nao vazio) depois de o fechar.
+    const auto outFile = juce::File (path);
+    const bool ok = outFile.existsAsFile() && outFile.getSize() > 0;
+    juce::Logger::writeToLog (ok ? ("snapshot gravado: " + path)
+                                 : ("snapshot FALHOU: " + path));
+}
+} // namespace
 
 #if defined(_WIN32)
  #include <windows.h>
@@ -39,7 +105,15 @@ public:
 
     void initialise(const juce::String& commandLine) override
     {
-        juce::ignoreUnused(commandLine);
+        // Modo snapshot: render off-screen e sai (sem janela).
+        const auto target = snapshotTargetFrom (commandLine);
+        if (target.isNotEmpty())
+        {
+            const auto size = snapshotSizeFrom (commandLine);
+            renderSnapshot (target, size.x, size.y);
+            quit();
+            return;
+        }
 
         try
         {

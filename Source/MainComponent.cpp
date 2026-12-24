@@ -9,7 +9,7 @@
 #include <cmath>   // std::abs: a banda morta do desalinhamento de fase
 
 //==============================================================================
-MainComponent::MainComponent()
+MainComponent::MainComponent (bool initialiseAudio)
     : deviceScanner (deviceManager)   // usa o AudioDeviceManager herdado de AudioAppComponent
 {
     formatManager.registerBasicFormats();
@@ -426,10 +426,14 @@ MainComponent::MainComponent()
     // e header), garantindo que todos representam o MESMO instante.
     startTimer (33);
 
-    // Só inicializa o áudio depois que tudo acima existe.
-    setAudioChannels(0, 2);
-
-    deviceManager.addChangeListener(&deviceScanner);
+    // Só inicializa o áudio depois que tudo acima existe. O modo snapshot
+    // (Main.cpp --snapshot) instancia off-screen com initialiseAudio=false:
+    // renderizar um PNG nao precisa de device de audio.
+    if (initialiseAudio)
+    {
+        setAudioChannels(0, 2);
+        deviceManager.addChangeListener(&deviceScanner);
+    }
 }
 
 MainComponent::~MainComponent()

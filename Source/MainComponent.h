@@ -32,7 +32,10 @@ class MainComponent : public juce::AudioAppComponent,
                       public juce::Timer
 {
 public:
-    MainComponent();
+    // `initialiseAudio` default true (producao). O modo snapshot do Main.cpp
+    // instancia off-screen com false: renderizar um PNG nao precisa de
+    // device de audio (setAudioChannels fica por chamar).
+    explicit MainComponent (bool initialiseAudio = true);
     ~MainComponent() override;
 
     // AudioAppComponent
