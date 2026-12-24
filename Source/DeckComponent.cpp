@@ -3,6 +3,7 @@
 #include "DeckHeaderLayout.h"
 #include "DeckTransportLayout.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 #include "LayoutConfigCompact.hpp"
 #include "TagLibReader.h"
 #include "TrackMetadata.h"
@@ -257,6 +258,7 @@ DeckComponent::DeckComponent (int deckId,
     gridEditButton.setTooltip (u8"Abrir/fechar editor de grade (DJUCED)");
     gridEditButton.setName (u8"gridEdit");
     gridEditButton.addListener (this);
+    mock::styleMockButton (gridEditButton);
     addAndMakeVisible (gridEditButton);
 
     // Clique na mini waveform define o downbeat no beat mais proximo
@@ -435,7 +437,15 @@ void DeckComponent::resized()
     quantizeMarker.setBounds (pitchX + (pitchWz - 30) / 2, ctrlY + 2, 30, 14);
 
     beatJump.setBounds (0, 0, 0, 0);
-    gridEditButton.setBounds (djdeck::headerLayout::calculate (area.getWidth()).grid);
+
+    // Botao GRID na coluna de botoes do display (mock 07): row de baixo,
+    // meia esquerda. Coordenadas locais do deck (header ocupa (0,0,w,40));
+    // btnArea = coluna de 96 reduzida (6,2): row y=21, halfW=42.
+    {
+        const auto hb = header.getBounds();
+        gridEditButton.setBounds (hb.getX() + hb.getWidth() - 96 + 6,
+                                  hb.getY() + 21, 42, 17);
+    }
 }
 void DeckComponent::updateGridEditorBounds()
 {

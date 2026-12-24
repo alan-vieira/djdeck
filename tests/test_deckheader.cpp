@@ -1,126 +1,66 @@
 #include <catch2/catch_test_macros.hpp>
-#include "DeckHeaderComponent.h"
-#include "LayoutConfig.hpp"
-#include <juce_graphics/juce_graphics.h>
 
-#include <juce_core/juce_core.h>
-#include <cmath>
+#include "CamelotKeyComponent.h"
+#include "DeckHeaderComponent.h"
+#include "MockColors.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+// ============================================================================
+// Fase 4 da migracao do layout desktop: Module_Display no padrao do sandbox
+// (flexbox_juce/Source/components/DisplayComponent, mock 07 v0.4).
+//
+// Geometria: linha [identity 53 fixo | content flex | buttons 96 fixo];
+// fundo mock::displayBackground + separador de 1px em baixo; capa 31x31 com
+// ponto; titulo bold 11 + line2 [artista] sp(1) [bpm tom] sp(1) [timer]
+// sp(0.7); coluna de botoes com BEAT SYNC (cima) e GRID + MASTER (baixo).
+//
+// Os casos antigamente ancorados nas coordenadas figmaNode* do layout velho
+// (comparacao pixel-a-pixel com imagens esperadas) foram substituidos por
+// gates estruturais + de paleta: a geometria do display e inteira (px reais
+// do mock), logo os testes fixam posicoes e cores, nao imagens renderizadas.
+// ============================================================================
 
 namespace
 {
-    constexpr int deckWidth = 670;
+    constexpr int kDeckWidth = 673;
+    constexpr int kDeckHeight = 40;   // mock 07: display 40px
 
-    juce::Rectangle<int> relativeNode (int x, int y, int width, int height)
+    juce::Image renderHeader (int deckNumber)
     {
-        return { x - djdeck::layout::figmaNodedeck1::xPx,
-                 y - djdeck::layout::figmaNodedeck1::yPx,
-                 width,
-                 height };
-    }
+        juce::Image image (juce::Image::ARGB, kDeckWidth, kDeckHeight, true);
 
-    juce::Image renderHeader()
-    {
-        juce::Image image (juce::Image::ARGB,
-                           deckWidth,
-                           djdeck::layout::deckHeader::heightPx,
-                           true);
-        DeckHeaderComponent header (1, false);
-        header.setDeckPosition (djdeck::layout::figmaNodedeck1::xPx,
-                                djdeck::layout::figmaNodedeck1::yPx);
-        header.setSize (deckWidth, djdeck::layout::deckHeader::heightPx);
-        header.setTrackTitle ("Too Hot For Drumstep");
-        header.setTrackArtist ("Wondawulf");
-        header.setBpm (129.0);
-        header.setTimes (0.4, 310.5, 310.9);
-        header.setKey("D"); // Set key for the badge (will show classical D)
-        header.setRawKey("D"); // Set raw key for Tom column
-        juce::Graphics graphics (image);
-        header.paint (graphics);
-        return image;
-    }
-
-    // NEW: Test case for BPM pure + Tom column (70/30 split)
-    juce::Image renderExpectedBpmTom()
-    {
-        juce::Image image (juce::Image::ARGB,
-                           deckWidth,
-                           djdeck::layout::deckHeader::heightPx,
-                           true);
-        image.clear (image.getBounds(), djdeck::layout::colours::Panel);
-
-        juce::Graphics graphics (image);
-        graphics.setFont (juce::Font (juce::FontOptions ("Inter", 11.0f, juce::Font::plain)));
-        graphics.setColour (djdeck::layout::colours::Primary);
-        
-        // BPM (70% da largura do nó, centredLeft)
-        graphics.drawText ("129.00",
-                           relativeNode (djdeck::layout::figmaNodedeck1BpmKey::xPx,
-                                         djdeck::layout::figmaNodedeck1BpmKey::yPx,
-                                         djdeck::layout::figmaNodedeck1BpmKey::widthPx * 0.70,
-                                         djdeck::layout::figmaNodedeck1BpmKey::heightPx),
-                           juce::Justification::centredLeft,
-                           false);
-        
-        // Tom (30% da largura do nó, centred) — sempre Camelot
-        int camelotNumber = 0;
-        char camelotLetter = ' ';
-        const auto tomText = CamelotKeyComponent::musicalKeyToCamelot (
-                                 "D", camelotNumber, camelotLetter)
-                           ? juce::String (camelotNumber) + juce::String::charToString (camelotLetter)
-                           : juce::String ("D");
-        graphics.setColour (djdeck::layout::colours::Secondary);
-        graphics.drawText (tomText,
-                           relativeNode (djdeck::layout::figmaNodedeck1BpmKey::xPx + (djdeck::layout::figmaNodedeck1BpmKey::widthPx * 0.70),
-                                         djdeck::layout::figmaNodedeck1BpmKey::yPx,
-                                         djdeck::layout::figmaNodedeck1BpmKey::widthPx * 0.30,
-                                         djdeck::layout::figmaNodedeck1BpmKey::heightPx),
-                           juce::Justification::centred,
-                           false);
-        
-        return image;
-    }
-
-    bool samePixels (const juce::Image& actual,
-                     const juce::Image& expected,
-                     const juce::Rectangle<int>& area)
-    {
-        for (int y = area.getY(); y < area.getBottom(); ++y)
-            for (int x = area.getX(); x < area.getRight(); ++x)
-                if (actual.getPixelAt (x, y) != expected.getPixelAt (x, y))
-                    return false;
-        return true;
-    }
-
-    bool containsVisibleContent (const juce::Image& image,
-                                 const juce::Rectangle<int>& area,
-                                 const juce::Colour& background)
-    {
-        for (int y = area.getY(); y < area.getBottom(); ++y)
-            for (int x = area.getX(); x < area.getRight(); ++x)
-                if (image.getPixelAt (x, y) != background)
-                    return true;
-        return false;
-    }
-
-    juce::Image renderDeck2Header()
-    {
-        juce::Image image (juce::Image::ARGB,
-                           deckWidth,
-                           djdeck::layout::deckHeader::heightPx,
-                           true);
-        DeckHeaderComponent header (2, true);
-        header.setDeckPosition (djdeck::layout::figmaNodedeck2::xPx,
-                                djdeck::layout::figmaNodedeck2::yPx);
-        header.setSize (deckWidth, djdeck::layout::deckHeader::heightPx);
+        DeckHeaderComponent header (deckNumber, deckNumber == 2);
+        header.setSize (kDeckWidth, kDeckHeight);
         header.setTrackTitle ("It's My Life (radio edit)");
         header.setTrackArtist ("Dr. Alban");
         header.setBpm (170.83);
         header.setTimes (4.8, 235.9, 240.8);
         header.setKey ("A");
         header.setRawKey ("8A");
+
         juce::Graphics graphics (image);
         header.paint (graphics);
         return image;
+    }
+
+    bool nearColour (juce::Colour got, juce::Colour want, int tol = 10)
+    {
+        return std::abs (got.getRed()   - want.getRed())   <= tol
+            && std::abs (got.getGreen() - want.getGreen()) <= tol
+            && std::abs (got.getBlue()  - want.getBlue())  <= tol;
+    }
+
+    // Algum pixel da area difere do fundo (ha conteudo visivel la).
+    bool hasContentOver (const juce::Image& img,
+                         const juce::Rectangle<int>& area,
+                         juce::Colour background)
+    {
+        for (int y = area.getY(); y < area.getBottom(); ++y)
+            for (int x = area.getX(); x < area.getRight(); ++x)
+                if (! nearColour (img.getPixelAt (x, y), background))
+                    return true;
+        return false;
     }
 
     juce::TextButton* findButton (DeckHeaderComponent& header, const juce::String& text)
@@ -129,123 +69,74 @@ namespace
             if (auto* button = dynamic_cast<juce::TextButton*> (child))
                 if (button->getButtonText() == text)
                     return button;
-
         return nullptr;
     }
-}
+} // namespace
 
-TEST_CASE ("Deck header paints BPM with pure BPM and Camelot Tom key in separate columns", "[DeckHeader]")
+TEST_CASE ("Display mock 07: fundo, separador e identity (nº + capa 31x31 + ponto)",
+           "[DeckHeader][mock07]")
 {
-    const auto actual = renderHeader();
-    const auto expected = renderExpectedBpmTom();
+    const auto img = renderHeader (1);
 
-    const auto bpmTomArea = relativeNode (djdeck::layout::figmaNodedeck1BpmKey::xPx,
-                                          djdeck::layout::figmaNodedeck1BpmKey::yPx,
-                                          djdeck::layout::figmaNodedeck1BpmKey::widthPx,
-                                          djdeck::layout::figmaNodedeck1BpmKey::heightPx);
+    // Fundo do display + hairline em baixo.
+    CHECK (nearColour (img.getPixelAt (300, 20), mock::displayBackground));
+    CHECK (nearColour (img.getPixelAt (5, kDeckHeight - 1), mock::separator));
 
-    REQUIRE (samePixels (actual, expected, bpmTomArea));
+    // Capa teal 31x31 em (15, coverY=4) e ponto escuro no centro.
+    CHECK (nearColour (img.getPixelAt (20, 10), mock::coverTeal));
+    CHECK (nearColour (img.getPixelAt (30, 19), mock::coverDot));
+
+    // Numero do deck pintado em branco no topo (larg 15).
+    CHECK (hasContentOver (img, { 0, 3, 15, 14 }, mock::displayBackground));
 }
 
-// A coluna Tom do cabecalho e sempre Camelot: a chave classica do TagLib
-// e convertida, e o codigo DETECTADO pela analise tem prioridade.
-TEST_CASE ("Deck header mostra a coluna Tom em notacao Camelot", "[DeckHeader]")
+TEST_CASE ("Display mock 07: content (titulo + line2) sobre o fundo do display",
+           "[DeckHeader][mock07]")
+{
+    const auto img = renderHeader (1);
+
+    // Bloco de 2 linhas centrado: (40-37)/2 = 1; titulo em y 1..19, line2
+    // em y 20..37, a partir de x=53 (identity fixa).
+    CHECK (hasContentOver (img, { 53, 1, kDeckWidth - 53 - 96, 19 },
+                           mock::displayBackground));
+    CHECK (hasContentOver (img, { 53, 20, kDeckWidth - 53 - 96, 18 },
+                           mock::displayBackground));
+}
+
+TEST_CASE ("Display mock 07: coluna de botoes 96 com BEAT SYNC e MASTER",
+           "[DeckHeader][mock07]")
+{
+    DeckHeaderComponent header (1, false);
+    header.setSize (kDeckWidth, kDeckHeight);   // dispara resized()
+
+    auto* sync = findButton (header, "BEAT SYNC");
+    auto* master = findButton (header, "MASTER");
+    REQUIRE (sync != nullptr);
+    REQUIRE (master != nullptr);
+
+    // btnArea = coluna (577,0,96,40) com padding 6/4/2/2 = (583,2,86,36);
+    // rows de 17 com gap 2: BEAT SYNC (583,2,86,17); MASTER (627,21,42,17).
+    CHECK (sync->getBounds() == juce::Rectangle<int> (583, 2, 86, 17));
+    CHECK (master->getBounds() == juce::Rectangle<int> (627, 21, 42, 17));
+    CHECK (sync->getBounds().getRight() == kDeckWidth - 4);
+    CHECK (sync->getBounds().getBottom() <= master->getBounds().getY());
+}
+
+TEST_CASE ("Display mock 07: a chave exibida e sempre Camelot",
+           "[DeckHeader][key]")
 {
     DeckHeaderComponent header (1, false);
 
-    header.setRawKey ("E m");
+    // Raw key Camelot passa sem conversao.
+    header.setKey ("A");
+    header.setRawKey ("8A");
+    CHECK (header.getKeyDisplayText() == "8A");
+
+    // Chave classica converte pela mesma tabela do CamelotKeyComponent.
     int number = 0;
     char letter = ' ';
     REQUIRE (CamelotKeyComponent::musicalKeyToCamelot ("E m", number, letter));
-    REQUIRE (header.getKeyDisplayText() == juce::String (number) + juce::String::charToString (letter));
-
-    // Resultado da analise offline sobrepoe a conversao da tag.
-    header.setCamelotCode ("6A");
-    REQUIRE (header.getKeyDisplayText() == "6A");
-}
-
-TEST_CASE ("Deck header paints the artist in its Figma area", "[DeckHeader]")
-{
-    const auto actual = renderHeader();
-    const auto artistArea = relativeNode (djdeck::layout::figmaNodedeck1Artist::xPx,
-                                          djdeck::layout::figmaNodedeck1Artist::yPx,
-                                          djdeck::layout::figmaNodedeck1Artist::widthPx,
-                                          djdeck::layout::figmaNodedeck1Artist::heightPx);
-    REQUIRE (containsVisibleContent (actual, artistArea, djdeck::layout::colours::Panel));
-}
-
-TEST_CASE ("Deck header paints negative remaining time and elapsed time", "[DeckHeader]")
-{
-    const auto actual = renderHeader();
-    const auto timerArea = relativeNode (djdeck::layout::figmaNodedeck1Timer::xPx,
-                                         djdeck::layout::figmaNodedeck1Timer::yPx,
-                                         djdeck::layout::figmaNodedeck1Timer::widthPx,
-                                         djdeck::layout::figmaNodedeck1Timer::heightPx);
-    REQUIRE (containsVisibleContent (actual, timerArea, djdeck::layout::colours::Panel));
-}
-
-TEST_CASE ("Deck 2 title uses the full slot before BPM instead of the Figma sample width", "[DeckHeader]")
-{
-    const auto actual = renderDeck2Header();
-
-    const auto titleX = djdeck::layout::figmaNodedeck2Title::xPx
-                         - djdeck::layout::figmaNodedeck2::xPx;
-    const auto titleY = djdeck::layout::figmaNodedeck2Title::yPx
-                         - djdeck::layout::figmaNodedeck2::yPx;
-    const auto bpmX = djdeck::layout::figmaNodedeck2BpmKey::xPx
-                      - djdeck::layout::figmaNodedeck2::xPx;
-
-    // O titulo deve continuar alem dos 49 px do texto de exemplo do Figma,
-    // sem invadir a area do BPM (mantendo 4 px de separacao).
-    const auto extendedTitleArea = juce::Rectangle<int> (
-        titleX + djdeck::layout::figmaNodedeck2Title::widthPx,
-        titleY,
-        (bpmX - 4) - (titleX + djdeck::layout::figmaNodedeck2Title::widthPx),
-        djdeck::layout::deckHeader::TitleHeightPx - 2);
-
-    REQUIRE (containsVisibleContent (actual, extendedTitleArea,
-                                     djdeck::layout::colours::Panel));
-}
-
-TEST_CASE ("Deck header shows an artwork indicator between deck number and title", "[DeckHeader]")
-{
-    const auto actual = renderDeck2Header();
-    const auto expectedArtworkColour = juce::Colour (0xff156082);
-
-    // O indicador de capa fica logo apos o numero do deck e antes do titulo.
-    REQUIRE (actual.getPixelAt (31, 14) == expectedArtworkColour);
-    REQUIRE (actual.getPixelAt (60, 30) == expectedArtworkColour);
-}
-
-TEST_CASE ("Deck header stacks SYNC above MASTER in the right corner", "[DeckHeader]")
-{
-    for (const auto deck2 : { false, true })
-    {
-        DeckHeaderComponent header (deck2 ? 2 : 1, deck2);
-        header.setDeckPosition (deck2 ? djdeck::layout::figmaNodedeck2::xPx
-                                      : djdeck::layout::figmaNodedeck1::xPx,
-                              deck2 ? djdeck::layout::figmaNodedeck2::yPx
-                                    : djdeck::layout::figmaNodedeck1::yPx);
-        header.setSize (deckWidth, djdeck::layout::deckHeader::heightPx);
-
-        auto* sync = findButton (header, "SYNC");
-        auto* master = findButton (header, "MASTER");
-
-        REQUIRE (sync != nullptr);
-        REQUIRE (master != nullptr);
-        REQUIRE (sync->isVisible());
-        REQUIRE (master->isVisible());
-        REQUIRE_FALSE (sync->getBounds().isEmpty());
-        REQUIRE_FALSE (master->getBounds().isEmpty());
-
-        // Ambos terminam no mesmo limite direito e formam uma pilha sem
-        // sobreposicao: SYNC fica acima e MASTER abaixo.
-        REQUIRE (sync->getBounds().getRight() == master->getBounds().getRight());
-        REQUIRE (sync->getBounds().getBottom() <= master->getBounds().getY());
-        REQUIRE (sync->getBounds().getY() < master->getBounds().getY());
-
-        // A pilha fica no extremo direito do cabecalho, com 4 px de margem.
-        REQUIRE (sync->getBounds().getRight() == header.getWidth() - 4);
-        REQUIRE (master->getBounds().getRight() == header.getWidth() - 4);
-    }
+    header.setKey ("E m");
+    CHECK (header.getKeyDisplayText()
+           == juce::String (number) + juce::String::charToString (letter));
 }

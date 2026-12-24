@@ -107,7 +107,8 @@ private:
     juce::Rectangle<int> tomArea; // NEW: Area para a coluna Tom
     juce::Rectangle<int> timerArea;
 
-    juce::TextButton syncButton { "SYNC" };
+    // Mock 07: o botao de sync chama-se BEAT SYNC na coluna de botoes.
+    juce::TextButton syncButton { "BEAT SYNC" };
     juce::TextButton masterButton { "MASTER" };
 
     // Roda do tom musical (Camelot).

@@ -1,6 +1,7 @@
 #include "DeckHeaderComponent.h"
 #include "DeckHeaderLayout.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 #include <cmath>
 
 //==============================================================================
@@ -137,35 +138,43 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
 
-    g.fillAll (djdeck::layout::colours::Panel);
+    // ---- Mock 07 v0.4 (sandbox DisplayComponent): fundo do display + ----
+    // separador em baixo; linha [identity 53 | content flex | buttons 96].
+    g.setColour (mock::displayBackground);
+    g.fillRect (area);
+    g.setColour (mock::separator);
+    g.fillRect (0, area.getHeight() - 1, area.getWidth(), 1);
 
-    g.setColour (djdeck::layout::colours::Separator);
-    g.drawLine (0.0f, static_cast<float> (area.getBottom() - 1),
-                static_cast<float> (area.getRight()), static_cast<float> (area.getBottom() - 1), 1.0f);
+    const auto buttonsCol = juce::Rectangle<int> (area.getWidth() - 96, 0, 96,
+                                                  area.getHeight());
+    const auto content = juce::Rectangle<int> (53, 0,
+                                               area.getWidth() - 53 - 96,
+                                               area.getHeight());
+    juce::ignoreUnused (buttonsCol);
 
-    drawDeckBadge (g, deckNumberArea);
-    drawArtworkPlaceholder (g, artworkArea);
+    // ---- identity: nº do deck (larg 15, topo) + capa 31x31 + ponto ----
+    const auto uiBold11 = juce::Font (juce::FontOptions ("Segoe UI", 11.0f, juce::Font::bold));
+    g.setColour (mock::textWhite);
+    g.setFont (uiBold11);
+    g.drawFittedText (juce::String (isDeck2 ? 2 : 1),
+                      juce::Rectangle<int> (0, 3, 15, 14),
+                      juce::Justification::centred, 1);
 
-    // BPM (70% da largura do nó)
-    g.setFont (juce::Font (juce::FontOptions ("Inter", 11.0f, juce::Font::plain)));
-    g.setColour (djdeck::layout::colours::Primary);
-    g.drawText (bpm > 0.0 ? juce::String (bpm, 2) : juce::String ("--.--"), bpmArea, juce::Justification::centredLeft, false);
+    const auto coverY = (area.getHeight() - 31) / 2;
+    g.setColour (mock::coverTeal);
+    g.fillRoundedRectangle (15.0f, static_cast<float> (coverY), 31.0f, 31.0f, 2.0f);
+    g.setColour (mock::coverDot);
+    g.fillEllipse (25.0f, static_cast<float> (coverY) + 10.0f, 11.0f, 11.0f);
 
-    // Tom (30% da largura do nó) - COLUNA SEPARADA
-    g.setFont (juce::Font (juce::FontOptions ("Inter", 11.0f, juce::Font::plain)));
-    g.setColour (djdeck::layout::colours::Secondary);
-    g.drawText (trackKey.isEmpty() ? "--" : trackKey, tomArea, juce::Justification::centred, false);
+    // ---- content: titulo (line1 bold 11) + line2 com respiros 1:1:0.7 ----
+    const auto blockY = (area.getHeight() - 37) / 2;
+    g.setColour (mock::textWhite);
+    g.setFont (uiBold11);
+    g.drawFittedText (trackTitle,
+                      juce::Rectangle<int> (content.getX(), blockY,
+                                            content.getWidth(), 19),
+                      juce::Justification::left, 1);
 
-    // Titulo e artista
-    g.setFont (juce::Font (juce::FontOptions ("Inter", 15.0f, juce::Font::bold)));
-    g.setColour (djdeck::layout::colours::Primary);
-    g.drawText (trackTitle, titleArea, juce::Justification::centredLeft, false);
-
-    g.setFont (juce::Font (juce::FontOptions ("Inter", 11.0f, juce::Font::plain)));
-    g.setColour (djdeck::layout::colours::Secondary);
-    g.drawText (trackArtist, artistArea, juce::Justification::centredLeft, false);
-
-    // Tempos: regressiva e decorrido
     const auto formatTime = [] (double seconds)
     {
         const auto sign = seconds < 0.0 ? juce::String ("-") : juce::String();
@@ -182,132 +191,90 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
                      + juce::String (tenths);
     };
 
-    g.setFont (juce::Font (juce::FontOptions ("Inter", 14.0f, juce::Font::bold)));
-    g.setColour (djdeck::layout::colours::Secondary);
+    const auto uiPlain9 = juce::Font (juce::FontOptions ("Segoe UI", 9.0f, juce::Font::plain));
+    const auto bpmText = bpm > 0.0 ? juce::String (bpm, 2) : juce::String ("--.--");
+    const auto keyText = trackKey.isEmpty() ? "--" : getKeyDisplayText ();
+    const auto remText = formatTime (-remainingSeconds);
+    const auto elText = formatTime (elapsedSeconds);
 
-    auto timerTextArea = timerArea;
+    g.setFont (uiPlain9);
+    constexpr float kGap = 10.0f;   // gap interno dos grupos (mock 07)
+    const float wArtist = juce::GlyphArrangement::getStringWidth (uiPlain9, trackArtist);
+    const float wBpm = juce::GlyphArrangement::getStringWidth (uiPlain9, bpmText);
+    const float wKey = juce::GlyphArrangement::getStringWidth (uiPlain9, keyText);
+    const float wRem = juce::GlyphArrangement::getStringWidth (uiPlain9, remText);
+    const float wEl = juce::GlyphArrangement::getStringWidth (uiPlain9, elText);
 
-    // Contagem regressiva
-    const auto remainingColour = remainingSeconds <= 10.0 ? djdeck::layout::colours::Cue
-                                                            : djdeck::layout::colours::Secondary;
-    g.setColour (remainingColour);
-    g.drawText (formatTime (-remainingSeconds),
-                timerTextArea.removeFromLeft (djdeck::layout::deckHeader::ElapsedtimeWidthPx),
-                juce::Justification::centredLeft,
-                false);
+    const float fixed = wArtist + kGap + wBpm + wKey + kGap + wRem + wEl;
+    const float freeSpace = juce::jmax (0.0f, static_cast<float> (content.getWidth()) - fixed);
+    const float sp1 = freeSpace / 2.7f;   // respiros 1 : 1 : 0.7
 
-    g.setColour (djdeck::layout::colours::Secondary);
-    g.drawText (formatTime (elapsedSeconds),
-                timerTextArea.removeFromLeft (djdeck::layout::deckHeader::RemainingtimeWidthPx),
-                juce::Justification::centredLeft,
-                false);
+    float x = static_cast<float> (content.getX());
+    const auto line2Y = blockY + 19;
+    const auto line2H = 18;
+
+    g.setColour (mock::textGray);
+    g.drawFittedText (trackArtist,
+                      { static_cast<int> (x), line2Y, static_cast<int> (wArtist) + 2, line2H },
+                      juce::Justification::left, 1);
+    x += wArtist + sp1;
+
+    g.drawFittedText (bpmText,
+                      { static_cast<int> (x), line2Y, static_cast<int> (wBpm) + 2, line2H },
+                      juce::Justification::left, 1);
+    x += wBpm + kGap;
+    g.drawFittedText (keyText,
+                      { static_cast<int> (x), line2Y, static_cast<int> (wKey) + 2, line2H },
+                      juce::Justification::left, 1);
+    x += wKey + sp1;
+
+    // Regressiva em Cue quando restam <= 10s (funcionalidade do djdeck
+    // preservada dentro da paleta do mock). Sem faixa carregada (duration
+    // 0) a regressiva e cinzento, nao vermelho.
+    g.setColour (durationSeconds > 0.0 && remainingSeconds <= 10.0
+                     ? mock::jogRed : mock::textGray);
+    g.drawFittedText (remText,
+                      { static_cast<int> (x), line2Y, static_cast<int> (wRem) + 2, line2H },
+                      juce::Justification::left, 1);
+    x += wRem + kGap;
+    g.setColour (mock::textWhite);   // decorrido a branco (mock 07)
+    g.drawFittedText (elText,
+                      { static_cast<int> (x), line2Y, static_cast<int> (wEl) + 2, line2H },
+                      juce::Justification::left, 1);
+
+    // ---- buttons: TextButtons reais estilizados pelo mock ----
+    mock::styleMockButton (syncButton);
+    mock::styleMockButton (masterButton);
 }
 
 //==============================================================================
 void DeckHeaderComponent::resized()
 {
-    auto area = getLocalBounds();
+    // ---- Mock 07 v0.4: linha [identity 53 fixo | content flex | buttons 96 ----
+    // fixo]. Os botoes sao TextButtons reais em duas rows (gap 2): BEAT SYNC
+    // largo em cima; GRID + MASTER meia-largura em baixo. O GRID e dono do
+    // DeckComponent e e' posicionado la (coluna de botoes, row de baixo).
+    const auto bounds = getLocalBounds();
 
-    // Coordenadas relativas do Figma (deck 1)
-    const auto relX = -deckAbsPosition.getX();
-    const auto relY = -deckAbsPosition.getY();
+    const auto btnArea = juce::Rectangle<int> (bounds.getWidth() - 96 + 6, 2,
+                                               96 - 10, bounds.getHeight() - 4);
+    const auto rowH = (btnArea.getHeight() - 2) / 2;
+    const auto halfW = (btnArea.getWidth() - 2) / 2;
 
-    if (isDeck2)
-    {
-        deckNumberArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck2Number::xPx + relX,
-            djdeck::layout::figmaNodedeck2Number::yPx + relY,
-            djdeck::layout::figmaNodedeck2Number::widthPx,
-            djdeck::layout::figmaNodedeck2Number::heightPx);
+    syncButton.setBounds (btnArea.getX(), btnArea.getY(),
+                          btnArea.getWidth(), rowH);
+    masterButton.setBounds (btnArea.getX() + halfW + 2, btnArea.getY() + rowH + 2,
+                            halfW, rowH);
 
-        artworkArea = juce::Rectangle<int> (
-            djdeck::layout::deckHeader::ArtworkXpx,
-            djdeck::layout::deckHeader::ArtworkYpx,
-            djdeck::layout::deckHeader::ArtworkWidthPx,
-            djdeck::layout::deckHeader::ArtworkHeightPx);
-
-        titleArea = juce::Rectangle<int> (
-            71,
-            djdeck::layout::figmaNodedeck2Title::yPx + relY,
-            djdeck::layout::deckHeader::TitleWidthPx,
-            djdeck::layout::deckHeader::TitleHeightPx);
-
-        artistArea = juce::Rectangle<int> (
-            71,
-            djdeck::layout::figmaNodedeck2Artist::yPx + relY,
-            djdeck::layout::deckHeader::ArtistWidthPx,
-            djdeck::layout::deckHeader::ArtistHeightPx);
-
-        bpmArea = juce::Rectangle<int> (
-            236,
-            djdeck::layout::figmaNodedeck2BpmKey::yPx + relY,
-            djdeck::layout::figmaNodedeck2BpmKey::widthPx,
-            djdeck::layout::deckHeader::BpmkeyHeightPx);
-
-        // NEW: TomArea é o restante do nó BPMKey (30% da largura)
-        tomArea = juce::Rectangle<int> (
-            bpmArea.getX() + ((bpmArea.getWidth() * 70) / 100),
-            bpmArea.getY(),
-            (bpmArea.getWidth() * 30) / 100,
-            bpmArea.getHeight());
-
-        timerArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck2Timer::xPx + relX,
-            djdeck::layout::figmaNodedeck2Timer::yPx + relY,
-            djdeck::layout::figmaNodedeck2Timer::widthPx,
-            djdeck::layout::figmaNodedeck2Timer::heightPx);
-    }
-    else
-    {
-        deckNumberArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck1Number::xPx + relX,
-            djdeck::layout::figmaNodedeck1Number::yPx + relY,
-            djdeck::layout::figmaNodedeck1Number::widthPx,
-            djdeck::layout::figmaNodedeck1Number::heightPx);
-
-        artworkArea = juce::Rectangle<int> (
-            djdeck::layout::deckHeader::ArtworkXpx,
-            djdeck::layout::deckHeader::ArtworkYpx,
-            djdeck::layout::deckHeader::ArtworkWidthPx,
-            djdeck::layout::deckHeader::ArtworkHeightPx);
-
-        titleArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck1Title::xPx + relX,
-            djdeck::layout::figmaNodedeck1Title::yPx + relY,
-            djdeck::layout::figmaNodedeck1Title::widthPx,
-            djdeck::layout::figmaNodedeck1Title::heightPx);
-
-        artistArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck1Artist::xPx + relX,
-            djdeck::layout::figmaNodedeck1Artist::yPx + relY,
-            djdeck::layout::figmaNodedeck1Artist::widthPx,
-            djdeck::layout::figmaNodedeck1Artist::heightPx);
-
-        bpmArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck1BpmKey::xPx + relX,
-            djdeck::layout::figmaNodedeck1BpmKey::yPx + relY,
-            djdeck::layout::figmaNodedeck1BpmKey::widthPx,
-            djdeck::layout::figmaNodedeck1BpmKey::heightPx);
-
-        // NEW: TomArea é o restante do nó BPMKey (30% da largura)
-        tomArea = juce::Rectangle<int> (
-            bpmArea.getX() + ((bpmArea.getWidth() * 70) / 100),
-            bpmArea.getY(),
-            (bpmArea.getWidth() * 30) / 100,
-            bpmArea.getHeight());
-
-        timerArea = juce::Rectangle<int> (
-            djdeck::layout::figmaNodedeck1Timer::xPx + relX,
-            djdeck::layout::figmaNodedeck1Timer::yPx + relY,
-            djdeck::layout::figmaNodedeck1Timer::widthPx,
-            djdeck::layout::figmaNodedeck1Timer::heightPx);
-    }
-
-    // ---- Botoes SYNC e MASTER ----
-    // Usam a MESMA geometria pura do botao GRID (DeckHeaderLayout), para que
-    // o GRID fique sempre a esquerda do MASTER sem sobrepo-lo.
-    const auto buttons = djdeck::headerLayout::calculate (area.getWidth());
-
-    syncButton.setBounds (buttons.sync);
-    masterButton.setBounds (buttons.master);
+    // Areas legadas do content (mantem o bloco de 2 linhas para os testes
+    // que leem titulo/line2); a pintura nova calcula os grupos em paint().
+    const auto contentW = bounds.getWidth() - 53 - 96;
+    const auto blockY = (bounds.getHeight() - 37) / 2;
+    titleArea = juce::Rectangle<int> (53, blockY, contentW, 19);
+    artistArea = juce::Rectangle<int> (53, blockY + 19, contentW, 18);
+    bpmArea = artistArea;
+    tomArea = artistArea;
+    timerArea = artistArea;
+    deckNumberArea = juce::Rectangle<int> (0, 3, 15, 14);
+    artworkArea = juce::Rectangle<int> (15, (bounds.getHeight() - 31) / 2, 31, 31);
 }
