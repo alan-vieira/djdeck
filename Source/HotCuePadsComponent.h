@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_graphics/juce_graphics.h>
+#include "MockSliderLAF.h"
 
 //==============================================================================
 // Grade de 8 pads (4 colunas x 2 linhas) do deck.
@@ -49,6 +50,9 @@ public:
 
 private:
     std::unique_ptr<juce::TextButton> padButtons[numPads];
+    // Um LAF por pad (mock 08: cinza + borda; cue definido pinta a borda
+    // de laranja sem tocar nos outros pads).
+    std::unique_ptr<MockButtonLAF> padLafs[numPads];
     double cueTimes[numPads];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HotCuePadsComponent)

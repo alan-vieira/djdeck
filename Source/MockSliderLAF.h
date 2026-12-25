@@ -112,6 +112,10 @@ public:
                           juce::Justification::centred, 1);
     }
 
+    // A borda e' mutavel: os pads cinza do mock 08 usam a propria instancia
+    // para marcar cue definido com a borda laranja (feedback funcional).
+    void setBorderColour (juce::Colour c) { borderColor = c; }
+
 private:
     juce::Colour borderColor;
     bool circular;

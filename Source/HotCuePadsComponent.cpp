@@ -27,10 +27,14 @@ HotCuePadsComponent::HotCuePadsComponent()
         padButtons[i]->setClickingTogglesState (false);
         padButtons[i]->addListener (this);
 
-        // A cor de cada pad e definida no proprio botao.
-        padButtons[i]->setColour (juce::TextButton::buttonOnColourId, djdeck::layout::colours::hotCue[i]);
-        padButtons[i]->setColour (juce::TextButton::buttonColourId,  djdeck::layout::colours::hotCue[i]);
-        padButtons[i]->setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+        // Mock 08: pads CINZAS (#101116 + borda #34353d + rotulo #6f7079),
+        // como no sandbox. Cada pad tem o proprio LAF para o cue definido
+        // poder pintar a borda de laranja sem afetar os vizinhos.
+        padLafs[i] = std::make_unique<MockButtonLAF> (mock::padBorder);
+        padButtons[i]->setLookAndFeel (padLafs[i].get ());
+        padButtons[i]->setColour (juce::TextButton::buttonOnColourId, mock::padBackground);
+        padButtons[i]->setColour (juce::TextButton::buttonColourId,  mock::padBackground);
+        padButtons[i]->setColour (juce::TextButton::textColourOffId, mock::padsLabel);
 
         addAndMakeVisible (*padButtons[i]);
     }
@@ -45,6 +49,12 @@ void HotCuePadsComponent::setCueTime (int padIndex, double seconds)
         return;
 
     cueTimes[padIndex] = seconds;
+
+    // Feedback funcional dentro da paleta do mock: cue definido pinta a
+    // borda do pad de laranja; pad vazio volta ao cinza do mock 08.
+    if (padLafs[padIndex] != nullptr)
+        padLafs[padIndex]->setBorderColour (seconds < 0.0 ? mock::padBorder
+                                                          : mock::cueBorder);
 
     // Atualiza o rotulo do pad com o timestamp.
     const auto letter = padLetter (padIndex);
@@ -99,7 +109,8 @@ void HotCuePadsComponent::buttonClicked (juce::Button* button)
 //==============================================================================
 void HotCuePadsComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (djdeck::layout::colours::Panel);
+    // Fundo da zona de controles: deckControlBg do mock 08 (#1b1c21).
+    g.fillAll (mock::deckControlBg);
 
     // Rotulo "HOT CUE" (mock 08 v0.7): fonte 10 bold, #6f7079, topo 7 /
     // esquerda 10. A banda de baixo fica vazia (efeitos/loop por definir,
