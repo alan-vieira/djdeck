@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
@@ -44,6 +46,12 @@ public:
 
     // Alias usado no plano; delega para changeListenerCallback.
     void changeListCallback();
+
+    // Largura real do contentor da arvore: o TreeView do JUCE passa uma
+    // largura de linha curta ao paintItem (a linha e' pintada dentro de um
+    // wrapper), o que truncava "Collection" a ~50px. Quando definido, o
+    // paintItem usa o maximo desta largura com a recebida.
+    std::function<int ()> widthProvider;
 
     // TreeViewItem exige esta implementacao: sem ela a classe fica
     // abstrata e nao pode ser instanciada. NAO e const — a assinatura da

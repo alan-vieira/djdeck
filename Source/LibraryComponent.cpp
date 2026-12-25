@@ -2,6 +2,7 @@
 #include "RegionLayouts.h"
 #include "ResponsiveLayout.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 #include "PlaylistMoveMenu.h"
 #include "PlaylistRecords.h"
 
@@ -110,8 +111,32 @@ void LibraryComponent::buildTree()
     wireAll (root.get());
     treeView.setRootItem (root.get());
 
+    // Fase 6: a sidebar mostra os nos expandidos (Collection, Playlists,
+    // Recordings...) como no sandbox, com a paleta do mock 11. O JUCE 9
+    // so expoe setOpen/setOpenness por item: abrimos recursivamente nos
+    // sub-itens (nao ha expandAll nem setOpenRecursively).
+    {
+        std::function<void (LibraryTreeModel*)> openRec = [&] (LibraryTreeModel* n)
+        {
+            n->setOpen (true);
+            for (int i = 0; i < n->getNumSubItems (); ++i)
+                if (auto* child = dynamic_cast<LibraryTreeModel*> (n->getSubItem (i)))
+                    openRec (child);
+        };
+        openRec (root.get ());
+    }
+    treeView.setColour (juce::TreeView::backgroundColourId, mock::sidebarBackground);
+    treeView.setColour (juce::TreeView::oddItemsColourId, mock::sidebarBackground);
+    treeView.setColour (juce::TreeView::evenItemsColourId, mock::sidebarBackground);
+    treeView.setColour (juce::TreeView::selectedItemBackgroundColourId, mock::trackRowSelected);
+    treeView.setColour (juce::TreeView::linesColourId, mock::trackRowBorder);
+
     // O TreeView nao tem posse do root — guardamos como member.
     treeRoot = std::move (root);
+
+    // JUCE 9 nao tem updateContent(): reassinalar o root reconstrui a lista
+    // de linhas (e os wrappers de clip) com o estado de expansao acima.
+    treeView.setRootItem (treeView.getRootItem ());
 }
 
 //==============================================================================
@@ -151,6 +176,9 @@ void LibraryComponent::wireAll (LibraryTreeModel* node)
     if (node == nullptr)
         return;
 
+    // Fase 6: o paintItem usa esta largura real para nao truncar os nos.
+    node->widthProvider = [this] { return treeView.getWidth (); };
+
     node->onSelected = [this] (LibraryTreeModel* selected) { onTreeSelected (selected); };
     node->onContextMenu = [this] (LibraryTreeModel* n, const juce::Point<int>& p) { onTreeContextMenu (n, p); };
     node->onTracksDropped = [this] (LibraryTreeModel* n, const juce::Array<juce::int64>& ids)
@@ -189,6 +217,7 @@ void LibraryComponent::resized()
     auto treeArea = libBounds.removeFromLeft (treeWidth);
     treeView.setBounds (treeArea);
     trackList->setBounds (libBounds);
+
 }
 
 

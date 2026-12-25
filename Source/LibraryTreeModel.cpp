@@ -56,9 +56,14 @@ bool LibraryTreeModel::mightContainSubItems()
 void LibraryTreeModel::paintItem (juce::Graphics& g, int width, int height)
 {
     // TreeViewItem NAO e um Component: nao tem getLocalBounds(). A area vem
-    // nos parametros da propria funcao.
+    // nos parametros da propria funcao. O TreeView passa uma largura curta
+    // (wrapper da linha); o widthProvider traz a largura real do contentor
+    // para o texto nao truncar (Fase 6).
+    const int effW = widthProvider != nullptr
+                         ? juce::jmax (width, widthProvider () - 32)
+                         : width;
     juce::Rectangle<float> area (0.0f, 0.0f,
-                                 static_cast<float> (width),
+                                 static_cast<float> (effW),
                                  static_cast<float> (height));
 
     // Icone, desenhado como um quadrado colorido com o tipo do no.
