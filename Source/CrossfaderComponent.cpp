@@ -10,6 +10,7 @@ CrossfaderComponent::CrossfaderComponent()
     crossfader.setDoubleClickReturnValue (true, 0.0);
     crossfader.addListener (this);
     crossfader.setName ("mixerCrossfader");
+    crossfader.setLookAndFeel (&crossLaf);
     addAndMakeVisible (crossfader);
 
     // Botoes de atribuicao ao crossfader. O prototipo HTML e o Figma NAO tem

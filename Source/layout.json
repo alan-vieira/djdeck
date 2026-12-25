@@ -140,10 +140,10 @@
         "id": "gridEditButton1",
         "name": "gridEditButton1",
         "type": "frame",
-        "x": 615,
-        "y": 238,
-        "width": 52,
-        "height": 22,
+        "x": 583,
+        "y": 253,
+        "width": 42,
+        "height": 17,
         "parent": "framePrincipal"
       },
       {
@@ -151,19 +151,19 @@
         "name": "gridEditor1",
         "type": "frame",
         "x": 0,
-        "y": 232,
+        "y": 306,
         "width": 673,
-        "height": 40,
+        "height": 200,
         "parent": "framePrincipal"
       },
       {
         "id": "gridEditButton2",
         "name": "gridEditButton2",
         "type": "frame",
-        "x": 1382,
-        "y": 238,
-        "width": 52,
-        "height": 22,
+        "x": 1350,
+        "y": 253,
+        "width": 42,
+        "height": 17,
         "parent": "framePrincipal"
       },
       {
@@ -171,9 +171,9 @@
         "name": "gridEditor2",
         "type": "frame",
         "x": 767,
-        "y": 232,
+        "y": 306,
         "width": 673,
-        "height": 40,
+        "height": 200,
         "parent": "framePrincipal"
       },
       {

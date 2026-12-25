@@ -52,6 +52,7 @@ ChannelStripComponent::ChannelStripComponent (DeckPlayer* playerToUse,
     volumeFader.setColour (juce::Slider::trackColourId, djdeck::layout::colours::VolumeRail);
     volumeFader.setColour (juce::Slider::thumbColourId, djdeck::layout::colours::VolumeButton);
     volumeFader.setName ("mixerVolume");
+    volumeFader.setLookAndFeel (&volumeLaf);
     addAndMakeVisible (volumeFader);
 
     // O VU mudou de sitio no mock 10: a coluna central (14px) e' do
@@ -89,10 +90,24 @@ void ChannelStripComponent::buttonClicked (juce::Button* button)
 //==============================================================================
 void ChannelStripComponent::paint (juce::Graphics& g)
 {
-    // O canal NAO pinta fundo proprio. No prototipo HTML o mixer e uma
-    // unica superficie (#0F0F14) e os controles ficam posicionados por
-    // cima; pintar #282828 aqui cobria o fundo do mixer inteiro.
-    juce::ignoreUnused (g);
+    // Mock 10: labels dos knobs abaixo de cada um (TRIM/HIGH/MID/LOW/
+    // FILTER, fonte 9 centrada). O canal nao pinta fundo proprio: o mixer
+    // e a superficie unica e os controles ficam por cima.
+    static const char* const names[5] = { "TRIM", "HIGH", "MID", "LOW", "FILTER" };
+
+    g.setFont (juce::Font (juce::FontOptions ("Segoe UI", 10.0f, juce::Font::plain)));
+    g.setColour (mock::textGray);
+
+    constexpr int kKnobH = 21;
+    constexpr int kKnobUnit = 32;
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto y = juce::roundToInt (4.0f + static_cast<float> (i) * kKnobUnit
+                                         + static_cast<float> (kKnobH) + 0.67f);
+        g.drawFittedText (names[i],
+                          juce::Rectangle<int> (0, y, getWidth(), 11),
+                          juce::Justification::centred, 1);
+    }
 }
 
 //==============================================================================

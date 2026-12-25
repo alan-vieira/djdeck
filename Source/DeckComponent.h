@@ -8,6 +8,7 @@
 #include "BeatJumpComponent.h"
 #include "DeckHeaderComponent.h"
 #include "DeckPlayer.h"
+#include "MockSliderLAF.h"
 #include "HotCuePadsComponent.h"
 #include "JogWheelComponent.h"
 #include "KeyLockButton.h"
@@ -301,6 +302,13 @@ private:
 
     juce::Slider pitchSlider { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
 
+    // Mock 08/10 (sandbox): rail fino + cursores pequenos nos sliders;
+    // CUE/PLAY com borda colorida. Os LAFs vivem aqui para durarem mais
+    // que os sliders aos quais sao anexados.
+    MockSliderLAF pitchLaf { 17.5f, 11.25f, false };
+    MockButtonLAF cueLaf { mock::cueBorder, true };   // circulares (mock 08)
+    MockButtonLAF playLaf { mock::playBorder, true };
+
     // Slider inferior de posicao na faixa (seek). O Play alterna play/pause;
     // nao ha botao STOP nem setas << / >> — a posicao e ajustada aqui.
     juce::Slider positionSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
@@ -310,7 +318,9 @@ private:
     juce::Slider filterKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
 
     // Marcador do quantizer (Q)
-    juce::Label quantizeMarker { "Q" };
+    // Label (name, text): o construtor de UM argumento so define o NOME e o
+    // texto ficava vazio — era por isso que o Q do quantize nao desenhava.
+    juce::Label quantizeMarker { "Q", "Q" };
 
     // Estado visual do drag-and-drop (para dar feedback ao usuario)
     bool dragOverActive = false;

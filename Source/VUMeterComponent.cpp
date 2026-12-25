@@ -1,5 +1,6 @@
 #include "VUMeterComponent.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 
 #include <juce_audio_basics/utilities/juce_Decibels.h>
 
@@ -42,11 +43,19 @@ void VUMeterComponent::timerCallback()
 //==============================================================================
 void VUMeterComponent::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds();
+    // Mock 10: barra de 2px centrada na coluna, gradiente de baixo para cima
+    // (0% #3fae5a, 55% #46b45f, 82% #e0b83e, 100% #d05038). O nivel enche de
+    // baixo; a parte vazia da tira fica escura (visivel sem sinal). Sem LED
+    // de clip nem borda: o mock nao os tem.
+    const auto area = getLocalBounds().toFloat();
 
-    // Fundo escuro
-    g.setColour (juce::Colour(0xff1a1a1a));
-    g.fillRect (area);
+    constexpr float kBarW = 2.0f;
+    constexpr float kTopY = 5.33f;
+    const float barH = juce::jmin (160.0f, area.getHeight() - kTopY);
+    const float x = area.getCentreX() - kBarW / 2.0f;
+
+    g.setColour (mock::separator);
+    g.fillRoundedRectangle (x, kTopY, kBarW, barH, 1.0f);
 
     constexpr float minDb = -60.0f;
     constexpr float maxDb =   0.0f;
@@ -55,31 +64,19 @@ void VUMeterComponent::paint (juce::Graphics& g)
     const auto normalised = juce::jlimit (0.0f, 1.0f,
                                 (currentLevelDb - minDb) / (maxDb - minDb));
 
-    const auto fillHeight = static_cast<int> (normalised * area.getHeight());
+    const auto fillHeight = static_cast<int> (normalised * barH);
 
     if (fillHeight > 0)
     {
-        // Gradiente verde -> amarelo -> vermelho, de baixo para cima.
-        juce::ColourGradient gradient (juce::Colours::green, 0.0f, static_cast<float> (area.getBottom()),
-                                       juce::Colours::red,   0.0f, static_cast<float> (area.getY()), false);
-        gradient.addColour (0.75, juce::Colours::yellow);
+        juce::ColourGradient gradient (mock::vuGreen, 0.0f, kTopY + barH,
+                                       mock::vuRed,   0.0f, kTopY, false);
+        gradient.addColour (0.0,  mock::vuGreen);
+        gradient.addColour (0.55, mock::vuGreenMid);
+        gradient.addColour (0.82, mock::vuYellow);
+        gradient.addColour (1.0,  mock::vuRed);
 
         g.setGradientFill (gradient);
-        g.fillRect (area.getX(), area.getBottom() - fillHeight,
-                    area.getWidth(), fillHeight);
+        g.fillRoundedRectangle (x, kTopY + barH - static_cast<float> (fillHeight),
+                                kBarW, static_cast<float> (fillHeight), 1.0f);
     }
-
-    // LED de clip
-    g.setColour (clipDetected ? djdeck::layout::colours::Cue : djdeck::layout::colours::Canvas);
-    g.fillRect (area.removeFromTop (4));
-
-    // NOTA: a escala numerica (-3, -6, -10, ...) foi removida a pedido do
-    // utilizador — poluía o VU meter de 2px. O nivel continua a ser
-    // normalizado internamente, mas nao e' desenhado.
-
-    // Borda subtil: o fundo (0x1a1a1a) fundia-se com o mixer escuro quando nao
-    // ha sinal, tornando a tira de 2px invisivel. Uma borda discreta garante
-    // que o VU e' sempre visivel como tira.
-    g.setColour (juce::Colour (0xff3a3a3a));
-    g.drawRect (getLocalBounds(), 1);
 }

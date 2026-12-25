@@ -88,11 +88,23 @@ DeckComponent::DeckComponent (int deckId,
     // O label existia como membro mas NUNCA entrava na arvore, por isso o Q
     // do quantize nao aparecia. Adicionado aqui e posicionado no resized().
     quantizeMarker.setJustificationType (juce::Justification::centred);
-    quantizeMarker.setColour (juce::Label::textColourId, djdeck::layout::colours::Primary);
+    // Q azul do mock 08 (pitchBlue), nao o Primary da paleta velha.
+    quantizeMarker.setColour (juce::Label::textColourId, mock::pitchBlue);
     quantizeMarker.setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
-    quantizeMarker.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
+    quantizeMarker.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
     quantizeMarker.setTooltip (juce::String::fromUTF8 (u8"Quantize"));
     addAndMakeVisible (quantizeMarker);
+
+    // Mock 08/10: CUE/PLAY com borda colorida e pitch com rail fino; o look
+    // default do JUCE (thumbs grandes cinzentos) sairia fora do sandbox.
+    cueButton.setLookAndFeel (&cueLaf);
+    cueButton.setColour (juce::TextButton::buttonColourId, mock::cueBackground);
+    cueButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    playButton.setLookAndFeel (&playLaf);
+    playButton.setColour (juce::TextButton::buttonColourId, mock::playBackground);
+    playButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    playButton.setButtonText ("PLAY");
+    pitchSlider.setLookAndFeel (&pitchLaf);
 
     // ---- Jog wheel: scratch desloca a posicao ----
     jogWheel.onScratch = [this] (float deltaRadians)
@@ -435,6 +447,7 @@ void DeckComponent::resized()
 
     // --- Quantize (Q): no topo da coluna de pitch ---
     quantizeMarker.setBounds (pitchX + (pitchWz - 30) / 2, ctrlY + 2, 30, 14);
+    quantizeMarker.toFront (false);   // por cima do slider na z-order
 
     beatJump.setBounds (0, 0, 0, 0);
 
@@ -452,24 +465,11 @@ void DeckComponent::updateGridEditorBounds()
     if (gridEditor == nullptr)
         return;
 
-    const auto deckAbsX = ! mirrored ? djdeck::layout::figmaNodedeck1::xPx
-                                     : djdeck::layout::figmaNodedeck2::xPx;
-    const auto deckAbsY = ! mirrored ? djdeck::layout::figmaNodedeck1::yPx
-                                     : djdeck::layout::figmaNodedeck2::yPx;
-
-    const auto edX = ! mirrored ? djdeck::layout::figmaNodegridEditor1::xPx
-                                : djdeck::layout::figmaNodegridEditor2::xPx;
-    const auto edY = ! mirrored ? djdeck::layout::figmaNodegridEditor1::yPx
-                                : djdeck::layout::figmaNodegridEditor2::yPx;
-    const auto edW = ! mirrored ? djdeck::layout::figmaNodegridEditor1::widthPx
-                                : djdeck::layout::figmaNodegridEditor2::widthPx;
-    const auto edH = ! mirrored ? djdeck::layout::figmaNodegridEditor1::heightPx
-                                : djdeck::layout::figmaNodegridEditor2::heightPx;
-
-    gridEditor->setBounds (static_cast<int> (edX - deckAbsX),
-                           static_cast<int> (edY - deckAbsY),
-                           static_cast<int> (edW),
-                           static_cast<int> (edH));
+    // Layout desktop: o editor cobre a Area de Controles do deck (abaixo do
+    // display 40 + mini 34). As coordenadas figma absolutas do layout velho
+    // posicionavam o painel (e o botao X de fechar) fora do deck novo.
+    gridEditor->setBounds (0, 74, getWidth(),
+                           juce::jmax (0, getHeight() - 74));
 }
 
 

@@ -272,10 +272,14 @@ void JogWheelComponent::paint (juce::Graphics& g)
             g.setColour (juce::Colour (0xFF1B1B1B));
             g.fillEllipse (cx - fillD / 2.0f, cy - fillD / 2.0f, fillD, fillD);
         }
-        // 3. Retangulo vermelho no anel, a 215°, estatico.
+        // 3. Retangulo vermelho no anel: base 215° (mock 08) + progresso da
+        //    faixa — acompanha a duracao (pedido do utilizador 2026-12-24).
         {
             g.saveState();
-            g.addTransform (juce::AffineTransform::rotation (215.0f * kDeg2Rad, cx, cy));
+            const float progDeg = static_cast<float> (getTrackProgressAngle () * 180.0
+                                                      / juce::MathConstants<double>::pi);
+            g.addTransform (juce::AffineTransform::rotation ((215.0f + progDeg) * kDeg2Rad,
+                                                             cx, cy));
             const float r = 72.5f * k;
             const float rectW = 18.75f * k;
             const float rectH = 5.0f * k;

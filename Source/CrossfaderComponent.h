@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_graphics/juce_graphics.h>
+#include "MockSliderLAF.h"
 
 //==============================================================================
 // Crossfader horizontal, entre os dois canais do mixer.
@@ -59,6 +60,9 @@ public:
 
 private:
     juce::Slider crossfader { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+
+    // Mock 10: rail fino 2px + cursor 8x18 no crossfader.
+    MockSliderLAF crossLaf { 8.0f, 18.0f, true };
 
     // Botoes de atribuicao ao crossfader.
     juce::TextButton assignOne { "1" };

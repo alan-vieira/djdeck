@@ -17,8 +17,9 @@
 
 namespace
 {
-    const juce::Rectangle<int> deck1Bounds { 0, 0, 671, 242 };
-    const juce::Rectangle<int> deck2Bounds { 781, 137, 671, 242 };
+    // Layout desktop novo: decks 673x274 na banda 232..506 (layout.json).
+    const juce::Rectangle<int> deck1Bounds { 0, 232, 673, 274 };
+    const juce::Rectangle<int> deck2Bounds { 767, 232, 673, 274 };
 }
 
 TEST_CASE("Slider de posicao tem area util no rodape do deck", "[ui][deck][geometry]")

@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "DeckPlayer.h"
 #include "KnobComponent.h"
+#include "MockSliderLAF.h"
 
 //==============================================================================
 // Canal do mixer (ChannelStrip).
@@ -81,6 +82,9 @@ private:
     // Fader de volume do canal. Range LINEAR 0-1: mantem a API de
     // DeckPlayer::setGain() sem conversao extra.
     juce::Slider volumeFader { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
+
+    // Mock 10: rail fino + cursor 11.33x6 no fader de volume.
+    MockSliderLAF volumeLaf { 11.33f, 6.0f, false };
 
     // O VU mudou de sitio no mock 10: a coluna central (14px) e' do
     // MixerComponent (vuA/vuB), nao do canal.

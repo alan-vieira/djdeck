@@ -153,7 +153,9 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
     juce::ignoreUnused (buttonsCol);
 
     // ---- identity: nº do deck (larg 15, topo) + capa 31x31 + ponto ----
-    const auto uiBold11 = juce::Font (juce::FontOptions ("Segoe UI", 11.0f, juce::Font::bold));
+    // Fontes aumentadas por elemento (pedido do utilizador 2026-12-25):
+    // titulo 12 bold; line2 10 plain (abaixo).
+    const auto uiBold11 = juce::Font (juce::FontOptions ("Segoe UI", 12.0f, juce::Font::bold));
     g.setColour (mock::textWhite);
     g.setFont (uiBold11);
     g.drawFittedText (juce::String (isDeck2 ? 2 : 1),
@@ -191,7 +193,7 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
                      + juce::String (tenths);
     };
 
-    const auto uiPlain9 = juce::Font (juce::FontOptions ("Segoe UI", 9.0f, juce::Font::plain));
+    const auto uiPlain9 = juce::Font (juce::FontOptions ("Segoe UI", 10.0f, juce::Font::plain));
     const auto bpmText = bpm > 0.0 ? juce::String (bpm, 2) : juce::String ("--.--");
     const auto keyText = trackKey.isEmpty() ? "--" : getKeyDisplayText ();
     const auto remText = formatTime (-remainingSeconds);

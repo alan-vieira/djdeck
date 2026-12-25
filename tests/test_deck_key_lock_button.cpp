@@ -48,10 +48,10 @@ namespace
         {
             formatManager.registerBasicFormats();
 
-            // O deck tem o tamanho REAL da app (o nó do Figma: 671x242). Um
-            // deck mais estreito atalhava a verificação geométrica: o botão
-            // vive a x=658 (absoluto no canvas) e sairia do deck.
-            deck.setSize (671, 242);
+            // O deck tem o tamanho REAL da app no layout desktop novo
+            // (673x274 na banda 232..506). Um deck mais estreito atalhava a
+            // verificação geométrica do cluster da zona.
+            deck.setSize (673, 274);
         }
     };
 }

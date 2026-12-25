@@ -180,16 +180,20 @@ TEST_CASE ("Jog desenha anel exterior, preenchimento e elipse interior (mock 08)
     CHECK (nearColour (img.getPixelAt (51, 51), juce::Colour (0xFF000000)));
 }
 
-TEST_CASE ("Retangulo vermelho estatico a 215° no anel (mock 08)", "[Jog][paint]")
+TEST_CASE ("Retângulo vermelho acompanha a duração (base 215°, mock 08)", "[Jog][paint]")
 {
-    // O rectangulo e' um marcador ESTATICO (decisao do plano, §9 Q7): a
-    // mesma cor em qualquer posicao da faixa.
-    const auto img = renderJog (0.25);
-    CHECK (nearColour (img.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
-
+    // Pedido do utilizador (2026-12-24): o rectangulo deixa de estatico e
+    // gira com o progresso da faixa (base 215° = posicao do mock 08).
     const auto imgTopo = renderJog (0.0);
     CHECK (nearColour (imgTopo.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
 
+    // Em 25% de progresso o rect roda 215 + 90 = 305° (horario a partir do
+    // topo): raio ~45.9 no bitmap de 102 -> (51 + r*sin305, 51 - r*cos305)
+    // = (13.4, 24.7).
+    const auto imgQuarto = renderJog (0.25);
+    CHECK (nearColour (imgQuarto.getPixelAt (13, 25), juce::Colour (0xFFD0453A)));
+    CHECK_FALSE (nearColour (imgQuarto.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
+
     // Nao invade a elipse interior (centro preto).
-    CHECK_FALSE (nearColour (img.getPixelAt (51, 51), juce::Colour (0xFFD0453A)));
+    CHECK_FALSE (nearColour (imgTopo.getPixelAt (51, 51), juce::Colour (0xFFD0453A)));
 }
