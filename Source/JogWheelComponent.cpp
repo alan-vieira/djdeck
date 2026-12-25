@@ -250,19 +250,18 @@ void JogWheelComponent::paint (juce::Graphics& g)
         const float jogY = cy - outerD / 2.0f;
         const float k = outerD / 161.0f;   // escala px reais -> bounds
 
-        // 1. Anel de fora + corte a girar com a levada.
+        // 1. Anel de fora + corte ESTATICO no topo (344->360, como o CSS
+        //    conic do sandbox). O corte nao gira com a levada: o resquicio
+        //    claro a girar dava o efeito de anel a girar em relacao ao BPM.
+        //    Quem gira/anda e' o retangulo vermelho do progresso (abaixo).
         g.setColour (juce::Colour (0xFFD5D5D6));
         g.fillEllipse (jogX, jogY, outerD, outerD);
         {
-            // getPlatterAngle() devolve RADIANOS; o wedge e' especificado em
-            // graus (344-360). Antes o radiano era somado aos graus e o
-            // anel de fora quasi nao girava.
-            const float rot = static_cast<float> (getPlatterAngle () * 180.0
-                                                  / juce::MathConstants<double>::pi);
             juce::Path wedge;
+            // 1.5deg de mais de cada lado: cobre o sliver de anti-aliasing
+            // do anel claro que aparecia como "resquicio" a atrapalhar o corte.
             wedge.addPieSegment (juce::Rectangle<float> (jogX, jogY, outerD, outerD),
-                                 (344.0f + rot) * kDeg2Rad,
-                                 (360.0f + rot) * kDeg2Rad, 0.0f);
+                                 342.5f * kDeg2Rad, 361.5f * kDeg2Rad, 0.0f);
             g.setColour (juce::Colour (0xFF1B1B1B));
             g.fillPath (wedge);
         }
@@ -272,13 +271,14 @@ void JogWheelComponent::paint (juce::Graphics& g)
             g.setColour (juce::Colour (0xFF1B1B1B));
             g.fillEllipse (cx - fillD / 2.0f, cy - fillD / 2.0f, fillD, fillD);
         }
-        // 3. Retangulo vermelho no anel: base 215° (mock 08) + progresso da
-        //    faixa — acompanha a duracao (pedido do utilizador 2026-12-24).
+        // 3. Retangulo vermelho no anel: COMECA NO TOPO (0°) e anda com o
+        //    progresso da faixa (pedido do utilizador 2026-12-25: "tem que
+        //    comecar de cima"); a base 215° do mock 08 era estatica.
         {
             g.saveState();
             const float progDeg = static_cast<float> (getTrackProgressAngle () * 180.0
                                                       / juce::MathConstants<double>::pi);
-            g.addTransform (juce::AffineTransform::rotation ((215.0f + progDeg) * kDeg2Rad,
+            g.addTransform (juce::AffineTransform::rotation (progDeg * kDeg2Rad,
                                                              cx, cy));
             const float r = 72.5f * k;
             const float rectW = 18.75f * k;

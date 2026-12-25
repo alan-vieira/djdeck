@@ -120,10 +120,11 @@ TEST_CASE ("Arco interno nao depende do BPM", "[Jog][rotation]")
 
 //==============================================================================
 // As camadas do jog (mock 08 / sandbox DeckZoneComponent), por pixel:
-//   1) anel de fora #D5D5D6 (com corte de 16° que gira - nao amostrado);
+//   1) anel de fora #D5D5D6 (com corte de 16° ESTATICO no topo);
 //   2) preenchimento #1B1B1B;
 //   3) elipse interior 137: preto com borda #8CACF2;
-//   4) retangulo vermelho #D0453A estatico a 215° no anel.
+//   4) retangulo vermelho #D0453A no anel: comeca no topo (0°) e anda com o
+//      progresso da faixa; o corte do anel (344->360) e' estatico.
 namespace
 {
     bool nearColour (const juce::Colour& actual, const juce::Colour& expected, int tol = 24)
@@ -180,19 +181,18 @@ TEST_CASE ("Jog desenha anel exterior, preenchimento e elipse interior (mock 08)
     CHECK (nearColour (img.getPixelAt (51, 51), juce::Colour (0xFF000000)));
 }
 
-TEST_CASE ("Retângulo vermelho acompanha a duração (base 215°, mock 08)", "[Jog][paint]")
+TEST_CASE ("Retângulo vermelho começa no topo e acompanha a duração", "[Jog][paint]")
 {
-    // Pedido do utilizador (2026-12-24): o rectangulo deixa de estatico e
-    // gira com o progresso da faixa (base 215° = posicao do mock 08).
+    // Pedido do utilizador (2026-12-25): o rectangulo comeca NO TOPO (0°)
+    // e anda com o progresso da faixa.
     const auto imgTopo = renderJog (0.0);
-    CHECK (nearColour (imgTopo.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
+    // Progresso 0%: no topo do anel (51, 5).
+    CHECK (nearColour (imgTopo.getPixelAt (51, 5), juce::Colour (0xFFD0453A)));
 
-    // Em 25% de progresso o rect roda 215 + 90 = 305° (horario a partir do
-    // topo): raio ~45.9 no bitmap de 102 -> (51 + r*sin305, 51 - r*cos305)
-    // = (13.4, 24.7).
+    // Progresso 25%: andou 90° e está na direita do anel (97, 51).
     const auto imgQuarto = renderJog (0.25);
-    CHECK (nearColour (imgQuarto.getPixelAt (13, 25), juce::Colour (0xFFD0453A)));
-    CHECK_FALSE (nearColour (imgQuarto.getPixelAt (25, 89), juce::Colour (0xFFD0453A)));
+    CHECK (nearColour (imgQuarto.getPixelAt (97, 51), juce::Colour (0xFFD0453A)));
+    CHECK_FALSE (nearColour (imgTopo.getPixelAt (97, 51), juce::Colour (0xFFD0453A)));
 
     // Nao invade a elipse interior (centro preto).
     CHECK_FALSE (nearColour (imgTopo.getPixelAt (51, 51), juce::Colour (0xFFD0453A)));
