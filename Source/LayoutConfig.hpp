@@ -64,7 +64,7 @@ namespace colours {
     inline const juce::Colour Background = juce::Colour(0xff0d0d12);
     inline const juce::Colour Panel = juce::Colour(0xff1A1A1A);
     inline const juce::Colour Panelraised = juce::Colour(0xff282828);
-    inline const juce::Colour Mixerbackground = juce::Colour(0xff0F0F14);
+    inline const juce::Colour Mixerbackground = juce::Colour(0xff121214);
     inline const juce::Colour Canvas = juce::Colour(0xff000000);
     inline const juce::Colour Separator = juce::Colour(0xff323232);
     // text

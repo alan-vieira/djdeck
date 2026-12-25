@@ -1,6 +1,7 @@
 #include "MixerComponent.h"
 #include "MixerLayout.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 
 //==============================================================================
 MixerComponent::MixerComponent (DeckPlayer* playerAToUse, DeckPlayer* playerBToUse)
@@ -49,10 +50,8 @@ void MixerComponent::sliderValueChanged (juce::Slider* slider)
 //==============================================================================
 void MixerComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (djdeck::layout::colours::Mixerbackground);
-
-    g.setColour (djdeck::layout::colours::Separator);
-    g.drawRect (getLocalBounds(), 1);
+    // Mock 10: fundo do mixer #121214, sem borda (o mock nao tem contorno).
+    g.fillAll (mock::mixerBackground);
 }
 
 //==============================================================================
