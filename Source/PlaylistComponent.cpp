@@ -1,3 +1,5 @@
+#include "MockColors.h"
+
 #include "PlaylistComponent.h"
 #include "LibraryPathFilter.h"
 #include "LibraryStore.h"
@@ -306,9 +308,9 @@ void PlaylistComponent::saveLibrary()
 //==============================================================================
 void PlaylistComponent::paint(juce::Graphics& g)
 {
-    // Fundo da area de faixas: #1A1A1A (mesmo do ".track-table" do
-    // prototipo HTML e do token "Panel" do layout.json).
-    g.fillAll(djdeck::layout::colours::Panel);
+    // Fase 9: fundo da area de faixas = appBackground do mock 11
+    // (#0e0f12), fonte unica MockColors.h.
+    g.fillAll(mock::appBackground);
 }
 
 void PlaylistComponent::resized()
@@ -340,12 +342,14 @@ int PlaylistComponent::getNumRows()
 void PlaylistComponent::paintRowBackground(juce::Graphics& g, int rowNumber, int /*width*/,
                                            int /*height*/, bool rowIsSelected)
 {
+    // Fase 9: linhas ao mock 11 — selecao trackRowSelected (#1e2a3a),
+    // zebrado appBackground/trackRowEven (#0e0f12 / #14151a).
     if (rowIsSelected)
-        g.fillAll(juce::Colours::darkblue);
+        g.fillAll(mock::trackRowSelected);
     else if (rowNumber % 2 == 1)
-        g.fillAll(juce::Colours::darkgrey);
+        g.fillAll(mock::trackRowEven);
     else
-        g.fillAll(juce::Colours::black);
+        g.fillAll(mock::appBackground);
 }
 
 void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId,

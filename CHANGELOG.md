@@ -7,6 +7,25 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Migracao do layout desktop (fases 1-6 e 8-9 do plano)
+
+- Topologia nova ligada em producao: bandas 232 (waveforms) | 274
+  (decks + mixer 94 fixo) | biblioteca flex (arvore 218 | tracklist);
+  janela auto-ajustavel ao ecran com piso 1024x640 (`--snapshot` para
+  verificacao off-screen).
+- Interior do deck: display 40 (mock 07: identidade + conteudo + botoes
+  BEAT SYNC/GRID/MASTER), mini waveform 34, zona 412|261 com troca de
+  zonas no deck 2 (sem espelho); CUE/PLAY circulares; Q do quantize
+  visivel; pads cinza do mock 08 com borda laranja em cue definido.
+- Mixer mock 10: colunas 40|14|40, VU de 2px com gradiente ao centro,
+  knobs 21 com labels, cursores finos (MockSliderLAF).
+- Browser mock 11: sidebar expandida com paleta do mock; tracklist com
+  zebrado e selecao ao mock.
+- Paleta centralizada em `Source/MockColors.h` (copiado do sandbox);
+  `layout.json` com mixerBackground #121214.
+- Gates: suite 400 casos / 227079 assercoes (Debug e Release); gate de
+  pixels multi-tamanho `tools/check_layout_snapshots.py`.
+
 ### Adicionado
 
 - **`Source/ResponsiveLayout.h` — o motor comum dos dois modos (etapa E1).**

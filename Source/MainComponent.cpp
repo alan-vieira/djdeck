@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "MockColors.h"
 #include "ResponsiveLayout.h"
 #include "SettingsDialog.h"
 #include "LayoutConfig.hpp"
@@ -890,7 +891,7 @@ void MainComponent::releaseResources()
 //==============================================================================
 void MainComponent::paint(juce::Graphics& g)
 {
-    g.fillAll(djdeck::layout::colours::Background);
+    g.fillAll(mock::appBackground);   // Fase 9: mock 11
 }
 
 void MainComponent::resized()

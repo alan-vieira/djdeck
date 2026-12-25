@@ -1,5 +1,6 @@
 #include "MiniWaveformComponent.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 
 //==============================================================================
 MiniWaveformComponent::MiniWaveformComponent (juce::AudioFormatManager& formatManagerToUse,
@@ -20,7 +21,7 @@ void MiniWaveformComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
 
-    g.fillAll (djdeck::layout::colours::Canvas);
+    g.fillAll (mock::miniwaveBackground);   // Fase 9: mock 11
 
     if (! fileLoaded)
     {

@@ -380,3 +380,31 @@ O `flexbox_juce/Source/Main.cpp` tem um modo `--snapshot <caminho.png> [--snapsh
 ---
 
 *Fim do guia. A migração do código é executada pelo utilizador; este documento é a especificação + mapa de integração + pitfalls para a fazer.*
+
+## Estado final da migracao (2026-12-25)
+
+Fases executadas e commitadas em `main` (djdeck):
+
+| Fase | Conteudo | Commit |
+|---|---|---|
+| 1 | fonte numerica layout.json -> codegen -> motor -> gate | f0b54ad |
+| 2 | bandas raiz em producao + snapshot off-screen | 24cf7cf, 2abacaf |
+| 3 | interior do deck (pilha 40/34/200, zonas 412:261) | f44d3df, a72b999, bfea86c |
+| 4 | Display 40 (mock 07) | c0b21f6 |
+| 5 | Mixer 94 (mock 10, VU central) | 771ff5b, d0fdc9b |
+| 6 | Browser (sidebar mock 11; tracklist colunas + zebrado) | 896f487 |
+| 7 | big waveforms 2x116 | CANCELADA por decisao do utilizador (waveforms mantem azul) |
+| 8 | janela auto-ajustavel + gate de pixels multi-tamanho | 80935ee |
+| 9 | paleta centralizada (MockColors.h) + docs | (este commit) |
+
+Notas operacional:
+
+- O snapshot off-screen (`--snapshot`) nao reflete fielmente o TreeView da
+  sidebar (wrapper/clip stale fora da janela real); a confirmacao visual e'
+  no desktop. O gate de pixels (`tools/check_layout_snapshots.py`) gateia o
+  que o snapshot pinta de facto (mixer distinto, knobs presentes, sidebar
+  #131419).
+- Paleta completa da tracklist (linhas do mock) exige renderer proprio do
+  Table; o zebrado/selecao atuais usam MockColors. Opcional.
+- O botao "Adicionar faixa" flutua no rodape da tabela (nao existe no
+  sandbox); mantido por funcionalidade (importar faixas).
