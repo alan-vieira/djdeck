@@ -120,11 +120,12 @@ TEST_CASE ("Arco interno nao depende do BPM", "[Jog][rotation]")
 
 //==============================================================================
 // As camadas do jog (mock 08 / sandbox DeckZoneComponent), por pixel:
-//   1) anel de fora #D5D5D6 (com corte de 16° ESTATICO no topo);
+//   1) anel de fora #D5D5D6 (corte de 16° a girar com a levada, com folga
+//      anti-aliasing — o corte nao e' amostrado por pixel);
 //   2) preenchimento #1B1B1B;
 //   3) elipse interior 137: preto com borda #8CACF2;
 //   4) retangulo vermelho #D0453A no anel: comeca no topo (0°) e anda com o
-//      progresso da faixa; o corte do anel (344->360) e' estatico.
+//      progresso da faixa; o corte do anel gira com a levada.
 namespace
 {
     bool nearColour (const juce::Colour& actual, const juce::Colour& expected, int tol = 24)

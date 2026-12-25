@@ -250,18 +250,21 @@ void JogWheelComponent::paint (juce::Graphics& g)
         const float jogY = cy - outerD / 2.0f;
         const float k = outerD / 161.0f;   // escala px reais -> bounds
 
-        // 1. Anel de fora + corte ESTATICO no topo (344->360, como o CSS
-        //    conic do sandbox). O corte nao gira com a levada: o resquicio
-        //    claro a girar dava o efeito de anel a girar em relacao ao BPM.
-        //    Quem gira/anda e' o retangulo vermelho do progresso (abaixo).
+        // 1. Anel de fora + corte a girar com a levada (342.5->361.5 + rot).
+        //    O corte GIRA com o platter (pedido do utilizador 2026-12-25);
+        //    os 1.5deg de folga em cada lado cobrem o sliver de anti-aliasing
+        //    do anel claro que aparecia como "resquicio" a atrapalhar o corte.
         g.setColour (juce::Colour (0xFFD5D5D6));
         g.fillEllipse (jogX, jogY, outerD, outerD);
         {
+            // getPlatterAngle() devolve RADIANOS; o wedge e' especificado em
+            // graus — converter antes de somar a rotacao.
+            const float rot = static_cast<float> (getPlatterAngle () * 180.0
+                                                  / juce::MathConstants<double>::pi);
             juce::Path wedge;
-            // 1.5deg de mais de cada lado: cobre o sliver de anti-aliasing
-            // do anel claro que aparecia como "resquicio" a atrapalhar o corte.
             wedge.addPieSegment (juce::Rectangle<float> (jogX, jogY, outerD, outerD),
-                                 342.5f * kDeg2Rad, 361.5f * kDeg2Rad, 0.0f);
+                                 (342.5f + rot) * kDeg2Rad,
+                                 (361.5f + rot) * kDeg2Rad, 0.0f);
             g.setColour (juce::Colour (0xFF1B1B1B));
             g.fillPath (wedge);
         }
