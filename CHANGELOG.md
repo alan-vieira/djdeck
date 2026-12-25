@@ -7,6 +7,8 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
 ### Migracao do layout desktop (fases 1-6 e 8-9 do plano)
 
 - Topologia nova ligada em producao: bandas 232 (waveforms) | 274
@@ -1800,6 +1802,8 @@ Bugs que impediam a aplicação de compilar ou de funcionar corretamente:
 - A playlist não é persistida entre execuções.
 - Não há crossfader, equalização nem hotcues (adicionados na v0.3.0).
 
+[0.10.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.10.0
+[0.9.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.9.0
 [0.8.1]: https://github.com/alan-vieira/djdeck/releases/tag/v0.8.1
 [0.8.0]: https://github.com/alan-vieira/djdeck/releases/tag/v0.8.0
 [0.7.15]: https://github.com/alan-vieira/djdeck/releases/tag/v0.7.15

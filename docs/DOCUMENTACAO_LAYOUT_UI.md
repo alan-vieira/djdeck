@@ -5,7 +5,8 @@ Rekordbox e para a construção dos componentes que ainda não existem. Big
 waveform, mixer, jog wheel, knobs, VU meter e biblioteca em árvore já estão
 implementados; as lacunas restantes são indicadas nas seções de estado atual.
 
-> **Status:** referência técnica da release `v0.7.1`. As seções "Estado atual"
+> **Status:** referência técnica da release `v0.10.0` (layout desktop novo: geometria
+> em `Source/layout.json`, paleta em `Source/MockColors.h`). As seções "Estado atual"
 > descrevem o código existente em `Source/` e a fonte de verdade da UI é
 > `Source/layout.json`. As seções "Especificação" descrevem o alvo. Onde os
 > dois divergem, a divergência está explícita.

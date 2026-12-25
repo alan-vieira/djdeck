@@ -68,10 +68,13 @@ def check_one (path: Path):
             fails.append (f"{path.name}: sidebar em (100,{lib_y + 60}) = {sidebar_px}, "
                           f"esperado {SIDEBAR_BG}")
 
-        track_px = rgb.getpixel ((218 + 300, lib_y + 60))
-        if close (track_px, SIDEBAR_BG):
-            fails.append (f"{path.name}: tracklist em (518,{lib_y + 60}) = {track_px} "
-                          "(igual ao sidebar; regioes distintas esperadas)")
+        # As linhas do tracklist (#14151a) sao PROPOSITALMENTE quase iguais
+        # ao sidebar (#131419); o que distingue as regioes e' o header da
+        # tabela (default do JUCE Table, #282828), claro diferente dos dois.
+        track_px = rgb.getpixel ((218 + 300, lib_y + 8))
+        if not close (track_px, (0x28, 0x28, 0x28), 3):
+            fails.append (f"{path.name}: header da tracklist em (518,{lib_y + 8}) = {track_px}, "
+                          "esperado #282828 (default do Table)")
 
     return fails
 

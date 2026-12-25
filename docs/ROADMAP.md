@@ -65,6 +65,12 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 ## Geral
 
 - [x] **Esquema de cores e gráficos de UI customizados** — `RekordboxColours` + `RekordboxLookAndFeel` implementados, paleta medida no Rekordbox.
+- [x] **Migracao do layout desktop (fases 1-6 e 8-9)** — topologia nova
+  em producao (bandas 232|274|flex, mixer 94, arvore 218), interior do
+  deck refeito (display 40, zonas 412|261, deck 2 troca zonas), mocks
+  07/08/10/11 aplicados, janela auto-ajustavel e gate de pixels
+  multi-tamanho. Ver [GUIA_MIGRACAO_LAYOUT_DESKTOP.md](GUIA_MIGRACAO_LAYOUT_DESKTOP.md).
+  Entrega na v0.10.0.
 - [x] **Layout centralizado em `Source/layout.json`** — geometria, cores, tipografia e regras de espelhamento são geradas para `Source/LayoutConfig.hpp` durante o build por `tools/layout_codegen.py`.
 - [ ] **Fonte customizada** (open source) — hoje usa a fonte padrão do sistema.
 - [x] **Key Lock / Master Tempo + lógica de interpolação** — entregue na v0.7.8
