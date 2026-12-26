@@ -90,7 +90,9 @@ void LibraryTreeModel::paintItem (juce::Graphics& g, int width, int height)
 
     // Texto do no. Nos inertes (Devices/Histories/Recordings) ficam com
     // texto apagado: e um estado visual, nao um "clicar e nada acontece".
-    g.setFont (juce::Font (juce::FontOptions (13.0f)));
+    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
+                                              static_cast<float> (djdeck::layout::typography::libraryRowSizePx),
+                                              juce::Font::plain)));
     auto textColour = isSelected() ? djdeck::layout::colours::Primary
                                    : djdeck::layout::colours::Secondary;
     if (! isSelectable())

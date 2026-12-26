@@ -7,6 +7,24 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Alterado
+
+- **Tipografia unificada nos tamanhos da spec** (decisao do utilizador
+  2026-12-26, auditoria de layout contra ESPACOS_E_MODULOS_LAYOUT_DJ.md):
+  familias Segoe UI (texto) + Consolas (numeros tabulares), ambas de
+  sistema — o token `fontFamily` saiu de "Inter" (nao embutida, caia em
+  fallback silencioso). Jog: BPM 15→24 bold + pitch 9→14 mono, stack
+  centrado na elipse de 137 px. Display: numero/titulo 12→16 bold,
+  artista 10→13, BPM 10→16 mono bold, tempos 10→11 mono (bloco de 2
+  linhas de 37→38 px; sobrepoe o 12/10 pedido em 25/12). Browser:
+  linhas/arvore 13→14. Botoes do LAF unificados em Segoe UI. Tokens em
+  `layout.json` (typography + components.jogWheel) com `monoFontFamily`
+  novo; `layout_codegen.py` emite-o; o DeckHeader deixou de ter fontes
+  hard-coded (consome os tokens).
+- **Gate novo**: `tests/test_typography_contract.cpp` pina as decisoes
+  no header gerado E confere layout.json ↔ LayoutConfig.hpp (apanha
+  "editou o JSON mas nao regenerou").
+
 ## [0.10.0] - 2026-12-25
 
 ### Migracao do layout desktop (fases 1-6 e 8-9 do plano)

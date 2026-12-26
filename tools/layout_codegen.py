@@ -172,6 +172,8 @@ def generate_header(spec):
     tf = spec["typography"]
     if "fontFamily" in tf:
         out.append(f'    inline const char* fontFamily = "{tf["fontFamily"]}";')
+    if "monoFontFamily" in tf:
+        out.append(f'    inline const char* monoFontFamily = "{tf["monoFontFamily"]}";')
     for role, spec_role in tf["roles"].items():
         out.append(f"    constexpr int {role}SizePx = {spec_role['sizePx']};")
         out.append(f"    constexpr int {role}Weight  = {weight_to_juce(spec_role['weight'])};")

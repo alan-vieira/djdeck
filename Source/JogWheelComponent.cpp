@@ -306,7 +306,14 @@ void JogWheelComponent::paint (juce::Graphics& g)
         }
     }
 
-    // ---- BPM no centro: 58.49 x 20.42 px, Inter Bold 15 (nao gira com o disco) ----
+    // ---- BPM no centro: 88 x 30 px, Segoe UI Bold 24 (nao gira com o disco) ----
+    // Stack BPM+pitch centrado verticalmente na elipse de dentro (137 px):
+    // topo = centre.y - (bpmH + gap + pitchH) / 2.
+    constexpr float kCentreGap = 4.0f;
+    const float centreStackTop = centre.y
+        - (djdeck::layout::jogWheel::bpm::heightPx + kCentreGap
+           + djdeck::layout::jogWheel::pitch::heightPx) * 0.5f;
+
     g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
                                               static_cast<float> (djdeck::layout::jogWheel::bpm::sizePx),
                                               djdeck::layout::jogWheel::bpm::weight)));
@@ -315,13 +322,13 @@ void JogWheelComponent::paint (juce::Graphics& g)
     const auto bpmText = bpm > 0.0 ? juce::String (getEffectiveBpm(), 2) : juce::String ("--.--");
     const auto bpmArea = juce::Rectangle<float> (
         centre.x - djdeck::layout::jogWheel::bpm::widthPx * 0.5f,
-        centre.y - djdeck::layout::jogWheel::bpm::heightPx * 0.5f - 4.0f,
+        centreStackTop,
         djdeck::layout::jogWheel::bpm::widthPx, djdeck::layout::jogWheel::bpm::heightPx);
     g.drawText (bpmText, juce::Rectangle<int> ((int) bpmArea.getX(), (int) bpmArea.getY(),
                                                (int) bpmArea.getWidth(), (int) bpmArea.getHeight()),
                 juce::Justification::centred, true);
 
-    // ---- Variacao de pitch em relacao ao BPM: 52 x 11 px, Inter Medium 9 ----
+    // ---- Variacao de pitch em relacao ao BPM: 64 x 18 px, Consolas 14 ----
     const auto isUp = pitchPercent > 0.001f;
     const auto isDown = pitchPercent < -0.001f;
 
@@ -330,7 +337,7 @@ void JogWheelComponent::paint (juce::Graphics& g)
                                             : djdeck::layout::colours::Secondary);
 
     g.setColour (pitchColour);
-    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
+    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::monoFontFamily,
                                               static_cast<float> (djdeck::layout::jogWheel::pitch::sizePx),
                                               djdeck::layout::jogWheel::pitch::weight)));
 
@@ -341,7 +348,7 @@ void JogWheelComponent::paint (juce::Graphics& g)
 
     const auto pitchArea = juce::Rectangle<float> (
         centre.x - djdeck::layout::jogWheel::pitch::widthPx * 0.5f,
-        centre.y + djdeck::layout::jogWheel::bpm::heightPx * 0.5f - 2.0f,
+        centreStackTop + djdeck::layout::jogWheel::bpm::heightPx + kCentreGap,
         djdeck::layout::jogWheel::pitch::widthPx, djdeck::layout::jogWheel::pitch::heightPx);
     g.drawText (percentText, juce::Rectangle<int> ((int) pitchArea.getX(), (int) pitchArea.getY(),
                                                    (int) pitchArea.getWidth(), (int) pitchArea.getHeight()),

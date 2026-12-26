@@ -432,12 +432,14 @@ void RekordboxLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& 
 //==============================================================================
 juce::Font RekordboxLookAndFeel::getTextButtonFont (juce::TextButton& button, int buttonHeight)
 {
-    // Botao CUE do deck: Inter Bold 10 px (medida do Figma: texto 21 x 12 px).
+    // Botao CUE do deck: Segoe UI Bold 10 px (medida do Figma: texto 21 x 12 px).
     if (button.getName() == "deckCue")
-        return juce::Font (juce::FontOptions ("Inter", 10.0f, juce::Font::bold));
+        return juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily, 10.0f, juce::Font::bold));
 
-    return juce::Font (juce::FontOptions (juce::jmin (13.0f,
-                                                       static_cast<float> (buttonHeight) * 0.5f)));
+    return juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
+                                          juce::jmin (13.0f,
+                                                      static_cast<float> (buttonHeight) * 0.5f),
+                                          juce::Font::plain));
 }
 
 //==============================================================================

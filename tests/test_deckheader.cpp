@@ -12,7 +12,7 @@
 //
 // Geometria: linha [identity 53 fixo | content flex | buttons 96 fixo];
 // fundo mock::displayBackground + separador de 1px em baixo; capa 31x31 com
-// ponto; titulo bold 11 + line2 [artista] sp(1) [bpm tom] sp(1) [timer]
+// ponto; titulo 16 bold + line2 [artista 13] sp [bpm 16 mono tom] sp [tempos 11 mono]
 // sp(0.7); coluna de botoes com BEAT SYNC (cima) e GRID + MASTER (baixo).
 //
 // Os casos antigamente ancorados nas coordenadas figmaNode* do layout velho
@@ -95,11 +95,11 @@ TEST_CASE ("Display mock 07: content (titulo + line2) sobre o fundo do display",
 {
     const auto img = renderHeader (1);
 
-    // Bloco de 2 linhas centrado: (40-37)/2 = 1; titulo em y 1..19, line2
-    // em y 20..37, a partir de x=53 (identity fixa).
-    CHECK (hasContentOver (img, { 53, 1, kDeckWidth - 53 - 96, 19 },
+    // Bloco de 2 linhas centrado: (40-38)/2 = 1; titulo em y 1..20, line2
+    // em y 21..38, a partir de x=53 (identity fixa).
+    CHECK (hasContentOver (img, { 53, 1, kDeckWidth - 53 - 96, 20 },
                            mock::displayBackground));
-    CHECK (hasContentOver (img, { 53, 20, kDeckWidth - 53 - 96, 18 },
+    CHECK (hasContentOver (img, { 53, 21, kDeckWidth - 53 - 96, 18 },
                            mock::displayBackground));
 }
 

@@ -115,26 +115,27 @@ namespace colours {
 
 // Tipografia (px)
 namespace typography {
-    inline const char* fontFamily = "Inter";
-    constexpr int deckNumberSizePx = 14;
+    inline const char* fontFamily = "Segoe UI";
+    inline const char* monoFontFamily = "Consolas";
+    constexpr int deckNumberSizePx = 16;
     constexpr int deckNumberWeight  = juce::Font::bold;
-    constexpr int titleSizePx = 15;
+    constexpr int titleSizePx = 16;
     constexpr int titleWeight  = juce::Font::bold;
-    constexpr int artistSizePx = 11;
+    constexpr int artistSizePx = 13;
     constexpr int artistWeight  = juce::Font::plain;
-    constexpr int bpmSizePx = 11;
-    constexpr int bpmWeight  = juce::Font::plain;
-    constexpr int timeSizePx = 14;
-    constexpr int timeWeight  = juce::Font::bold;
-    constexpr int jogBpmSizePx = 15;
+    constexpr int bpmSizePx = 16;
+    constexpr int bpmWeight  = juce::Font::bold;
+    constexpr int timeSizePx = 11;
+    constexpr int timeWeight  = juce::Font::plain;
+    constexpr int jogBpmSizePx = 24;
     constexpr int jogBpmWeight  = juce::Font::bold;
-    constexpr int jogPitchSizePx = 9;
+    constexpr int jogPitchSizePx = 14;
     constexpr int jogPitchWeight  = juce::Font::plain;
     constexpr int bigWaveformLabelSizePx = 11;
     constexpr int bigWaveformLabelWeight  = juce::Font::bold;
     constexpr int libraryHeaderSizePx = 11;
     constexpr int libraryHeaderWeight  = juce::Font::bold;
-    constexpr int libraryRowSizePx = 11;
+    constexpr int libraryRowSizePx = 14;
     constexpr int libraryRowWeight  = juce::Font::plain;
 }
 
@@ -219,15 +220,15 @@ namespace jogWheel {
     constexpr int innerCirclePx = 88;
     constexpr int centerCirclePx = 64;
     namespace bpm {
-        constexpr float widthPx  = 58.49f;
-        constexpr float heightPx = 20.42f;
-        constexpr int   sizePx   = 15;
+        constexpr float widthPx  = 88.0f;
+        constexpr float heightPx = 30.0f;
+        constexpr int   sizePx   = 24;
         constexpr int   weight   = juce::Font::bold;
     }
     namespace pitch {
-        constexpr float widthPx  = 52.0f;
-        constexpr float heightPx = 11.0f;
-        constexpr int   sizePx   = 9;
+        constexpr float widthPx  = 64.0f;
+        constexpr float heightPx = 18.0f;
+        constexpr int   sizePx   = 14;
         constexpr int   weight   = juce::Font::plain;
     }
 }

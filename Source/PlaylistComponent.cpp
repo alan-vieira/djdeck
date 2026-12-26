@@ -361,7 +361,9 @@ void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId
 
     const auto& song = *songPtr;
 
-    g.setFont (juce::Font (juce::FontOptions (13.0f)));
+    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
+                                              static_cast<float> (djdeck::layout::typography::libraryRowSizePx),
+                                              juce::Font::plain)));
     g.setColour (djdeck::layout::colours::Primary);
 
     switch (columnId)

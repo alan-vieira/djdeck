@@ -814,34 +814,35 @@
     ]
   },
   "typography": {
-    "fontFamily": "Inter",
+    "fontFamily": "Segoe UI",
+    "monoFontFamily": "Consolas",
     "roles": {
       "deckNumber": {
-        "sizePx": 14,
+        "sizePx": 16,
         "weight": "bold"
       },
       "title": {
-        "sizePx": 15,
+        "sizePx": 16,
         "weight": "bold"
       },
       "artist": {
-        "sizePx": 11,
+        "sizePx": 13,
         "weight": "regular"
       },
       "bpm": {
+        "sizePx": 16,
+        "weight": "bold"
+      },
+      "time": {
         "sizePx": 11,
         "weight": "regular"
       },
-      "time": {
-        "sizePx": 14,
-        "weight": "bold"
-      },
       "jogBpm": {
-        "sizePx": 15,
+        "sizePx": 24,
         "weight": "bold"
       },
       "jogPitch": {
-        "sizePx": 9,
+        "sizePx": 14,
         "weight": "regular"
       },
       "bigWaveformLabel": {
@@ -853,7 +854,7 @@
         "weight": "bold"
       },
       "libraryRow": {
-        "sizePx": 11,
+        "sizePx": 14,
         "weight": "regular"
       }
     }
@@ -1067,15 +1068,15 @@
       "innerCirclePx": 88,
       "centerCirclePx": 64,
       "bpm": {
-        "widthPx": 58.49,
-        "heightPx": 20.42,
-        "sizePx": 15,
+        "widthPx": 88.0,
+        "heightPx": 30.0,
+        "sizePx": 24,
         "weight": "bold"
       },
       "pitch": {
-        "widthPx": 52,
-        "heightPx": 11,
-        "sizePx": 9,
+        "widthPx": 64.0,
+        "heightPx": 18.0,
+        "sizePx": 14,
         "weight": "regular"
       },
       "modes": [

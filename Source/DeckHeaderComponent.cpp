@@ -153,13 +153,17 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
     juce::ignoreUnused (buttonsCol);
 
     // ---- identity: nº do deck (larg 15, topo) + capa 31x31 + ponto ----
-    // Fontes aumentadas por elemento (pedido do utilizador 2026-12-25):
-    // titulo 12 bold; line2 10 plain (abaixo).
-    const auto uiBold11 = juce::Font (juce::FontOptions ("Segoe UI", 12.0f, juce::Font::bold));
+    // Tamanhos da spec (decisao do utilizador 2026-12-26): numero e titulo
+    // 16 bold; artista 13; BPM 16 mono bold; tempos 11 mono. Familias dos
+    // tokens: Segoe UI (texto) + Consolas (numeros).
+    namespace ty = djdeck::layout::typography;
+    const auto numberFont = juce::Font (juce::FontOptions (ty::fontFamily,
+                                                           static_cast<float> (ty::deckNumberSizePx),
+                                                           ty::deckNumberWeight));
     g.setColour (mock::textWhite);
-    g.setFont (uiBold11);
+    g.setFont (numberFont);
     g.drawFittedText (juce::String (isDeck2 ? 2 : 1),
-                      juce::Rectangle<int> (0, 3, 15, 14),
+                      juce::Rectangle<int> (0, 2, 15, 18),
                       juce::Justification::centred, 1);
 
     const auto coverY = (area.getHeight() - 31) / 2;
@@ -168,13 +172,17 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
     g.setColour (mock::coverDot);
     g.fillEllipse (25.0f, static_cast<float> (coverY) + 10.0f, 11.0f, 11.0f);
 
-    // ---- content: titulo (line1 bold 11) + line2 com respiros 1:1:0.7 ----
-    const auto blockY = (area.getHeight() - 37) / 2;
+    // ---- content: titulo (16 bold) + line2 com respiros 1:1:0.7 ----
+    constexpr int kTitleH = 20, kLine2H = 18;
+    const auto blockY = (area.getHeight() - (kTitleH + kLine2H)) / 2;
+    const auto titleFont = juce::Font (juce::FontOptions (ty::fontFamily,
+                                                          static_cast<float> (ty::titleSizePx),
+                                                          ty::titleWeight));
     g.setColour (mock::textWhite);
-    g.setFont (uiBold11);
+    g.setFont (titleFont);
     g.drawFittedText (trackTitle,
                       juce::Rectangle<int> (content.getX(), blockY,
-                                            content.getWidth(), 19),
+                                            content.getWidth(), kTitleH),
                       juce::Justification::left, 1);
 
     const auto formatTime = [] (double seconds)
@@ -193,38 +201,49 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
                      + juce::String (tenths);
     };
 
-    const auto uiPlain9 = juce::Font (juce::FontOptions ("Segoe UI", 10.0f, juce::Font::plain));
+    const auto artistFont = juce::Font (juce::FontOptions (ty::fontFamily,
+                                                           static_cast<float> (ty::artistSizePx),
+                                                           ty::artistWeight));
+    const auto bpmFont = juce::Font (juce::FontOptions (ty::monoFontFamily,
+                                                        static_cast<float> (ty::bpmSizePx),
+                                                        ty::bpmWeight));
+    const auto keyFont = artistFont;   // key como o artista ate haver badge
+    const auto timeFont = juce::Font (juce::FontOptions (ty::monoFontFamily,
+                                                         static_cast<float> (ty::timeSizePx),
+                                                         ty::timeWeight));
     const auto bpmText = bpm > 0.0 ? juce::String (bpm, 2) : juce::String ("--.--");
     const auto keyText = trackKey.isEmpty() ? "--" : getKeyDisplayText ();
     const auto remText = formatTime (-remainingSeconds);
     const auto elText = formatTime (elapsedSeconds);
 
-    g.setFont (uiPlain9);
     constexpr float kGap = 10.0f;   // gap interno dos grupos (mock 07)
-    const float wArtist = juce::GlyphArrangement::getStringWidth (uiPlain9, trackArtist);
-    const float wBpm = juce::GlyphArrangement::getStringWidth (uiPlain9, bpmText);
-    const float wKey = juce::GlyphArrangement::getStringWidth (uiPlain9, keyText);
-    const float wRem = juce::GlyphArrangement::getStringWidth (uiPlain9, remText);
-    const float wEl = juce::GlyphArrangement::getStringWidth (uiPlain9, elText);
+    const float wArtist = juce::GlyphArrangement::getStringWidth (artistFont, trackArtist);
+    const float wBpm = juce::GlyphArrangement::getStringWidth (bpmFont, bpmText);
+    const float wKey = juce::GlyphArrangement::getStringWidth (keyFont, keyText);
+    const float wRem = juce::GlyphArrangement::getStringWidth (timeFont, remText);
+    const float wEl = juce::GlyphArrangement::getStringWidth (timeFont, elText);
 
     const float fixed = wArtist + kGap + wBpm + wKey + kGap + wRem + wEl;
     const float freeSpace = juce::jmax (0.0f, static_cast<float> (content.getWidth()) - fixed);
     const float sp1 = freeSpace / 2.7f;   // respiros 1 : 1 : 0.7
 
     float x = static_cast<float> (content.getX());
-    const auto line2Y = blockY + 19;
-    const auto line2H = 18;
+    const auto line2Y = blockY + kTitleH;
+    const auto line2H = kLine2H;
 
+    g.setFont (artistFont);
     g.setColour (mock::textGray);
     g.drawFittedText (trackArtist,
                       { static_cast<int> (x), line2Y, static_cast<int> (wArtist) + 2, line2H },
                       juce::Justification::left, 1);
     x += wArtist + sp1;
 
+    g.setFont (bpmFont);
     g.drawFittedText (bpmText,
                       { static_cast<int> (x), line2Y, static_cast<int> (wBpm) + 2, line2H },
                       juce::Justification::left, 1);
     x += wBpm + kGap;
+    g.setFont (keyFont);
     g.drawFittedText (keyText,
                       { static_cast<int> (x), line2Y, static_cast<int> (wKey) + 2, line2H },
                       juce::Justification::left, 1);
@@ -233,6 +252,7 @@ void DeckHeaderComponent::paint (juce::Graphics& g)
     // Regressiva em Cue quando restam <= 10s (funcionalidade do djdeck
     // preservada dentro da paleta do mock). Sem faixa carregada (duration
     // 0) a regressiva e cinzento, nao vermelho.
+    g.setFont (timeFont);
     g.setColour (durationSeconds > 0.0 && remainingSeconds <= 10.0
                      ? mock::jogRed : mock::textGray);
     g.drawFittedText (remText,
@@ -271,12 +291,12 @@ void DeckHeaderComponent::resized()
     // Areas legadas do content (mantem o bloco de 2 linhas para os testes
     // que leem titulo/line2); a pintura nova calcula os grupos em paint().
     const auto contentW = bounds.getWidth() - 53 - 96;
-    const auto blockY = (bounds.getHeight() - 37) / 2;
-    titleArea = juce::Rectangle<int> (53, blockY, contentW, 19);
-    artistArea = juce::Rectangle<int> (53, blockY + 19, contentW, 18);
+    const auto blockY = (bounds.getHeight() - 38) / 2;
+    titleArea = juce::Rectangle<int> (53, blockY, contentW, 20);
+    artistArea = juce::Rectangle<int> (53, blockY + 20, contentW, 18);
     bpmArea = artistArea;
     tomArea = artistArea;
     timerArea = artistArea;
-    deckNumberArea = juce::Rectangle<int> (0, 3, 15, 14);
+    deckNumberArea = juce::Rectangle<int> (0, 2, 15, 18);
     artworkArea = juce::Rectangle<int> (15, (bounds.getHeight() - 31) / 2, 31, 31);
 }
