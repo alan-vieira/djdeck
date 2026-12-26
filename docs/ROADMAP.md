@@ -10,7 +10,7 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 > **Entregue na v0.7.0: navegação da biblioteca.** Árvore com `Biblioteca` / `Playlists` / `Explorer`, quatro modos de visão (`all`, `playlist`, `playlistFolderUnion`, `path`), schema SQLite v3, CRUD virtual de pastas e playlists, arrastar a seleção inteira faixa→playlist e menu de contexto na linha. Ver o plano em `docs/superpowers/plans/2026-11-30_biblioteca-navegacao-plano.md`.
 
-> **Release atual:** `v0.9.0` — **com o SYNC ligado, as duas grades já encaixam, e o escravo deixa de ajustar sem parar.** A grande waveform desenhava a onda e a grade em **tempo de ficheiro**, e o pitch só agia no motor: com pitch a zero as grades coincidiam por acidente e com o sync ligado os marcadores do escravo ficavam ao ritmo do BPM nativo — medido no sintético, **46 px de desfasamento ao fim de 30 s**. A janela visível passou a ser musical e a taxa do motor multiplica a janela de ficheiro, aplicada à onda e à grade no mesmo eixo: duas grades coincidem se e só se os BPMs efectivos coincidirem, que é exactamente o que o sync escreve — sem seek nem offset a alinhar. Além disso, a biblioteca ganha o **CRUD completo de playlists** (remover uma faixa de qualquer vista, mover uma playlist entre pastas, e a análise deixa de escrever por cima da tag do ficheiro), o detector deixa de gravar **sub-batidas** que não existem no áudio, e o servo de fase deixa de perseguir o ruído da rede de 20 ms dos marcadores.
+> **Release atual:** `v0.10.0` — **o layout desktop novo é o produto**: bandas 232 (waveforms azuis) | 274 (decks + mixer 94 fixo) | biblioteca flex (árvore 218 | tracklist); interior do deck com display 40 + mini waveform 34 + zona 412|261 (deck 2 troca as zonas, sem espelho); CUE/PLAY circulares, Q do quantize visível, pads cinza A-H, jog com corte a girar e retângulo vermelho a começar no topo; mixer mock 10 com VU central e knob FILTRO por canal; browser mock 11 com sidebar expandida; janela auto-ajustável com piso 1024×640 e gate de pixels multi-tamanho. Paleta centralizada em `MockColors.h`. Ver [CHANGELOG](CHANGELOG.md) §[0.10.0].
 >
 > **Release anterior:** `v0.8.1` — **o BPM do jog não era o BPM da tabela.** A mesma faixa tinha dois números persistidos em colunas diferentes (`analysis_results.bpm` e `active_grid.bpm`), e `applyBeatGrid` sobrescrevia a exibição com o da grade depois de o caminho de carga publicar o persistido. Medido em 17 faixas: **7 divergiam**, todas com grade activa `userEdited`. Agora o jog e o cabeçalho mostram o **persistido**, escalado temporariamente pelo pitch, e a grade fica com os marcadores (beat jump e fase do sync).
 >
@@ -22,7 +22,7 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 >
 > **Release anterior:** `v0.7.13` — terceiro bloco de hotfixes da auditoria: MASTER e CUE ligados, dados da playlist (M5/M6/M8), integridade das tags e thread-safety do ganho (M13).
 >
-> **Release anterior:** `v0.7.2` — segundo bloco de hotfixes da auditoria: cancelamento de análise (A4), cache por conteúdo (A5), ganho inicial do crossfader (M12) e testes sem SKIP ambiental (M16). A documentação passa a declarar que o filtro LP/HP não está exposto na UI (A3).
+> **Release anterior:** `v0.7.2` — segundo bloco de hotfixes da auditoria: cancelamento de análise (A4), cache por conteúdo (A5), ganho inicial do crossfader (M12) e testes sem SKIP ambiental (M16). O filtro LP/HP foi deixado para ser exposto na UI em versão posterior (achado A3).
 >
 > **Release anterior:** `v0.7.1` — hotfixes de integridade resultantes da auditoria de código de 2026-11-30: a biblioteca não é mais apagada quando a leitura inicial do banco falha (A1), o EQ não compartilha estado entre os canais esquerdo e direito (A2) e o projeto volta a configurar e compilar com `-DDJDECK_ENABLE_TESTS=OFF` (A6).
 >
@@ -121,10 +121,7 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 ## Mixer
 
-- [ ] **Filtro (controle de UI)** — o estágio passa-baixa/passa-alta existe no
-  `DeckPlayer` (`setFilterAmount`), mas o layout Figma do mixer só prevê
-  TRIM/HIGH/MID/LOW e não sobra espaço para um quinto knob por canal.
-  **Não exposto na UI** — ver `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`, achado A3.
+- [x] **Filtro (controle de UI)** — knob bipolar `FILTER` por canal no mixer, ligado a `DeckPlayer::setFilterAmount`. O estágio passa-baixa/passa-alta existia no motor desde a auditoria (achado A3) e agora está exposto na UI (mock 10).
 - [x] **Equalizador de 3 bandas** (low / mid / high).
 - [x] **Controle de crossfade** entre os decks.
 - [x] **Gain por player** — o ganho já existe por deck (slider de 0.0 a 1.0); o balanceamento de crossfade entre eles está implementado via `MixerComponent`.
@@ -451,7 +448,7 @@ evita re-inferência de análise válida após reabrir o app.
 
 - [x] A1 — `replaceTracks(allowRemovals)` só executa o `DELETE` quando a leitura inicial da biblioteca completou; `loadTracks(out)` reporta a falha explicitamente
 - [x] A2 — conjunto de `IIRFilter` por canal no `DeckPlayer` (`eqFilters[2]`): o canal direito não herda o estado `v1/v2` do esquerdo
-- [x] A3 — divergência de documentação resolvida: o estágio LP/HP do motor é mantido (com reset do filtro inativo ao trocar de modo), e a documentação passa a declarar que ele não está exposto na UI
+- [x] A3 — divergência de documentação resolvida: o estágio LP/HP do motor é mantido (com reset do filtro inativo ao trocar de modo) e agora está exposto na UI via knob bipolar `FILTER` por canal (v0.10.0).
 - [x] A6 — o `POST_BUILD` de `djdeck_tests` está dentro de `if(DJDECK_ENABLE_TESTS)`; configurar e compilar com testes desligados funciona
 - [x] Testes de regressão em `tests/test_hotfix.cpp` (4 casos)
 - [x] Versão 0.7.1 / `versionNumber = 701` em `CMakeLists.txt` e `Source/Main.cpp`

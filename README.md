@@ -48,7 +48,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Mixer de 2 canais com crossfader | ✅ Funcionando |
 | Gain por deck (0.0 – 1.0) | ✅ Funcionando |
 | Equalizador de 3 bandas (LOW/MID/HIGH) | ✅ Funcionando |
-| Filtro passa-baixa / passa-alta bipolar | ⚠️ Estágio existe no motor (`DeckPlayer`), **sem controle na UI** — o layout Figma não prevê knob para ele |
+| Filtro passa-baixa / passa-alta bipolar | ✅ Funcionando — knob `FILTER` bipolar no mixer de cada canal (liga o estágio `DeckPlayer::setFilterAmount`) |
 | Velocidade de reprodução (0.5× – 3.0×) | ✅ Funcionando |
 | Posição da faixa (seek pelo slider inferior do deck) | ✅ Funcionando |
 | Waveform com playhead em tempo real | ✅ Funcionando |
@@ -74,7 +74,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo, clique na mini waveform, botão GRID à esquerda do MASTER e botão X para fechar o painel |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 220 casos / 130.646 asserções, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 33 casos, zero SKIPs |
 
 > **Auditoria de código (2026-11-30):** `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`.
 > A `v0.7.1` corrige os achados A1 (perda irreversível de biblioteca), A2 (crosstalk
@@ -98,7 +98,7 @@ O `AudioFormatManager` registra os formatos básicos do JUCE:
 2. **Carregar num deck** — arraste a linha da playlist até o deck desejado (o deck em destaque mostra “Solte para carregar”), ou dê duplo-clique para carregar no Deck 1.
 3. **Reproduzir** — `Play` inicia e pausa (o mesmo botão alterna os dois estados). Não há botão STOP nem setas de seek: a posição é ajustada no slider inferior.
 4. **Ajustar** — o slider esquerdo do mixer é o **gain**, o vertical ao lado do jog é a **velocidade** (±16%) e o slider inferior de cada deck é a **posição** na faixa. O jog tem um anel branco que gira com a batida (com um corte no topo), um retângulo vermelho que marca a posição da faixa e um anel azul parado.
-5. **Mixer** — use os controles de crossfader, TRIM, EQ (LOW/MID/HIGH) de cada canal.
+5. **Mixer** — use os controles de crossfader, TRIM, EQ (LOW/MID/HIGH) e FILTRO (passa-baixa/passa-alta bipolar) de cada canal.
 6. **Configurar áudio** — o botão `Settings` abre o seletor de dispositivo, sample rate e tamanho do buffer.
 
 ---

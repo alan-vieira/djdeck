@@ -280,31 +280,33 @@ const juce::ColourGradient waveGradient =
 
 ### 2.1 Proporções da tela
 
-A janela do djdeck usa o canvas de `1452×813`, definido em `Source/layout.json`
+A janela do djdeck usa o canvas de `1440×900`, definido em `Source/layout.json`
 e propagado para `Source/LayoutConfig.hpp` pelo codegen. A seção de decks e
-mixer segue as medidas exatas do Figma: deck 1 (`671×242`), mixer (`110×242`)
-e deck 2 (`671×242`). A biblioteca ocupa `1452×434` abaixo deles.
+mixer segue as medidas do motor responsivo: banda de big waveforms 232 px,
+banda de decks + mixer 274 px (mixer fixo a 94 px; cada deck flexível,
+`(W − 94)/2`) e biblioteca flexível abaixo delas, com piso de janela
+`1024×640`.
 
-| Seção | Altura | % | Conteúdo |
-|---|---|---|---|
-| Big waveforms | 137 px | ~17% | 2 ondas empilhadas (deck 1: 71 px; deck 2: 66 px) |
-| Decks + mixer | 242 px | ~30% | deck 1 (671 px) \| mixer (110 px) \| deck 2 (671 px) |
-| Biblioteca | 434 px | ~53% | árvore de 249 px + lista de faixas |
+| Seção | Altura | Conteúdo |
+|---|---|---|
+| Big waveforms | 232 px | 2 big waveforms (deck 1 e deck 2) |
+| Decks + mixer | 274 px | deck 1 (flex) | mixer 94 px (fixo) | deck 2 (flex) |
+| Biblioteca | flexível | árvore 218 px + tracklist (ocupa o restante) |
 
-Na largura da seção de decks:
+Na largura da seção de decks (canvas canônico 1440 px):
 
 | Coluna | Largura | % aproximado |
 |---|---:|---:|
-| Deck 1 | 671 px | 46% |
-| Mixer | 110 px | 8% |
-| Deck 2 | 671 px | 46% |
+| Deck 1 | ~673 px | ~47 % |
+| Mixer | 94 px | ~7 % |
+| Deck 2 | ~673 px | ~47 % |
 
 Na seção da biblioteca:
 
 | Coluna | Largura | % aproximado |
 |---|---:|---:|
-| Árvore | 249 px | 17% |
-| Lista de faixas | 1203 px | 83% |
+| Árvore | 218 px | ~17 % |
+| Lista de faixas (tracklist) | flexível | ~83 % |
 
 ### 2.2 Estrutura de componentes
 
@@ -718,7 +720,7 @@ A ordem vertical dentro de cada canal, de cima para baixo:
 | 3 | HIGH | knob | ±12 dB | centro = flat |
 | 4 | MID | knob | ±12 dB | centro = flat |
 | 5 | LOW | knob | ±12 dB | centro = flat |
-| 6 | ~~FILTER~~ | — | **não implementado na UI** — o estágio existe no `DeckPlayer`, mas não há nó Figma nem espaço no mixer | — |
+| 6 | FILTER | knob bipolar, passa-baixa/passa-alta | -1 .. +1 | centro = bypass |
 | 7 | CUE | botão quadrado | PFL | apagado |
 | 8 | Fader de canal | slider vertical | 0 → 1 | topo = volume máximo |
 
@@ -1170,8 +1172,13 @@ aqui.
 
 ### 5.9 MIXING / LEVEL
 
-A faixa de monitoramento de fone, no rodapé do mixer. Dois knobs lado a lado,
-com o ícone de fone à esquerda do MIXING.
+A faixa de monitoramento de fone (PFL) — knobs MIXING e LEVEL no rodapé do
+mixer — **não existe na UI atual**. O mixer tem apenas os medidores de nível
+`vuA`/`vuB` (coluna central de 14 px entre os canais) e o crossfader. A
+segunda saída de áudio (fone) ainda não foi implementada; quando for, caberá
+aqui.
+
+Especificação alvo:
 
 ```
 ┌───────────────────────────────────────────────┐
@@ -1184,101 +1191,8 @@ com o ícone de fone à esquerda do MIXING.
 | MIXING | mistura entre os dois decks no fone | 0 → 1 | centro = mistura igual |
 | LEVEL | volume do fone | 0 → 1 | centro |
 
-Ambos são knobs **unipolares** — o valor neutro é o centro do arco, mas o
-caminho é só para um lado.
-
-#### MIXING
-
-Escolhe o que se ouve no fone: deck A, deck B ou a mistura dos dois. No
-Rekordbox o knob gira entre os dois decks e o centro é a mistura.
-
-```cpp
-// Fração de deck B no fone: 0 = só deck A, 1 = só deck B, 0.5 = mistura
-void MixerComponent::setHeadphoneMix (double bAmount)
-{
-    const auto b = juce::jlimit (0.0, 1.0, bAmount);
-
-    // Ganhos constant-power, como no crossfader
-    headphoneGainA = std::cos (b * juce::MathConstants<double>::halfPi);
-    headphoneGainB = std::sin (b * juce::MathConstants<double>::halfPi);
-
-    applyHeadphoneGains();
-}
-```
-
-#### LEVEL
-
-Volume geral do fone. Vai para a saída de fone, não para a mixagem principal.
-
-```cpp
-headphoneLevel.setRange (0.0f, 1.0f, 0.01f);
-headphoneLevel.setValue (0.7f);
-```
-
-#### Implementação de áudio
-
-O monitoramento de fone exige **uma segunda saída de áudio**. O
-`juce::AudioDeviceManager` do djdeck (herdado de `juce::AudioAppComponent`)
-configura uma única `AudioDeviceSetup` com um `outputDeviceName`.
-
-Duas estratégias, em ordem de dificuldade:
-
-**A) Dispositivo multicanal (recomendado).** Uma única interface com N
-canais de saída — 2 estéreo para o master + 2 estéreo para o fone. O
-`AudioDeviceManager` continua com um dispositivo só, mas o app roteia os
-canais ele mesmo no callback de áudio.
-
-```cpp
-// No getNextAudioBlock do MainComponent
-void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
-{
-    bufferToFill.clearActiveBufferRegion();
-
-    // Canais 0-1: master (a mixagem normal)
-    mixerSource.getNextAudioBlock (bufferToFill);
-
-    // Canais 2-3: headphone (PFL) — depende do layout do dispositivo
-    if (bufferToFill.buffer->getNumChannels() >= 4)
-    {
-        for (int ch = 2; ch < 4; ++ch)
-        {
-            auto* dest = bufferToFill.buffer->getWritePointer (ch);
-
-            for (int i = 0; i < bufferToFill.buffer->getNumSamples(); ++i)
-                dest[i] = 0.0f;
-
-            // ... somar deckA * headphoneGainA + deckB * headphoneGainB
-        }
-    }
-}
-```
-
-> **`AudioBuffer::getBuffer()` não existe na JUCE 9.** Para escrever num
-> subrange de canais usa-se `getWritePointer(int channelNumber)` — que
-> devolve o ponteiro do canal inteiro, ou
-> `getWritePointer(int channelNumber, int sampleIndex)` para começar num
-> sample específico. Também existem `clear()`, `clear(startSample, numSamples)`
-> e `clear(channel, startSample, numSamples)`.
-> `juce::AudioBuffer` está em
-> `juce_audio_basics/buffers/juce_AudioSampleBuffer.h`.
-
-O `AudioDeviceSetup` tem `outputChannels` (um `BigInteger` com os canais
-ativos) — é ele que habilita os canais 2 e 3.
-
-**B) Dispositivo de fone separado.** Requer uma segunda
-`AudioDeviceSetup` e um segundo callback de áudio. O `AudioDeviceManager`
-não suporta isso nativamente — é preciso um `juce::AudioDeviceManager`
-adicional ou um callback próprio.
-
-> `juce::AudioDeviceManager::AudioDeviceSetup` tem `outputDeviceName`,
-> `inputDeviceName`, `sampleRate`, `bufferSize`, `inputChannels`,
-> `outputChannels`, `useDefaultInputChannels` e `useDefaultOutputChannels`.
-> `getAudioDeviceSetup()` e `setAudioDeviceSetup(const AudioDeviceSetup&,
-> bool treatAsChosenDevice)` leem e escrevem a configuração.
-> A classe está em `juce_audio_devices/audio_io/juce_AudioDeviceManager.h`.
-
-**Estado no djdeck:** nada disso existe. O `MainComponent` atual usa
-`setAudioChannels(0, 2)` — duas saídas estéreo, master apenas.
+Ambos seriam knobs **unipolares**. Bloqueado pela ausência de uma segunda
+saída de áudio no `DeckPlayer`/`MainComponent`.
 
 ### 5.10 Crossfader
 
@@ -2004,7 +1918,7 @@ A cobertura automatizada está em `tests/test_deckheader.cpp`.
 
 ```
 LibraryComponent
-├── LibraryTreeView        (árvore, 249 px)
+├── LibraryTreeView        (árvore, 218 px)
 │   └── LibraryTreeModel
 └── PlaylistComponent      (lista, 1203 px)
     ├── TableListBox com cabeçalho e sete colunas
@@ -2165,7 +2079,7 @@ void TrackPreviewComponent::paint (juce::Graphics& g)
 ### 8.5 Divisor redimensionável
 
 **`juce::SplitterComponent` não existe na JUCE 9.** A implementação atual usa
-larguras explícitas, alinhadas ao Figma: a árvore ocupa 249 px e a lista de
+larguras explícitas, alinhadas ao Figma: a árvore ocupa 218 px e a lista de
 faixas usa o restante da largura. Um divisor redimensionável poderia ser
 adicionado futuramente com `juce::StretchableLayoutManager` +
 `juce::StretchableLayoutResizerBar`, mas não é usado na release `v0.7.1`.
@@ -2459,11 +2373,11 @@ Para o djdeck, um formato próprio simplificado em memória é suficiente — o
 
 ## 11. Estado atual vs. alvo
 
-Verificado na release `v0.7.1`.
+Verificado na release `v0.10.0`.
 
 | Área | Estado | Observação |
 |---|---|---|
-| Layout raiz | ✅ completo | Big waveforms (137 px), decks+mixer (242 px) e biblioteca (434 px), com medidas do Figma |
+| Layout raiz | ✅ completo | Big waveforms (232 px), decks+mixer (274 px, mixer 94 fixo) e biblioteca flex (árvore 218 px), com medidas do motor responsivo |
 | Fonte de verdade do layout | ✅ centralizada | `Source/layout.json` gera `Source/LayoutConfig.hpp` durante o build |
 | Big waveform | ✅ presente | `BigWaveformComponent` — agulha fixa no centro, onda rolante, janela simétrica de 30 s |
 | Waveform do deck | ✅ presente | `MiniWaveformComponent` — faixa estática, agulha móvel esquerda → direita, **sem grade** (a grade fica só na big waveform) |
@@ -2475,14 +2389,14 @@ Verificado na release `v0.7.1`.
 | Fader de canal | ✅ presente | `volumeFader`, faixa linear 0–1 |
 | VU meter | ✅ presente | `VUMeterComponent` — decay em domínio linear, escala dB, LED de clip |
 | Crossfader | ✅ presente | `CrossfaderComponent` — curva constant power, aplicado no `DeckPlayer` |
-| MIXING / LEVEL (fone) | ✅ presente | `mixingFader` + `levelFader` no `MixerComponent` (segunda saída de áudio ainda não) |
+| MIXING / LEVEL (fone) | ❌ ausente | sem knobs MIXING/LEVEL nem segunda saída de áudio; apenas medidores `vuA`/`vuB` e crossfader (§5.9) |
 | Knob | ✅ presente | `KnobComponent` — rotativo, bipolar/unipolar, arco de valor |
 | Jog wheel | ✅ presente | `JogWheelComponent` — modo touch (scratch) e pitch (vertical); anel branco gira com a batida, retângulo vermelho marca o tempo da faixa, anel azul fechado e parado |
 | Pads (hot cue / beat jump) | ✅ visíveis | `HotCuePadsComponent` + `BeatJumpComponent`, adicionados à árvore do deck com bounds espelhados dentro de cada deck |
 | Slider de posição | ✅ presente | `positionSlider` no rodapé de cada deck, ligado a `DeckPlayer::setAudiblePosition()`; sem STOP nem setas << / >> |
 | Cabeçalho do deck | ✅ presente | `DeckHeaderComponent` — capa/arte, número, título, artista, BPM (70%), tom (30%), tempos e SYNC/MASTER empilhados; GRID à esquerda do MASTER |
 | LookAndFeel | ✅ customizado | `RekordboxLookAndFeel` — desenho de knobs, sliders, botões, VU meter |
-| Biblioteca em árvore | ✅ presente | `LibraryComponent` + `LibraryTreeModel`; árvore com largura fixa de 249 px e lista ocupando o restante |
+| Biblioteca em árvore | ✅ presente | `LibraryComponent` + `LibraryTreeModel`; árvore com largura fixa de 218 px e tracklist ocupando o restante |
 | Preview com waveform | ❌ ausente | Coluna Preview na biblioteca não tem miniatura de onda |
 | Árvore de navegação | ✅ presente | Collection, Playlists, Explorer, Devices, Histories, Recordings |
 | Fonte customizada | ❌ ausente | Fonte do sistema |
