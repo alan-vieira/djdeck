@@ -167,6 +167,19 @@ private:
     // true = compacto (Figma "rekordbox - mini auto layout", 1289x904).
     bool compactMode = false;
 
+    // Posições Y dos separadores entre módulos (modo Full), calculadas em
+    // resized() e pintadas em paint(). Usam-se para desenhar as linhas finas
+    // que setorizam os módulos (estilo Rekordbox: bigWaveforms | decks+mixer | library).
+    int separatorYWaveToDecks = 0;
+    int separatorYDecksToLib  = 0;
+    // Posições X dos separadores verticais entre deck1|mixer e mixer|deck2.
+    int separatorXDeck1ToMixer = 0;
+    int separatorXMixerToDeck2 = 0;
+    // Bounds da área decks+mixer (para as divisórias verticais preencherem só essa banda).
+    int decksAndMixerY = 0;
+    int decksAndMixerH = 0;
+    bool separatorsVisible = false;
+
     // Look and feel personalizado.
     //
     // IMPORTANTE: este member DEVE ser o ULTIMO da classe. Os members sao

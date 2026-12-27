@@ -1195,7 +1195,7 @@
       "minDecksHeightPx": 274,
       "minLibraryHeightPx": 120,
       "mixerWidthPx": 94,
-      "columnGapPx": 0,
+      "columnGapPx": 2,
       "treeWidthPx": 218
     },
     "compact": {

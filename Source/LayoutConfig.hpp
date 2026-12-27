@@ -756,7 +756,7 @@ namespace responsive {
         constexpr int minDecksHeightPx = 274;
         constexpr int minLibraryHeightPx = 120;
         constexpr int mixerWidthPx = 94;
-        constexpr int columnGapPx = 0;
+        constexpr int columnGapPx = 2;
         constexpr int treeWidthPx = 218;
     }
     namespace compact {

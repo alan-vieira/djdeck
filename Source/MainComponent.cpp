@@ -904,12 +904,23 @@ void MainComponent::releaseResources()
 void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(mock::appBackground);   // Fase 9: mock 11
+
+    // Divisórias entre módulos (estilo Rekordbox: linhas finas setorizando).
+    if (separatorsVisible)
+    {
+        g.setColour (mock::moduleSeparator);
+        g.fillRect (0, separatorYWaveToDecks, getWidth(), 1);
+        g.fillRect (0, separatorYDecksToLib,  getWidth(), 1);
+        g.fillRect (separatorXDeck1ToMixer, decksAndMixerY, 1, decksAndMixerH);
+        g.fillRect (separatorXMixerToDeck2,   decksAndMixerY, 1, decksAndMixerH);
+    }
 }
 
 void MainComponent::resized()
 {
     if (compactMode)
     {
+        separatorsVisible = false;
         // Modo compacto: geometria direta do Figma "rekordbox - mini auto layout"
         // (LayoutConfigCompact.hpp, namespace djdeck::layout::compact).
         // Nós usados: figmaNode1_427 (bigwaveform deck 1), figmaNode1_428 (bigwaveform deck 2),
@@ -989,6 +1000,15 @@ void MainComponent::resized()
         deck2->setBounds (rootLayout.deck2);
     if (library != nullptr)
         library->setBounds (rootLayout.library);
+
+    // Positions des separadores entre módulos (estilo Rekordbox).
+    separatorYWaveToDecks = rootLayout.bigWaveforms.getBottom();
+    separatorYDecksToLib  = rootLayout.decksAndMixer.getBottom();
+    decksAndMixerY        = rootLayout.decksAndMixer.getY();
+    decksAndMixerH        = rootLayout.decksAndMixer.getHeight();
+    separatorXDeck1ToMixer = rootLayout.deck1.getRight();
+    separatorXMixerToDeck2 = rootLayout.mixer.getRight();
+    separatorsVisible = true;
 
     // A escala global so e' repassada aos controlos — as regioes acima
     // ja estao em pixeis reais.

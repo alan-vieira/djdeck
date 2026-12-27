@@ -32,6 +32,7 @@ namespace mock
     inline const juce::Colour sidebarBackground  = rgba (0xff1e1e1e);   // mock 11
     inline const juce::Colour separator          = rgba (0xff23242c);   // hairlines mock 11
     inline const juce::Colour separatorStrong    = rgba (0xff2c2d34);   // mocks 08/10
+    inline const juce::Colour moduleSeparator    = rgba (0xff2c2d34);   // divisoria entre modulos
 
     // ---- BigWaveform (mock 03: fundo chapado por deck; mock 11: agulha/rótulo) ----
     inline const juce::Colour bigwaveDeck1Bg     = rgba (0xff262a33);
