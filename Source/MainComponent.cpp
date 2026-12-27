@@ -658,108 +658,120 @@ void MainComponent::timerCallback()
         const auto slaveEffectiveBpm  = ownPlayer    != nullptr ? ownPlayer->getEffectiveBpm()    : 0.0;
         const auto masterEffectiveBpm = masterPlayer != nullptr ? masterPlayer->getEffectiveBpm() : 0.0;
 
-        // O servo de fase continua (spec v0.8.0 §5.3): a correcao e' por
-        // RAZAO, e o erro mede-se em FRACCAO DE BATIDA — nunca em posicao
-        // absoluta. Um erro de posicao (a diferenca constante da latencia
-        // entre os dois motores) nao se fecha com velocidade e faria a
-        // correcao saturar; em fraccao de batida o erro e' limitado por
-        // construcao (+-1/2 batida) e o servo CONVERGE. Os parametros e os
-        // numeros sao os do Mixxx (calcSyncAdjustment).
-        //
-        // §5.5: so' com os DOIS a tocar ha' promessa de fase.
-        if (masterPlayer != nullptr && ownPlayer != nullptr
+        // O servo de fase só corre quando o SYNC está engajado no escravo
+        // (botão SYNC ligado no cabeçalho). Com o sync desligado o timer não
+        // faz trabalho de sync — evita o "rodando pesado" quando o sync está
+        // desligado, e reduz a carga quando está ligado (o servo não precisa
+        // de 30 Hz: a correção de fase converge em segundos, não ms).
+        const bool syncEngaged = slaveDeck->getHeader().isSyncActive();
+
+        if (syncEngaged && masterPlayer != nullptr && ownPlayer != nullptr
             && masterPlayer->isPlaying() && ownPlayer->isPlaying())
         {
-            const auto masterPhase = beatPhaseAt (masterDeck->getActiveGrid(),
-                                                  masterPlayer->getAudiblePositionInSeconds());
-            const auto ownPhase    = beatPhaseAt (slaveDeck->getActiveGrid(),
-                                                  ownPlayer->getAudiblePositionInSeconds());
-
-            if (masterPhase.valid && ownPhase.valid)
+            // Avança o contador: o servo executa a cada syncServoPeriod
+            // frames (~5 Hz a 30 Hz de timer), não a cada quadro.
+            if (++syncServoFrameCounter < syncServoPeriod)
             {
-                // O RUÍDO da medição da fase, em fracção de batida. Os
-                // marcadores da grade vêm da rede Beat This a 50 fps — uma
-                // rede de 20 ms — e a posição audível é contínua, pelo que a
-                // fracção medida carrega um desvio de arredondamento de MEIA
-                // rede que muda a cada batida. A banda morta do servo tem de o
-                // cobrir, senão persegue o fantasma e reescreve a razão sem
-                // parar (o relato "o escravo ajusta a grade toda hora").
-                //
-                // Converte-se com o período local de cada deck: o ruído é o
-                // mesmo em segundos nos dois, e a fracção depende do período
-                // de quem mede. O MAIOR dos dois é o que a banda tem de cobrir.
-                const auto halfLattice = 0.010;   // meia rede = 10 ms
-                const auto noiseMaster = masterPhase.periodSeconds > 0.0
-                        ? halfLattice / masterPhase.periodSeconds : 0.0;
-                const auto noiseSlave = ownPhase.periodSeconds > 0.0
-                        ? halfLattice / ownPhase.periodSeconds : 0.0;
-                const auto noiseBeats = juce::jmax (noiseMaster, noiseSlave);
-
-                syncPhaseFactor = DeckSyncController::phaseServoFactor (
-                                      masterPhase.fraction, ownPhase.fraction,
-                                      noiseBeats).factor;
-
-                // O WATCHDOG DE FASE: o seek de fase do rekordbox.
-                //
-                // O servo AFAINA; o watchdog SALTA. É a divisão do rekordbox
-                // (`SlavePlayerFunctions::0x184a480`): abaixo de um limiar
-                // afina-se por razão, acima salta-se com um ÚNICO seek.
-                //
-                // Sem isto, o seek de fase só acontecia a LIGAR o sync ou a
-                // TORNAR-SE master. Depois de um salto do utilizador (arrastar
-                // o position slider) ou de um ajuste de pitch, a fase ficava
-                // a recuperar pelo servo — que fecha meia batida em ~12 s.
-                //
-                // O DESVIO é medido em BATIDAS (as fracções de cada deck na sua
-                // própria grade), nunca em segundos: é a lição do §12.6 do
-                // relatório RE, e a razão de o rekordbox funcionar com BPMs
-                // diferentes.
-                auto phaseErrorBeats = ownPhase.fraction - masterPhase.fraction;
-
-                // Reduz-se a meia batida: alinhar por uma batida inteira é o
-                // mesmo que não alinhar (como em `alignPhaseByBeatFraction`).
-                while (phaseErrorBeats > 0.5)
-                    phaseErrorBeats -= 1.0;
-                while (phaseErrorBeats < -0.5)
-                    phaseErrorBeats += 1.0;
-
-                // O DESTINO é a posição onde a fase bate EXACTAMENTE: a
-                // posição audível menos o desvio medido.
-                //
-                // NÃO se quantiza para a batida mais próxima, e a razão é o
-                // modelo de fase ser DIFERENTE do do rekordbox: o rekordbox
-                // reancora o escravo numa posição PPQ ABSOLUTA (a do mestre)
-                // e por isso tem de a quantizar na grade (`0x184a850`); aqui o
-                // desvio é uma correcção RELATIVA entre os dois playheads, e
-                // quantizá-la reintroduziria um resíduo de até meia batida —
-                // que o servo depois levaria 12 s a fechar.
-                const auto ownAudible = ownPlayer->getAudiblePositionInSeconds();
-                const auto target = ownAudible - phaseErrorBeats * ownPhase.periodSeconds;
-                const auto jumpBeats = std::abs (phaseErrorBeats);
-
-                const auto decision = DeckSyncController::decidePhaseSeek (
-                    phaseErrorBeats, jumpBeats, target,
-                    DeckSyncController::phaseSeekDeadbandBeats,
-                    DeckSyncController::phaseSeekMaxJumpBeats);
-
-                if (decision.shouldSeek)
-                {
-                    // O seek e' o que ALINHA: o servo fica limpo, senao os dois
-                    // mechanisms corrigem o mesmo erro ao mesmo tempo.
-                    syncPhaseFactor        = 1.0;
-                    writtenSyncPhaseFactor = 1.0;
-
-                    ownPlayer->setAudiblePosition (decision.targetSeconds);
-                }
+                // Ainda não é hora de correr o servo: mantém o factor
+                // escrito e segue para a verificação de needsRatioUpdate
+                // abaixo (que usa os valores já escritos).
             }
             else
             {
-                syncPhaseFactor = 1.0;   // sem grade nao ha' fase a segurar
+                syncServoFrameCounter = 0;
+
+                const auto masterPhase = beatPhaseAt (masterDeck->getActiveGrid(),
+                                                      masterPlayer->getAudiblePositionInSeconds());
+                const auto ownPhase    = beatPhaseAt (slaveDeck->getActiveGrid(),
+                                                      ownPlayer->getAudiblePositionInSeconds());
+
+                if (masterPhase.valid && ownPhase.valid)
+                {
+                    // O RUÍDO da medição da fase, em fracção de batida. Os
+                    // marcadores da grade vêm da rede Beat This a 50 fps — uma
+                    // rede de 20 ms — e a posição audível é contínua, pelo que a
+                    // fracção medida carrega um desvio de arredondamento de MEIA
+                    // rede que muda a cada batida. A banda morta do servo tem de o
+                    // cobrir, senão persegue o fantasma e reescreve a razão sem
+                    // parar (o relato "o escravo ajusta a grade toda hora").
+                    //
+                    // Converte-se com o período local de cada deck: o ruído é o
+                    // mesmo em segundos nos dois, e a fracção depende do período
+                    // de quem mede. O MAIOR dos dois é o que a banda tem de cobrir.
+                    const auto halfLattice = 0.010;   // meia rede = 10 ms
+                    const auto noiseMaster = masterPhase.periodSeconds > 0.0
+                            ? halfLattice / masterPhase.periodSeconds : 0.0;
+                    const auto noiseSlave = ownPhase.periodSeconds > 0.0
+                            ? halfLattice / ownPhase.periodSeconds : 0.0;
+                    const auto noiseBeats = juce::jmax (noiseMaster, noiseSlave);
+
+                    syncPhaseFactor = DeckSyncController::phaseServoFactor (
+                                          masterPhase.fraction, ownPhase.fraction,
+                                          noiseBeats).factor;
+
+                    // O WATCHDOG DE FASE: o seek de fase do rekordbox.
+                    //
+                    // O servo AFAINA; o watchdog SALTA. É a divisão do rekordbox
+                    // (`SlavePlayerFunctions::0x184a480`): abaixo de um limiar
+                    // afina-se por razão, acima salta-se com um ÚNICO seek.
+                    //
+                    // Sem isto, o seek de fase só acontecia a LIGAR o sync ou a
+                    // TORNAR-SE master. Depois de um salto do utilizador (arrastar
+                    // o position slider) ou de um ajuste de pitch, a fase ficava
+                    // a recuperar pelo servo — que fecha meia batida em ~12 s.
+                    //
+                    // O DESVIO é medido em BATIDAS (as fracções de cada deck na sua
+                    // própria grade), nunca em segundos: é a lição do §12.6 do
+                    // relatório RE, e a razão de o rekordbox funcionar com BPMs
+                    // diferentes.
+                    auto phaseErrorBeats = ownPhase.fraction - masterPhase.fraction;
+
+                    // Reduz-se a meia batida: alinhar por uma batida inteira é o
+                    // mesmo que não alinhar (como em `alignPhaseByBeatFraction`).
+                    while (phaseErrorBeats > 0.5)
+                        phaseErrorBeats -= 1.0;
+                    while (phaseErrorBeats < -0.5)
+                        phaseErrorBeats += 1.0;
+
+                    // O DESTINO é a posição onde a fase bate EXACTAMENTE: a
+                    // posição audível menos o desvio medido.
+                    //
+                    // NÃO se quantiza para a batida mais próxima, e a razão é o
+                    // modelo de fase ser DIFERENTE do do rekordbox: o rekordbox
+                    // reancora o escravo numa posição PPQ ABSOLUTA (a do mestre)
+                    // e por isso tem de a quantizar na grade (`0x184a850`); aqui o
+                    // desvio é uma correcção RELATIVA entre os dois playheads, e
+                    // quantizá-la reintroduziria um resíduo de até meia batida —
+                    // que o servo depois levaria 12 s a fechar.
+                    const auto ownAudible = ownPlayer->getAudiblePositionInSeconds();
+                    const auto target = ownAudible - phaseErrorBeats * ownPhase.periodSeconds;
+                    const auto jumpBeats = std::abs (phaseErrorBeats);
+
+                    const auto decision = DeckSyncController::decidePhaseSeek (
+                        phaseErrorBeats, jumpBeats, target,
+                        DeckSyncController::phaseSeekDeadbandBeats,
+                        DeckSyncController::phaseSeekMaxJumpBeats);
+
+                    if (decision.shouldSeek)
+                    {
+                        // O seek é o que ALINHA: o servo fica limpo, senao os dois
+                        // mechanisms corrigem o mesmo erro ao mesmo tempo.
+                        syncPhaseFactor        = 1.0;
+                        writtenSyncPhaseFactor = 1.0;
+
+                        ownPlayer->setAudiblePosition (decision.targetSeconds);
+                    }
+                }
+                else
+                {
+                    syncPhaseFactor = 1.0;   // sem grade nao ha' fase a segurar
+                }
             }
         }
         else
         {
             syncPhaseFactor = 1.0;
+            syncServoFrameCounter = 0;
         }
 
         // O factor so' e' escrito quando muda materialmente — o servo

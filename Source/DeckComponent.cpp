@@ -84,16 +84,17 @@ DeckComponent::DeckComponent (int deckId,
     else
         addAndMakeVisible (beatJump);
 
-    // ---- Quantize (Q) ----
-    // O label existia como membro mas NUNCA entrava na arvore, por isso o Q
-    // do quantize nao aparecia. Adicionado aqui e posicionado no resized().
-    quantizeMarker.setJustificationType (juce::Justification::centred);
-    // Q azul do mock 08 (pitchBlue), nao o Primary da paleta velha.
-    quantizeMarker.setColour (juce::Label::textColourId, mock::pitchBlue);
-    quantizeMarker.setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
-    quantizeMarker.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
-    quantizeMarker.setTooltip (juce::String::fromUTF8 (u8"Quantize"));
-    addAndMakeVisible (quantizeMarker);
+    // ---- Botao do Quantize (Q) ao lado do slider de pitch ----
+    // O botao alterna o estado do quantize; ligado = Q em pitchBlue,
+    // desligado = Q cinzento (apagado). Sem listener separado: o
+    // DeckComponent ja e Button::Listener e trata o clique em buttonClicked().
+    quantizeButton.setClickingTogglesState (true);
+    quantizeButton.setTooltip (juce::String::fromUTF8 (u8"Quantize (Q)"));
+    quantizeButton.addListener (this);
+    quantizeButton.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    quantizeButton.setColour (juce::TextButton::textColourOnId, mock::pitchBlue);
+    quantizeButton.setColour (juce::TextButton::textColourOffId, mock::textGray);
+    addAndMakeVisible (quantizeButton);
 
     // Mock 08/10: CUE/PLAY com borda colorida e pitch com rail fino; o look
     // default do JUCE (thumbs grandes cinzentos) sairia fora do sandbox.
@@ -446,8 +447,7 @@ void DeckComponent::resized()
     keyLockButton.setBounds (klX, klY, klSize, klSize);
 
     // --- Quantize (Q): no topo da coluna de pitch ---
-    quantizeMarker.setBounds (pitchX + (pitchWz - 30) / 2, ctrlY + 2, 30, 14);
-    quantizeMarker.toFront (false);   // por cima do slider na z-order
+    quantizeButton.setBounds (pitchX + (pitchWz - 30) / 2, ctrlY + 2, 30, 14);
 
     beatJump.setBounds (0, 0, 0, 0);
 
@@ -494,6 +494,13 @@ void DeckComponent::buttonClicked (juce::Button* button)
     {
         if (player != nullptr)
             player->setCue(cueButton.getToggleState());
+    }
+    // --- Handler para o botao Quantize (Q): alterna ligado/desligado ---
+    else if (button == &quantizeButton)
+    {
+        quantizeEnabled = quantizeButton.getToggleState();
+        // Sem acao de audio ainda: o quantize e um estado de UI que os
+        // modulos de snap (beat jump / hot cue) leem via isQuantizeEnabled().
     }
     // Task 10: o editor abre somente no deck alvo (o botao e filho deste deck).
     else if (button == &gridEditButton)
@@ -592,6 +599,14 @@ void DeckComponent::setKeyLockEnabled (bool enabled)
     // player). `setKeyLockEnabled(false)` no botao NAO notifica — aqui o
     // comando e' do utilizador, via o botao, e o modo tem de mudar.
     keyLockButton.setKeyLockEnabled (enabled, true);
+}
+
+//==============================================================================
+void DeckComponent::setQuantizeEnabled (bool enabled)
+{
+    quantizeEnabled = enabled;
+    quantizeButton.setToggleState (enabled, juce::dontSendNotification);
+    quantizeButton.repaint();
 }
 
 //==============================================================================
@@ -1050,6 +1065,7 @@ void DeckComponent::resizedCompact()
         // Componentes que nao existem no compacto -> ocultar
         jogWheel.setBounds (0, 0, 0, 0);
         keyLockButton.setBounds (0, 0, 0, 0);
+        quantizeButton.setBounds (0, 0, 0, 0);
         beatJump.setBounds (0, 0, 0, 0);
         hotCuePads.setBounds (0, 0, 0, 0);
     }
@@ -1070,6 +1086,7 @@ void DeckComponent::resizedCompact()
 
         jogWheel.setBounds (0, 0, 0, 0);
         keyLockButton.setBounds (0, 0, 0, 0);
+        quantizeButton.setBounds (0, 0, 0, 0);
         beatJump.setBounds (0, 0, 0, 0);
         hotCuePads.setBounds (0, 0, 0, 0);
     }

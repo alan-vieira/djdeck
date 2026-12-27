@@ -81,6 +81,14 @@ private:
     double syncPhaseFactor          = 1.0;
     double writtenSyncPhaseFactor   = 1.0;
 
+    // O servo de fase NÃO precisa correr a cada quadro (30 Hz): a correção
+    // de fase converge em segundos, não em milissegundos. Conta frames e só
+    // executa o servo a cada `syncServoPeriod` frames (~5 Hz a 30 Hz de
+    // timer), evitando que o sync ligue e o motor seja reescrito 30 vezes
+    // por segundo — o que se ouve como "rodando pesado".
+    int syncServoFrameCounter = 0;
+    static constexpr int syncServoPeriod = 6;   // 30 fps / 6 = 5 Hz
+
     // Aplica a RAZÃO a um escravo concreto. Chamada no clique do SYNC/MASTER
     // e pelo timer, mas só quando a razão muda (por evento, não a cada
     // quadro — ver `applySyncToSlave`).

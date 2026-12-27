@@ -232,9 +232,27 @@ public:
     void setKeyLockEnabled (bool enabled);
     void clickKeyLockButton() { keyLockButton.click(); }
 
+    //==========================================================================
+    // O botao do Quantize (Q): ao lado do slider de pitch.
+    //
+    // O botao e' a verdade do estado visivel; o estado e' lido por outros
+    // modulos (p.ex. o snap de beat jump / hot cue) via isQuantizeEnabled().
+    //==========================================================================
+    bool isQuantizeEnabled() const { return quantizeEnabled; }
+    void setQuantizeEnabled (bool enabled);
+    void clickQuantizeButton()
+    {
+        // Alternar o estado do toggle dispara buttonClicked() (o DeckComponent
+        // e' Button::Listener), que ja atualiza quantizeEnabled. Usar
+        // sendNotification para que o callback seja invocado.
+        quantizeButton.setToggleState (! quantizeButton.getToggleState(),
+                                       juce::sendNotification);
+    }
+
     /** Onde esta o botao (para os testes e para a verificacao visual). */
     juce::Rectangle<int> getKeyLockButtonBounds() const { return keyLockButton.getBounds(); }
     juce::Rectangle<int> getPitchSliderBounds() const { return pitchSlider.getBounds(); }
+    juce::Rectangle<int> getQuantizeButtonBounds() const { return quantizeButton.getBounds(); }
 
     //==========================================================================
     // O SYNC está a mandar no tempo deste deck.
@@ -317,10 +335,13 @@ private:
     // Knob do filter (conforme Figma MainLayout_Full)
     juce::Slider filterKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
 
-    // Marcador do quantizer (Q)
-    // Label (name, text): o construtor de UM argumento so define o NOME e o
-    // texto ficava vazio — era por isso que o Q do quantize nao desenhava.
-    juce::Label quantizeMarker { "Q", "Q" };
+    // Botao do Quantize (Q): ao lado do slider de pitch, acima do cadeado.
+    // O botao e' a verdade do estado visivel; outros modulos leem via
+    // isQuantizeEnabled(). Desligado = Q apagado (cinzento); ligado = Q em pitchBlue.
+    juce::TextButton quantizeButton { "Q", "Q" };
+
+    // Estado do quantize (o botao e' a verdade; nao e persistido entre sessoes).
+    bool quantizeEnabled = false;
 
     // Estado visual do drag-and-drop (para dar feedback ao usuario)
     bool dragOverActive = false;

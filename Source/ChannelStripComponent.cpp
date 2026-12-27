@@ -23,6 +23,9 @@ ChannelStripComponent::ChannelStripComponent (DeckPlayer* playerToUse,
     trimKnob.setRange (-12.0f, 12.0f);
     lowKnob.setValue (0.0f);
 
+    filterKnob.setRange (-1.0f, 1.0f);
+    filterKnob.setValue (0.0f);
+
     addAndMakeVisible (trimKnob);
     addAndMakeVisible (highKnob);
     addAndMakeVisible (midKnob);

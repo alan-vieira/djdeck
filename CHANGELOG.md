@@ -22,8 +22,26 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   novo; `layout_codegen.py` emite-o; o DeckHeader deixou de ter fontes
   hard-coded (consome os tokens).
 - **Gate novo**: `tests/test_typography_contract.cpp` pina as decisoes
-  no header gerado E confere layout.json ↔ LayoutConfig.hpp (apanha
+  no header gerado E confere layout.json <-> LayoutConfig.hpp (apanha
   "editou o JSON mas nao regenerou").
+
+### Corrigido
+
+- **Quantize (Q)**: o rotulo "Q" ao lado do slider de pitch era so um
+  `juce::Label` estico — sem estado, sem botao, sem handler de clique. Clicar
+  nele nao fazia nada. Substituido por um `TextButton` toggle com estado
+  `quantizeEnabled`: ligado = Q em `pitchBlue`, desligado = Q em `textGray`
+  (apagado). Testes em `tests/test_deck_quantize_button.cpp`.
+- **Sync (rodando pesado)**: o servo de fase corria a cada quadro (30 Hz)
+  mesmo com o sync desligado no escravo, reescrevendo a razão no motor de
+  audio 30 vezes por segundo. Agora so roda quando o botao SYNC esta ligado
+  no cabecalho do escravo, e a cada 6 frames (~5 Hz). Com sync desligado,
+  zero trabalho de sync no timer.
+- **Filtro (passa-alta/passa-baixa)**: o knob FILTER nao tinha `setRange`,
+  ficando no padrao do JUCE (0 a 1) — so permitia passa-baixa. Agora emite
+  -1..+1 (negativo = passa-alta, positivo = passa-baixa). O motor em
+  `DeckPlayer` ja aplicava `lowPass` para positivo e `highPass` para
+  negativo. Teste em `tests/test_deckplayer_filter.cpp`.
 
 ## [0.10.0] - 2026-12-25
 

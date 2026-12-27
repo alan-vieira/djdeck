@@ -333,6 +333,12 @@ if (DJDECK_ENABLE_TESTS)
         # e' o ponto de entrada (inicializa o JUCE dentro de main()), por isso o
         # target usa Catch2::Catch2 (SEM main) e nao Catch2::Catch2WithMain.
         file(GLOB TestFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp")
+        # GLOB do Visual Studio nao detecta ficheiros novos automaticamente;
+        # estes dois sao adicionados explicitamente (veja comentario na linha 332).
+        list(APPEND TestFiles
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_deck_quantize_button.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_deckplayer_filter.cpp"
+        )
         list(APPEND TestFiles "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cpp")
         list(SORT TestFiles)
 
