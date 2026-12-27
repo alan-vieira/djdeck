@@ -201,7 +201,7 @@ mortinha e nao e' consumida por nenhum componente):
 | Fonte | Elementos | Onde |
 |---|---|---|
 | `Source/layout.json` (gera `LayoutConfig.hpp`) | Texto primario `#ffffff`, secundario, terciario, disabled, accent, selection, hover, beatGrid, downbeat, waveLow/Mid/High, region, mixer knobs/VU/volume, hotCue[8] | `djdeck::layout::colours::*` |
-| `Source/MockColors.h` (constantes `inline juce::Colour`) | Fundo de modulos `#1e1e1e` (mixer, display, pads zona, sidebar, retangulo do jog), fundo pads `#0f0f0f`, cores de botoes, VU meter, pads, jog border | `mock::*` |
+| `Source/MockColors.h` (constantes `inline juce::Colour`) | Fundo de modulos `#1e1e1e` (mixer, display, pads zona, sidebar, retangulo do jog), fundo pads `#0f0f0f`, cores de botoes, VU meter, pads, jog border, divisoria entre modulos `#000000` | `mock::*` |
 | `Source/JogWheelComponent.cpp` (literais hardcoded) | Anel externo `#ffffff`, preenchimento central `#1e1e1e`, elipse interna fill `#000000` + contorno `#1473eb`, anel azul parado `#1473eb` | `juce::Colour(0xAARRGGBB)` |
 
 Cores canonicas aplicadas:

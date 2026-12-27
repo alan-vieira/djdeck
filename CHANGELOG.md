@@ -5,6 +5,17 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.10.4] - 2026-12-27
+
+### Alterado
+
+- **Separadores entre modulos** (estilo Rekordbox 7): adicionadas divisorias
+  visiveis entre bigwaveform|decks+mixer, decks+mixer|biblioteca,
+  deck1|mixer e mixer|deck2. Linhas finas de 1px na cor preta
+  (`#000000`) desenhadas por `paintOverChildren()` para nao serem cobertas
+  pelos fundos dos componentes filhos. Espaco de 2px entre deck1, mixer e
+  deck2 (`columnGapPx` em `layout.json`).
+
 ## [0.10.3] - 2026-12-27
 
 ### Documentacao
