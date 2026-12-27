@@ -5,11 +5,25 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Unreleased]
+## [0.10.3] - 2026-12-27
+
+### Documentacao
+
+- **README documenta paleta de cores padronizada** (v0.10.2/v0.10.3): adicionada tabela de cores canônicas ao README (texto primario `#ffffff`, fundos de modulo `#1e1e1e`, waveforms `#000000`, jog `#ffffff`/`#1473eb`/`#000000`, pads `#0f0f0f`, zebrado tabela `#0f0f0f`/`#1e1e1e`) e atualizado o status para v0.10.3.
+
+## [0.10.2] - 2026-12-27
 
 ### Alterado
 
 - **Padronizacao de cores da UI** (decisao do utilizador 2026-12-27, cores medidas no Rekordbox 7.3.0 como referencia): unificou fundos de modulos em `#1e1e1e` (mixer, display do deck, zona dos pads, sidebar do browse, retangulo ao redor do jog, header da tabela de faixas), fundos de waveform em `#000000` (big e mini), anel externo do jog em `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto, pads de hot cue em `#0f0f0f`, texto primario em `#ffffff`, zebrado da tabela em `#0f0f0f` / `#1e1e1e`. Fontes: `Source/layout.json` (text.primary), `Source/MockColors.h` (mock cores) e literais hardcoded em `JogWheelComponent.cpp` (anel, preenchimento, elipse interna). Nenhum componente referencia mais a paleta morta `RekordboxColours.h`.
+
+## [0.10.1] - 2026-12-27
+
+### Alterado
+
+- **Paleta de cores padronizada (codigo)**: aplicou `#1e1e1e` ao fundo do `DeckComponent` (igual ao modulo dos pads), `#1e1e1e` ao fundo do retangulo do `JogWheelComponent` (substituindo `#1a1a1a`), `#000000` ao fundo da `BigWaveformsComponent` e da `MiniWaveformComponent` (substituindo `#0d0d12` e `#10131c`), `#ffffff` ao anel externo do jog, `#1473eb` ao anel interno do jog com preenchimento preto. Fontes em `MockColors.h` e literais em `JogWheelComponent.cpp`.
+
+## [Unreleased]
 
 - **Tipografia unificada nos tamanhos da spec** (decisao do utilizador
   2026-12-26, auditoria de layout contra ESPACOS_E_MODULOS_LAYOUT_DJ.md):
