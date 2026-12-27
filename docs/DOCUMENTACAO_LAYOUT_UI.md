@@ -193,65 +193,29 @@ da onda simples.
 | Meio | `#00BE8F` (verde-azulado) |
 | Fim | `#006EFF` → `#0078FF` (azul) |
 
-### 1.3 Paleta de trabalho do djdeck
+### 1.3 Paleta de cores do djdeck (v0.10.2+)
 
-Constantes a criar em `Source/RekordboxColours.h`. Os nomes são semânticos,
-não descritivos — trocar a paleta não deve tocar no código de desenho.
+Todas as cores vivem em três fontes, nenhuma delas e' `RekordboxColours.h` (que esta
+mortinha e nao e' consumida por nenhum componente):
 
-```cpp
-#pragma once
-#include <juce_graphics/juce_graphics.h>
+| Fonte | Elementos | Onde |
+|---|---|---|
+| `Source/layout.json` (gera `LayoutConfig.hpp`) | Texto primario `#ffffff`, secundario, terciario, disabled, accent, selection, hover, beatGrid, downbeat, waveLow/Mid/High, region, mixer knobs/VU/volume, hotCue[8] | `djdeck::layout::colours::*` |
+| `Source/MockColors.h` (constantes `inline juce::Colour`) | Fundo de modulos `#1e1e1e` (mixer, display, pads zona, sidebar, retangulo do jog), fundo pads `#0f0f0f`, cores de botoes, VU meter, pads, jog border | `mock::*` |
+| `Source/JogWheelComponent.cpp` (literais hardcoded) | Anel externo `#ffffff`, preenchimento central `#1e1e1e`, elipse interna fill `#000000` + contorno `#1473eb`, anel azul parado `#1473eb` | `juce::Colour(0xAARRGGBB)` |
 
-namespace RekordboxColours
-{
-    // Superfícies
-    inline const juce::Colour background     { juce::Colour(0xff191919) }; // #191919
-    inline const juce::Colour panel          { juce::Colour(0xff1a1a1a) }; // #1A1A1A
-    inline const juce::Colour panelRaised    { juce::Colour(0xff282828) }; // #282828
-    inline const juce::Colour mixerBackground{ juce::Colour(0xff121212) }; // #121212
-    inline const juce::Colour canvas         { juce::Colour(0xff000000) }; // #000000
-    inline const juce::Colour separator      { juce::Colour(0xff323232) }; // #323232
+Cores canonicas aplicadas:
 
-    // Texto
-    inline const juce::Colour textPrimary    { juce::Colour(0xffffffff) }; // #FFFFFF
-    inline const juce::Colour textSecondary  { juce::Colour(0xffcccccc) }; // #CCCCCC
-    inline const juce::Colour textTertiary   { juce::Colour(0xffaeaeae) }; // #AEAEAE
-    inline const juce::Colour textDisabled   { juce::Colour(0xff707070) }; // #707070
-
-    // Estados
-    inline const juce::Colour accent         { juce::Colour(0xff007de1) }; // #007DE1
-    inline const juce::Colour selection      { juce::Colour(0xff052e64) }; // #052E64
-    inline const juce::Colour selectionText  { juce::Colour(0xff158016) }; // #158016
-    inline const juce::Colour hover          { juce::Colour(0xff2a2a2a) };
-
-    // Semânticas de DJ
-    inline const juce::Colour loop           { juce::Colour(0xffff8c00) }; // #FF8C00
-    inline const juce::Colour cue            { juce::Colour(0xffa63031) }; // #A63031
-    inline const juce::Colour rating         { juce::Colour(0xffdeab38) }; // #DEAB38
-    inline const juce::Colour beatGrid       { juce::Colour(0xffb8b8b8) }; // beat fino
-    inline const juce::Colour downbeat       { juce::Colour(0xffa30000) }; // beat grosso
-    inline const juce::Colour needle         { juce::Colour(0xffffffff) }; // agulha
-
-    // Waveform
-    inline const juce::Colour waveLow        { juce::Colour(0xff006eff) }; // #006EFF
-    inline const juce::Colour waveMid        { juce::Colour(0xff00b4c2) }; // #00B4C2
-    inline const juce::Colour waveHigh       { juce::Colour(0xff3eb4b4) }; // #3EB4B4
-    inline const juce::Colour waveRegion     { juce::Colour(0xff805200) }; // #805200
-
-    // Hot cue pads — 8 cores distintas
-    inline const juce::Colour hotCue[8] =
-    {
-        juce::Colour(0xff007aff), // A azul
-        juce::Colour(0xff00ff00), // B verde
-        juce::Colour(0xffaf7ac7), // C roxo
-        juce::Colour(0xffff8c00), // D laranja
-        juce::Colour(0xff00b4c2), // E teal
-        juce::Colour(0xffff6ec7), // F rosa
-        juce::Colour(0xffffd700), // G amarelo
-        juce::Colour(0xffff0000)  // H vermelho
-    };
-}
-```
+| Elemento | Hex |
+|---|---|
+| Texto primario | `#ffffff` |
+| Fundo bigwaveform / miniwaveform | `#000000` |
+| Jog: anel externo | `#ffffff` |
+| Jog: preenchimento central / retangulo ao redor | `#1e1e1e` |
+| Jog: elipse interna (fill / contorno) | `#000000` / `#1473eb` |
+| Jog: anel azul parado | `#1473eb` |
+| Mixer / display / pads zona / sidebar / header tabela / linhas ímpares | `#1e1e1e` |
+| Fundo pads / linhas pares da tabela | `#0f0f0f` |
 
 ### 1.4 Gradientes
 
@@ -259,15 +223,15 @@ Gradientes usados com frequência, para não repetir a construção em cada
 componente:
 
 ```cpp
-// VU meter: verde -> amarelo -> vermelho
+// VU meter: verde -> amarelo -> vermelho (mock::vuGreen / vuGreenMid / vuYellow / vuRed)
 const juce::ColourGradient vuGradient =
-    juce::ColourGradient(juce::Colours::yellow, 0.0f, 0.0f,
-                         juce::Colours::orangered, 0.0f, 1.0f, false);
+    juce::ColourGradient(mock::vuGreen, 0.0f, 0.0f,
+                         mock::vuRed,   0.0f, 1.0f, false);
 
-// Onda em camadas: base -> topo
-const juce::ColourGradient waveGradient =
-    juce::ColourGradient(RekordboxColours::waveLow, 0.0f, 1.0f,
-                         RekordboxColours::waveHigh, 0.0f, 0.0f, false);
+// Onda em camadas: base (Low) -> topo (High) com Mid no meio
+juce::ColourGradient waveGradient(mock::layout::colours::Mid, 0.0f, 0.0f,
+                                  mock::layout::colours::Low, 0.0f, 1.0f, false);
+waveGradient.addColour(0.5f, mock::layout::colours::High);
 ```
 
 > `ColourGradient` está em `juce_graphics/colour/juce_ColourGradient.h`.
