@@ -905,12 +905,17 @@ void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(mock::appBackground);   // Fase 9: mock 11
 
-    // Divisórias entre módulos (estilo Rekordbox: linhas finas setorizando).
+    // Divisórias entre módulos (estilo Rekordbox: linhas finas pretas).
     if (separatorsVisible)
     {
         g.setColour (mock::moduleSeparator);
-        g.fillRect (0, separatorYWaveToDecks, getWidth(), 1);
-        g.fillRect (0, separatorYDecksToLib,  getWidth(), 1);
+        // Linha horizontal entre bigwaveform e decks+mixer: desenha 1px acima
+        // para não ser coberta pelo fundo dos decks (que começa exatamente na
+        // mesma linha).
+        g.fillRect (0, separatorYWaveToDecks - 1, getWidth(), 1);
+        // Linha horizontal entre decks+mixer e library.
+        g.fillRect (0, separatorYDecksToLib - 1, getWidth(), 1);
+        // Linhas verticais entre deck1|mixer e mixer|deck2.
         g.fillRect (separatorXDeck1ToMixer, decksAndMixerY, 1, decksAndMixerH);
         g.fillRect (separatorXMixerToDeck2,   decksAndMixerY, 1, decksAndMixerH);
     }
