@@ -904,8 +904,12 @@ void MainComponent::releaseResources()
 void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(mock::appBackground);   // Fase 9: mock 11
+}
 
+void MainComponent::paintOverChildren (juce::Graphics& g)
+{
     // Divisórias entre módulos (estilo Rekordbox: linhas finas pretas).
+    // Desenhado POR CIMA dos componentes filhos para não ser coberto por eles.
     if (separatorsVisible)
     {
         g.setColour (mock::moduleSeparator);
