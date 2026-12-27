@@ -6,7 +6,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.10.0` — **o layout desktop novo e' o produto**: bandas
+> **Status:** `v0.10.3` — **paleta de cores padronizada**: fundos de modulos em `#1e1e1e` (mixer, display do deck, zona dos pads, sidebar do browse, retangulo ao redor do jog, header da tabela), fundos de waveform em `#000000` (big e mini), anel externo do jog em `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto, pads de hot cue em `#0f0f0f`, texto primario em `#ffffff`, zebrado da tabela em `#0f0f0f` / `#1e1e1e`. O layout desktop novo e' o produto: bandas
 > 232 (waveforms azuis) | 274 (decks + mixer 94 fixo) | biblioteca flex
 > (arvore 218 | tracklist), interior do deck com display 40 + mini
 > waveform 34 + zona 412|261 (o deck 2 troca as zonas, sem espelho),
@@ -16,6 +16,26 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 > auto-ajustavel com piso 1024x640 e gate de pixels multi-tamanho.
 > Paleta centralizada em `MockColors.h`. Detalhes em
 > [CHANGELOG](CHANGELOG.md).
+>
+> ## Cores da UI (padronizadas em v0.10.2)
+>
+> Todas as cores vivem em [`Source/layout.json`](Source/layout.json) (sistema),
+> [`Source/MockColors.h`](Source/MockColors.h) (mocks) e literais em
+> [`Source/JogWheelComponent.cpp`](Source/JogWheelComponent.cpp) (jog wheel).
+>
+> | Elemento | Hex | Onde |
+> |---|---|---|
+> | Texto primario | `#ffffff` | `layout.json` → `text.primary` |
+> | Fundo bigwaveform / miniwaveform | `#000000` | `Canvas` |
+> | Jog: anel externo | `#ffffff` | `JogWheelComponent.cpp` |
+> | Jog: preenchimento central / retangulo | `#1e1e1e` | `JogWheelComponent.cpp` |
+> | Jog: elipse interna (fill) | `#000000` | `JogWheelComponent.cpp` |
+> | Jog: elipse interna (contorno) | `#1473eb` | `JogWheelComponent.cpp` |
+> | Jog: anel azul parado | `#1473eb` | `JogWheelComponent.cpp` |
+> | Mixer / display / pads zona / sidebar / header tabela / linhas ímpares | `#1e1e1e` | `MockColors.h` |
+> | Fundo pads / linhas pares da tabela | `#0f0f0f` | `MockColors.h` |
+>
+> Nenhum componente referencia mais a paleta morta `RekordboxColours.h`.
 > **v0.8.0** — **o detector de tom dava o tom errado, o beat jump aterrava entre batidas e o sync não recuperava sozinho.** O CQT passa a ser a transformada que o modelo foi treinado para receber — o anterior era uma aproximação com a magnitude interpolada, 37× fora de escala, e uma faixa a 48 kHz saía **+1,47 semitons deslocada** (o analisador inicializava a 44,1 kHz fixo); a base de wavelets está verificada contra o `librosa.cqt` a **0,99997** de correlação. O **beat jump** passa a saltar **sobre a grade** (contando marcadores, não `fração × 60/BPM`, que numa grade dinâmica aterrava entre batidas) e a usar `setAudiblePosition`, que realinha o motor de tempo. Mexer no pitch deixa de arrastar a fase: a latência desconta a taxa **actual** do motor e não a pedida, o que recuava o playhead 14,4 ms sem que o conteúdo se mexesse — um erro de posição de 2,9% de batida que a velocidade não fecha. E o **watchdog de fase** passa a correr no `timerCallback`: abaixo de ¼ de batida de desvio é o servo que afina, acima é um **único seek** que salta — a recuperação deixa de depender de o utilizador religar o SYNC. Uma faixa a 48 kHz em silêncio deixa de gastar 2,5 s num reamostrador que nunca arrancava.
 > **v0.7.13** — duas correcções medidas nas faixas reais: a **fase do SYNC** passa a medir-se pelo **primeiro pico da grade** (a âncora — só 1 das 17 faixas da biblioteca a tem em 0, e ia de 0,045 s a 4,5 s; nas duas faixas do relato do utilizador a diferença era 169 ms), e a **grade ganha um snap ao áudio** — botões `Ataque` e `Pico` no editor de grade, que alinham a grade pelos picos do envelope (medido: a grade estava 12,4 ms antes do ataque). Mantém a v0.7.12 (o BPM do escravo é o do mestre e a razão aplica-se por evento), a v0.7.11 (o SYNC contínuo) e a v0.7.10 (caminhos Unicode).
 > **v0.7.12** — correcção do SYNC contínuo: com o SYNC ligado, o BPM efectivo do escravo passa a ser **exactamente** o do mestre (na v0.7.11 ficava 2% abaixo, porque a correcção de fase corrigia a velocidade com um erro de posição). A razão passa a ser aplicada **por evento** — só quando o BPM do mestre ou do escravo muda — em vez de ser reescrita a cada quadro, e a fase alinha-se com um **seek único** no momento de ligar o SYNC. Mantém a v0.7.11 (o SYNC contínuo, a máquina de estado única para SYNC/MASTER, o SYNC a mandar no tempo) e a v0.7.10 (caminhos Unicode).
