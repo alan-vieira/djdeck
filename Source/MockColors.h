@@ -25,11 +25,11 @@ namespace mock
     // ---- App / fundos (mock 11) ----
     inline const juce::Colour appBackground      = rgba (0xff0e0f12);
     inline const juce::Colour deckBackground     = rgba (0xff131419);
-    inline const juce::Colour deckControlBg      = rgba (0xff1b1c21);   // mock 08
-    inline const juce::Colour displayBackground  = rgba (0xff141416);   // mock 07
+    inline const juce::Colour deckControlBg      = rgba (0xff1e1e1e);   // mock 08
+    inline const juce::Colour displayBackground  = rgba (0xff1e1e1e);   // mock 07
     inline const juce::Colour miniwaveBackground = rgba (0xff10131c);   // mock 11
-    inline const juce::Colour mixerBackground    = rgba (0xff121214);   // mock 10
-    inline const juce::Colour sidebarBackground  = rgba (0xff131419);   // mock 11
+    inline const juce::Colour mixerBackground    = rgba (0xff1e1e1e);   // mock 10
+    inline const juce::Colour sidebarBackground  = rgba (0xff1e1e1e);   // mock 11
     inline const juce::Colour separator          = rgba (0xff23242c);   // hairlines mock 11
     inline const juce::Colour separatorStrong    = rgba (0xff2c2d34);   // mocks 08/10
 
@@ -55,7 +55,7 @@ namespace mock
     inline const juce::Colour buttonText         = rgba (0xffb0b0b6);
 
     // ---- Pads (mock 08) ----
-    inline const juce::Colour padBackground      = rgba (0xff101116);
+    inline const juce::Colour padBackground      = rgba (0xff0f0f0f);
     inline const juce::Colour padBorder          = rgba (0xff34353d);
     inline const juce::Colour padsLabel          = rgba (0xff6f7079);
 
@@ -89,6 +89,11 @@ namespace mock
     inline const juce::Colour vuGreenMid         = rgba (0xff46b45f);
     inline const juce::Colour vuYellow           = rgba (0xffe0b83e);
     inline const juce::Colour vuRed              = rgba (0xffd05038);
+
+    // ---- Tabela de faixas (browse, lado direito) ----
+    inline const juce::Colour tableHeaderBackground  = rgba (0xff1e1e1e);   // cabecalho de colunas
+    inline const juce::Colour tableRowFirst          = rgba (0xff0f0f0f);   // linha 0, 2, 4...
+    inline const juce::Colour tableRowSecond         = rgba (0xff1e1e1e);   // linha 1, 3, 5...
 
     // ---- Browser (mock 11) ----
     inline const juce::Colour sidebarGroup       = rgba (0xff6f7079);

@@ -68,7 +68,7 @@ namespace colours {
     inline const juce::Colour Canvas = juce::Colour(0xff000000);
     inline const juce::Colour Separator = juce::Colour(0xff323232);
     // text
-    inline const juce::Colour Primary = juce::Colour(0xfff2f2f2);
+    inline const juce::Colour Primary = juce::Colour(0xffffffff);
     inline const juce::Colour Secondary = juce::Colour(0xff9999a6);
     inline const juce::Colour Tertiary = juce::Colour(0xff666673);
     inline const juce::Colour Disabled = juce::Colour(0xff707070);

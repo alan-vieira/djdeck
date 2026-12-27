@@ -309,7 +309,7 @@ DeckComponent::~DeckComponent() = default;
 //==============================================================================
 void DeckComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (djdeck::layout::colours::Panel);
+    g.fillAll (mock::deckControlBg);
 
     // Feedback visual quando uma faixa esta sendo arrastada sobre este deck.
     if (dragOverActive)

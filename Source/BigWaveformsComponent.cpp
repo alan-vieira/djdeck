@@ -29,7 +29,7 @@ void BigWaveformsComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
 
-    g.fillAll (djdeck::layout::colours::Background);
+    g.fillAll (djdeck::layout::colours::Canvas);
 
     const auto halfHeight = djdeck::layout::figmaNodebigwaveform1::heightPx;
 

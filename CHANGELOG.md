@@ -9,6 +9,8 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Alterado
 
+- **Padronizacao de cores da UI** (decisao do utilizador 2026-12-27, cores medidas no Rekordbox 7.3.0 como referencia): unificou fundos de modulos em `#1e1e1e` (mixer, display do deck, zona dos pads, sidebar do browse, retangulo ao redor do jog, header da tabela de faixas), fundos de waveform em `#000000` (big e mini), anel externo do jog em `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto, pads de hot cue em `#0f0f0f`, texto primario em `#ffffff`, zebrado da tabela em `#0f0f0f` / `#1e1e1e`. Fontes: `Source/layout.json` (text.primary), `Source/MockColors.h` (mock cores) e literais hardcoded em `JogWheelComponent.cpp` (anel, preenchimento, elipse interna). Nenhum componente referencia mais a paleta morta `RekordboxColours.h`.
+
 - **Tipografia unificada nos tamanhos da spec** (decisao do utilizador
   2026-12-26, auditoria de layout contra ESPACOS_E_MODULOS_LAYOUT_DJ.md):
   familias Segoe UI (texto) + Consolas (numeros tabulares), ambas de

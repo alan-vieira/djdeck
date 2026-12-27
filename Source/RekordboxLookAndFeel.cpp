@@ -1,5 +1,6 @@
 #include "RekordboxLookAndFeel.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 
 //==============================================================================
 RekordboxLookAndFeel::RekordboxLookAndFeel()
@@ -34,7 +35,7 @@ RekordboxLookAndFeel::RekordboxLookAndFeel()
 
     // Tabelas — TableListBox nao tem ColourIds proprios; o fundo vem do
     // LookAndFeel da ListBox que ele contem, e o header tem IDs proprios.
-    setColour (juce::TableHeaderComponent::backgroundColourId,     djdeck::layout::colours::Panelraised);
+    setColour (juce::TableHeaderComponent::backgroundColourId,     mock::tableHeaderBackground);
     setColour (juce::TableHeaderComponent::outlineColourId,        djdeck::layout::colours::Separator);
     setColour (juce::TableHeaderComponent::textColourId,           djdeck::layout::colours::Secondary);
 

@@ -342,14 +342,14 @@ int PlaylistComponent::getNumRows()
 void PlaylistComponent::paintRowBackground(juce::Graphics& g, int rowNumber, int /*width*/,
                                            int /*height*/, bool rowIsSelected)
 {
-    // Fase 9: linhas ao mock 11 — selecao trackRowSelected (#1e2a3a),
-    // zebrado appBackground/trackRowEven (#0e0f12 / #14151a).
+    // Linhas ao mock 11 — selecao trackRowSelected (#1e2a3a),
+    // zebrado tableRowFirst/tableRowSecond (#0f0f0f / #1e1e1e).
     if (rowIsSelected)
         g.fillAll(mock::trackRowSelected);
     else if (rowNumber % 2 == 1)
-        g.fillAll(mock::trackRowEven);
+        g.fillAll(mock::tableRowSecond);
     else
-        g.fillAll(mock::appBackground);
+        g.fillAll(mock::tableRowFirst);
 }
 
 void PlaylistComponent::paintCell(juce::Graphics& g, int rowNumber, int columnId,

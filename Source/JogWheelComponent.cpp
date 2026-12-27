@@ -1,5 +1,6 @@
 #include "JogWheelComponent.h"
 #include "LayoutConfig.hpp"
+#include "MockColors.h"
 
 #include <cmath>
 
@@ -193,7 +194,7 @@ void JogWheelComponent::drawJogRings (juce::Graphics& g,
     const auto volta = juce::MathConstants<float>::twoPi;
 
     // 3) Anel AZUL fechado e PARADO: so um circulo, nao gira e nao preenche.
-    g.setColour (djdeck::layout::colours::Accent);
+    g.setColour (juce::Colour (0xFF1473EB));
     g.drawEllipse (centre.x - innerRadius, centre.y - innerRadius,
                    innerRadius * 2.0f, innerRadius * 2.0f, 4.0f);
 
@@ -231,7 +232,7 @@ void JogWheelComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
 
-    g.fillAll (djdeck::layout::colours::Panel);
+    g.fillAll (mock::deckControlBg);
 
     const auto centre = area.getCentre().toFloat();
 
@@ -254,7 +255,7 @@ void JogWheelComponent::paint (juce::Graphics& g)
         //    O corte GIRA com o platter (pedido do utilizador 2026-12-25);
         //    os 1.5deg de folga em cada lado cobrem o sliver de anti-aliasing
         //    do anel claro que aparecia como "resquicio" a atrapalhar o corte.
-        g.setColour (juce::Colour (0xFFD5D5D6));
+        g.setColour (juce::Colour (0xFFFFFFFF));
         g.fillEllipse (jogX, jogY, outerD, outerD);
         {
             // getPlatterAngle() devolve RADIANOS; o wedge e' especificado em
@@ -265,13 +266,13 @@ void JogWheelComponent::paint (juce::Graphics& g)
             wedge.addPieSegment (juce::Rectangle<float> (jogX, jogY, outerD, outerD),
                                  (342.5f + rot) * kDeg2Rad,
                                  (361.5f + rot) * kDeg2Rad, 0.0f);
-            g.setColour (juce::Colour (0xFF1B1B1B));
+            g.setColour (juce::Colour (0xFF1E1E1E));
             g.fillPath (wedge);
         }
         // 2. Preenchimento (deixa ver ~3.875px de anel).
         {
             const float fillD = 153.25f * k;
-            g.setColour (juce::Colour (0xFF1B1B1B));
+            g.setColour (juce::Colour (0xFF1E1E1E));
             g.fillEllipse (cx - fillD / 2.0f, cy - fillD / 2.0f, fillD, fillD);
         }
         // 3. Retangulo vermelho no anel: COMECA NO TOPO (0°) e anda com o
@@ -291,7 +292,7 @@ void JogWheelComponent::paint (juce::Graphics& g)
                                     rectW, rectH, 1.0f);
             g.restoreState();
         }
-        // 4. Elipse de dentro 137: fill preto + borda #8CACF2 2.5.
+        // 4. Elipse de dentro 137: fill preto + borda #1473EB 2.5.
         {
             const float innerD = 137.0f * k;
             const float stroke = 2.5f * k;
@@ -301,7 +302,7 @@ void JogWheelComponent::paint (juce::Graphics& g)
             ring.addEllipse (cx - innerD / 2.0f + stroke / 2.0f,
                              cy - innerD / 2.0f + stroke / 2.0f,
                              innerD - stroke, innerD - stroke);
-            g.setColour (juce::Colour (0xFF8CACF2));
+            g.setColour (juce::Colour (0xFF1473EB));
             g.strokePath (ring, juce::PathStrokeType (stroke));
         }
     }
