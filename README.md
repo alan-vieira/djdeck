@@ -6,7 +6,16 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.10.3` — **paleta de cores padronizada**: fundos de modulos em `#1e1e1e` (mixer, display do deck, zona dos pads, sidebar do browse, retangulo ao redor do jog, header da tabela), fundos de waveform em `#000000` (big e mini), anel externo do jog em `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto, pads de hot cue em `#0f0f0f`, texto primario em `#ffffff`, zebrado da tabela em `#0f0f0f` / `#1e1e1e`. O layout desktop novo e' o produto: bandas
+> **Status:** `v0.10.4` — **separadores entre modulos** (estilo Rekordbox 7): linhas
+> finas de 1px na cor preta (`#000000`) dividem bigwaveform|decks+mixer,
+> decks+mixer|biblioteca, deck1|mixer e mixer|deck2, desenhadas por
+> `paintOverChildren()` para ficarem visiveis por cima dos componentes.
+> **Paleta de cores padronizada**: fundos de modulos em `#1e1e1e` (mixer,
+> display do deck, zona dos pads, sidebar do browse, retangulo ao redor do jog,
+> header da tabela), fundos de waveform em `#000000` (big e mini), anel externo
+> do jog em `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto,
+> pads de hot cue em `#0f0f0f`, texto primario em `#ffffff`, zebrado da tabela
+> em `#0f0f0f` / `#1e1e1e`. O layout desktop novo e' o produto: bandas
 > 232 (waveforms azuis) | 274 (decks + mixer 94 fixo) | biblioteca flex
 > (arvore 218 | tracklist), interior do deck com display 40 + mini
 > waveform 34 + zona 412|261 (o deck 2 troca as zonas, sem espelho),
@@ -22,6 +31,21 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 > Todas as cores vivem em [`Source/layout.json`](Source/layout.json) (sistema),
 > [`Source/MockColors.h`](Source/MockColors.h) (mocks) e literais em
 > [`Source/JogWheelComponent.cpp`](Source/JogWheelComponent.cpp) (jog wheel).
+>
+> ## Divisorias entre modulos (padronizadas em v0.10.4)
+>
+> Linhas finas de 1px na cor preta (`#000000`) separam os modulos principais
+> da UI, no estilo do Rekordbox 7:
+>
+> | Divisoria | Posicao |
+> |---|---|
+> | bigwaveform | decks+mixer | Horizontal, entre a area de ondas (topo) e os decks (centro) |
+> | decks+mixer | biblioteca | Horizontal, entre a area dos decks (centro) e o navegador (inferior) |
+> | deck1 | mixer | Vertical, entre o deck esquerdo e o mixer central |
+> | mixer | deck2 | Vertical, entre o mixer central e o deck direito |
+>
+> As cores vivem em [`Source/MockColors.h`](Source/MockColors.h)
+> (`mock::moduleSeparator`).
 >
 > | Elemento | Hex | Onde |
 > |---|---|---|
