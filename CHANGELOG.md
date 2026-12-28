@@ -32,6 +32,22 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **D7 — inferência ONNX copiava a saída sem validar o tensor real**
+  (plano de correções 2026-12-28, Onda 3). `ort_bridge_run_chunk` e
+  `ort_bridge_run_key` copiavam `totalChunk`/`numClasses` floats de cada
+  saída sem verificar tipo nem forma do tensor devolvido pelo `Run` — um
+  modelo substituído com saída `[1,1]` (que passa a `validate_signature`,
+  que só vê nome/rank) fazia a cópia ler fora do limite do tensor e
+  devolve-los como se fossem a inferência. Agora cada saída é validada
+  depois do `Run` (FLOAT + rank 2 + dims `[1, totalChunk]` no Beat This;
+  contagem de elementos `== numClasses` no KeyNet) e a divergência recusa
+  a inferência — o detector trata o erro com o fallback DSP. RED provado
+  em `tests/test_beat_this_feature.cpp` (`[D7]`: `rc == 0` com cópia OOB
+  antes da correção) com fixture gerado por
+  `tools/make_wrong_output_shape_fixture.py` (onnx 1.23.2, sha256/tamanho
+  pinados no teste); guarda de não-falsos-positivos nos dois modelos reais
+  (`beat_this_small0`, `openkeyscan3`).
+
 - **A1 — encerramento do `AnalysisService` podia fechar a base sob um job vivo**
   (plano de correções 2026-12-28, Onda 2). O destrutor chamava
   `removeAllJobs(true, 5000)` sem observar o retorno: o sinal de saída do JUCE

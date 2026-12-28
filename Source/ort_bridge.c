@@ -229,6 +229,87 @@ int ort_bridge_validate_signature (
     return 1;
 }
 
+//==============================================================================
+// D7 (plano de correcoes 2026-12-28, Onda 3): valida o tensor REAL de uma
+// saida ANTES da copia. Exige FLOAT; se expectedRank >= 0, tambem exige
+// rank e dimensoes iguais as esperadas (dim esperada -1 = qualquer); se
+// expectedElementCount > 0, tambem exige a contagem total de elementos.
+//
+// Sem isto, um modelo substituido com forma de saida errada (ex.: [1,1] no
+// lugar de [1,T]) faz o memcpy das funcoes run ler totalChunk/numClasses
+// floats de um tensor menor — leitura fora do limite devolvida como se
+// fosse a inferencia. A validacao so ve o que o Run DEVOLVEU; os nomes e
+// o rank estatico ja sao cobertos por validate_signature.
+static int bridge_validate_output_tensor (const OrtApi* api, const OrtValue* value,
+                                          int expectedRank, const int64_t* expectedDims,
+                                          size_t expectedElementCount)
+{
+    OrtTensorTypeAndShapeInfo* info = NULL;
+    OrtStatus* st;
+    ONNXTensorElementDataType elementType = (ONNXTensorElementDataType) 0;
+    int ok = 0;
+
+    if (api == NULL || value == NULL)
+        return 0;
+
+    st = api->GetTensorTypeAndShape (value, &info);
+    if (st != NULL || info == NULL)
+    {
+        if (st != NULL)
+            api->ReleaseStatus (st);
+        return 0;
+    }
+
+    st = api->GetTensorElementType (info, &elementType);
+    if (st == NULL && elementType == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
+    {
+        size_t rank = 0;
+        st = api->GetDimensionsCount (info, &rank);
+
+        if (st == NULL)
+        {
+            ok = 1;
+
+            if (expectedRank >= 0)
+            {
+                if ((int64_t) rank != (int64_t) expectedRank || rank > 8)
+                {
+                    ok = 0;
+                }
+                else
+                {
+                    int64_t dims[8] = { 0 };
+                    st = api->GetDimensions (info, dims, rank);
+                    if (st != NULL)
+                        ok = 0;
+                    else if (expectedDims != NULL)
+                    {
+                        for (size_t i = 0; i < rank; ++i)
+                        {
+                            if (expectedDims[i] != -1 && dims[i] != expectedDims[i])
+                            {
+                                ok = 0;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (ok && expectedElementCount > 0)
+            {
+                size_t elements = 0;
+                st = api->GetTensorShapeElementCount (info, &elements);
+                if (st != NULL || elements != expectedElementCount)
+                    ok = 0;
+            }
+        }
+    }
+
+    api->ReleaseTensorTypeAndShapeInfo (info);
+    return ok;
+}
+
 int ort_bridge_run_chunk (OrtBridgeSessionH h,
                           const float* input, int totalChunk,
                           float* beatOut, float* downbeatOut)
@@ -266,6 +347,26 @@ int ort_bridge_run_chunk (OrtBridgeSessionH h,
     st = api->Run (h->session, NULL, inputNames, inputs, 1,
                    outputNames, (size_t) 2, outputs);
     if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); return -1; }
+
+    // D7: o tensor REAL de cada saida tem de ser FLOAT [1, totalChunk].
+    // Um modelo substituido com outra forma (ex.: [1,1]) fazia o memcpy
+    // abaixo ler totalChunk floats de um tensor menor (OOB). A divergencia
+    // recusa a inferencia — o detector trata o erro com o fallback DSP.
+    {
+        const int64_t expectedChunkShape[2] = { 1, (int64_t) totalChunk };
+        const int beatOk =
+            bridge_validate_output_tensor (api, outputs[0], 2, expectedChunkShape, 0);
+        const int downbeatOk =
+            bridge_validate_output_tensor (api, outputs[1], 2, expectedChunkShape, 0);
+
+        if (! beatOk || ! downbeatOk)
+        {
+            api->ReleaseValue (inputValue);
+            api->ReleaseValue (outputs[0]);
+            api->ReleaseValue (outputs[1]);
+            return -1;
+        }
+    }
 
     float* beatData = NULL;
     float* downbeatData = NULL;
@@ -317,6 +418,19 @@ int ort_bridge_run_key (OrtBridgeSessionH h,
     st = api->Run (h->session, NULL, inputNames, inputs, 1,
                    outputNames, (size_t) 1, outputs);
     if (st != NULL) { api->ReleaseStatus (st); api->ReleaseValue (inputValue); return -1; }
+
+    // D7: o tensor REAL da saida tem de ser FLOAT com numClasses elementos
+    // (forma [1, numClasses] no modelo canonico; a contagem e o contrato
+    // da copia abaixo). Um modelo substituido com outra contagem fazia o
+    // memcpy ler numClasses floats de um tensor menor (OOB). A divergencia
+    // recusa a inferencia — o chamador trata o erro (fallback DSP).
+    if (! bridge_validate_output_tensor (api, outputs[0], -1, NULL,
+                                         (size_t) numClasses))
+    {
+        api->ReleaseValue (inputValue);
+        api->ReleaseValue (outputs[0]);
+        return -1;
+    }
 
     float* logitsData = NULL;
     st = api->GetTensorMutableData (outputs[0], (void**) &logitsData);

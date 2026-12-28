@@ -5,9 +5,12 @@
 
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include "BeatThisFeatureExtractor.h"
 #include "BeatThisDetector.h"
+#include "FileHash.h"
+#include "ort_bridge.h"
 #include "TempoEstimator.h"
 
 //==============================================================================
@@ -789,4 +792,128 @@ TEST_CASE ("BeatThisFeatureExtractor: a compactacao do buffer de entrada preserv
     for (size_t f = 0; f < umBloco.size(); ++f)
         for (int b = 0; b < BeatThisFeatureExtractor::melBands; ++b)
             REQUIRE (porBlocos[f][b] == Catch::Approx (umBloco[f][b]).margin (1.0e-4));
+}
+
+//==============================================================================
+// D7 (plano de correcoes 2026-12-28, Onda 3): o tensor REAL da saida tem
+// de ser validado antes do memcpy.
+//
+// ort_bridge_run_chunk copiava totalChunk floats de cada saida sem
+// verificar tipo nem forma do tensor devolvido pelo Run: um modelo
+// substituido com saida [1,1] fazia a copia ler totalChunk floats de um
+// tensor de 1 elemento (leitura fora do limite) e devolve-los como se
+// fossem a inferencia. A correcao valida FLOAT + rank + dims (ou contagem
+// de elementos, no KeyNet) depois do Run e recusa a inferencia em caso de
+// divergencia — o detector trata o erro com o fallback DSP.
+//==============================================================================
+TEST_CASE ("D7: run_chunk recusa modelo com saida [1,1] em vez de [1,T]",
+           "[BeatThisDetector][D7]")
+{
+    juce::File testDataDir;
+#if defined(DJDECK_TEST_DATA_DIR)
+    testDataDir = juce::File (DJDECK_TEST_DATA_DIR);
+#else
+    testDataDir = {};
+#endif
+    REQUIRE (testDataDir.exists ());
+
+    juce::File fixture = testDataDir.getChildFile ("beat_this_wrong_output_shape.onnx");
+    REQUIRE (fixture.existsAsFile ());
+
+    // sha256/tamanho pinados para o asset gerado por
+    // tools/make_wrong_output_shape_fixture.py (onnx 1.23.2). O modelo e
+    // VALIDO (carrega e o Run sucesso) — o que diverge e a forma da saida
+    // ([1,1] em vez de [1,T]), exatamente o caso que o validate_signature
+    // (so ve nome/rank) nao apanha.
+    const char* fixtureSha = "07521835fde8e9c2a074f299a08c97dc917afacc4d2ae49a05b7a01c13398e26";
+    REQUIRE (fixture.getSize () == 348);
+    juce::String actualSha;
+    REQUIRE (FileHash::sha256File (fixture, actualSha));
+    REQUIRE (actualSha == juce::String (fixtureSha));
+
+    const std::wstring widePath = fixture.getFullPathName().toWideCharPointer();
+    OrtBridgeSessionH session = ort_bridge_create_session ((const void*) widePath.c_str());
+    REQUIRE (session != nullptr);   // o modelo e valido: a sessao carrega
+
+    // Entrada valida [1, 4, 128]; saidas esperadas [1, 4]. O modelo
+    // malformado devolve [1, 1]: a copia sem validacao leria 4 floats de
+    // um tensor de 1 elemento.
+    constexpr int totalChunk = 4;
+    std::vector<float> input ((size_t) totalChunk * 128, 0.25f);
+    std::vector<float> beatOut ((size_t) totalChunk, -1.0f);
+    std::vector<float> downbeatOut ((size_t) totalChunk, -1.0f);
+
+    const int rc = ort_bridge_run_chunk (session, input.data(), totalChunk,
+                                         beatOut.data(), downbeatOut.data());
+
+    ort_bridge_release_session (session);
+
+    // <- RED antes da correção: rc == 0 (copia OOB devolvida como sucesso).
+    REQUIRE (rc == -1);
+
+    // As saidas nao podem ter sido tocadas (a inferencia foi recusada).
+    REQUIRE (beatOut[0] == -1.0f);
+    REQUIRE (downbeatOut[0] == -1.0f);
+}
+
+TEST_CASE ("D7: run_chunk/run_key continuam a aceitar os modelos reais (sem falsos positivos)",
+           "[BeatThisDetector][D7]")
+{
+    // GUARDA (sem RED): antes da correção nao ha validacao nenhuma, logo
+    // os modelos reais passam trivialmente; depois dela, a validacao nao
+    // pode REJEITAR um modelo legitimo. O RED do D7 vive no caso acima.
+    juce::File exeDir =
+        juce::File::getSpecialLocation (juce::File::invokedExecutableFile).getParentDirectory();
+
+    // Beat This: entrada [1, T, 128], saidas [1, T].
+    {
+        juce::File modelFile = exeDir.getChildFile ("beat_this_small0.onnx");
+        if (! modelFile.existsAsFile ())
+        {
+            SKIP ("beat_this_small0.onnx nao foi copiado ao lado do executavel de testes");
+            return;
+        }
+
+        const std::wstring widePath = modelFile.getFullPathName().toWideCharPointer();
+        OrtBridgeSessionH session = ort_bridge_create_session ((const void*) widePath.c_str());
+        REQUIRE (session != nullptr);
+
+        constexpr int totalChunk = 8;
+        std::vector<float> input ((size_t) totalChunk * 128, 0.0f);
+        std::vector<float> beatOut ((size_t) totalChunk, 0.0f);
+        std::vector<float> downbeatOut ((size_t) totalChunk, 0.0f);
+
+        const int rc = ort_bridge_run_chunk (session, input.data(), totalChunk,
+                                             beatOut.data(), downbeatOut.data());
+        ort_bridge_release_session (session);
+
+        REQUIRE (rc == 0);   // modelo legitimo: a validacao nao o rejeita
+    }
+
+    // KeyNet: entrada [1, 1, 105, nFrames], saida [1, 24] logits
+    // (nBins/numClasses conforme o contrato de KeyModelSession).
+    {
+        juce::File modelFile = exeDir.getChildFile ("openkeyscan3.onnx");
+        if (! modelFile.existsAsFile ())
+        {
+            SKIP ("openkeyscan3.onnx nao foi copiado ao lado do executavel de testes");
+            return;
+        }
+
+        const std::wstring widePath = modelFile.getFullPathName().toWideCharPointer();
+        OrtBridgeSessionH session = ort_bridge_create_session ((const void*) widePath.c_str());
+        REQUIRE (session != nullptr);
+
+        constexpr int nBins = 105;
+        constexpr int nFrames = 8;
+        constexpr int numClasses = 24;
+        std::vector<float> input ((size_t) nBins * nFrames, 0.0f);
+        std::vector<float> logits ((size_t) numClasses, 0.0f);
+
+        const int rc = ort_bridge_run_key (session, input.data(), nBins, nFrames,
+                                           logits.data(), numClasses);
+        ort_bridge_release_session (session);
+
+        REQUIRE (rc == 0);
+    }
 }
