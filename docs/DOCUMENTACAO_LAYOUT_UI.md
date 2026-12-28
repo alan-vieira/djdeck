@@ -55,7 +55,7 @@ implementados; as lacunas restantes são indicadas nas seções de estado atual.
 
 ## 0. Configuração centralizada (layout.json)
 
-Todas as proporções, cores, tipografia e regras de espelhamento da UI estão agora centralizadas em [`Source/layout.json`](../../Source/layout.json), editável sem recompilar o C++. Um script Python ([`tools/layout_codegen.py`](../../tools/layout_codegen.py)) converte esse JSON em [`Source/LayoutConfig.hpp`](../../Source/LayoutConfig.hpp) em tempo de build via CMake, injetando `constexpr`/`inline const` direto no binário — zero parsing de JSON em runtime.
+Todas as proporções, cores e tipografia da UI estão centralizadas em [`Source/layout.json`](../../Source/layout.json), editável sem recompilar o C++ (as regras de espelhamento saíram do JSON na v0.10.6 — o espelhamento actual vive no código: o deck 2 troca as zonas sem espelhar o interior; ver §2.3). Um script Python ([`tools/layout_codegen.py`](../../tools/layout_codegen.py)) converte esse JSON em [`Source/LayoutConfig.hpp`](../../Source/LayoutConfig.hpp) em tempo de build via CMake, injetando `constexpr`/`inline const` direto no binário — zero parsing de JSON em runtime.
 
 Este documento (`DOCUMENTACAO_LAYOUT_UI.md`) continua sendo a referência detalhada de cada seção do layout (§1–§12). O `layout.json` é a **fonte da verdade** para os valores numéricos e de cor; onde houver divergência entre o JSON e este documento, o JSON prevalece.
 
@@ -195,8 +195,10 @@ da onda simples.
 
 ### 1.3 Paleta de cores do djdeck (v0.10.2+)
 
-Todas as cores vivem em três fontes, nenhuma delas e' `RekordboxColours.h` (que esta
-mortinha e nao e' consumida por nenhum componente):
+Todas as cores vivem em três fontes (a paleta `RekordboxColours.h` foi
+removida na v0.10.6). Os exemplos de código desta página foram actualizados
+na mesma versão: citavam a paleta morta `RekordboxColours` e passam a usar
+os tokens vivos `djdeck::layout::colours::*`:
 
 | Fonte | Elementos | Onde |
 |---|---|---|
@@ -307,21 +309,21 @@ MainComponent (juce::AudioAppComponent + juce::DragAndDropContainer)
     └── PlaylistComponent (TableListBox + persistência XML)
 ```
 
-### 2.3 Espelhamento dos decks
+### 2.3 Espelhamento dos decks (modelo actual — v0.10.6)
 
-O Rekordbox espelha deck 1 e deck 2: o **Beat Jump** fica à esquerda no deck 1
-e à direita no deck 2; o **Hot Cue** faz o inverso; o **jog wheel** troca de
-lado; os rótulos de EQ ficam à direita no deck 1 e à esquerda no deck 2.
+O Rekordbox espelha elementos entre deck 1 e deck 2 (jog de um lado, pads do
+outro, rótulos trocados). O djdeck **não espelha elementos**: o parâmetro
+`bool mirrored` do `DeckComponent` apenas **troca as zonas** — no deck 1 a
+zona de pads fica à esquerda e a zona do jog à direita; no deck 2 inverte.
+Dentro de cada zona o interior é **idêntico** nos dois decks (CUE/PLAY à
+esquerda do jog, pitch à direita, mesmos offsets relativos — gateado por
+`tests/test_responsive_layout.cpp` e pela paridade de
+`tests/test_layout_parity.cpp`).
 
-O djdeck implementa isso com um parâmetro `bool mirrored` passado ao
-construtor do `DeckComponent`. Nenhum `if (mirrored)` espalhado pelo código
-de desenho — o componente se posiciona a partir do parâmetro.
-
-```cpp
-// Exemplo: o knob de EQ rotula à direita no deck 1, à esquerda no deck 2
-const auto labelSide = mirrored ? juce::Rectangle<int>::leftSide
-                                : juce::Rectangle<int>::rightSide;
-```
+As regras antigas de espelhamento por elemento (rótulos de EQ trocados,
+CUE/PLAY de lado oposto) viviam na secção `mirroring` do `layout.json`;
+foram **removidas na v0.10.6** por descreverem um modelo que o código já
+não seguia.
 
 ### 2.4 Espaçamento
 
@@ -333,7 +335,7 @@ const auto labelSide = mirrored ? juce::Rectangle<int>::leftSide
 | `gapLarge` | 16 px | entre blocos do deck |
 
 Margem interna dos painéis: 8 px. Borda entre seções: 1 px em
-`RekordboxColours::separator`.
+`djdeck::layout::colours::Separator`.
 
 ---
 
@@ -375,11 +377,13 @@ juce::String(juce::String(mins) + ":" + juce::String(secs).paddedToLeft(2, '0'))
 
 ### 3.2 Labels do mixer
 
-Rótulos em `textSecondary`, centralizados abaixo do controle:
+Rótulos em `mock::textGray` (`#a0a0a0` — o que o `ChannelStripComponent`
+desenha hoje), centralizados abaixo do controle:
 
 ```cpp
-g.setFont (juce::Font (12.0f));
-g.setColour (RekordboxColours::textSecondary);
+g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily,
+                                          10.0f, juce::Font::plain)));
+g.setColour (mock::textGray);
 g.drawText ("TRIM", bounds.removeFromBottom (14), juce::Justification::centred, true);
 ```
 
@@ -456,7 +460,7 @@ na largura inteira da área — uma única chamada já produz a janela simétric
 void BigWaveformComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
-    g.fillAll (RekordboxColours::canvas);
+    g.fillAll (djdeck::layout::colours::Canvas);
 
     if (! fileLoaded)
         return;
@@ -469,7 +473,7 @@ void BigWaveformComponent::paint (juce::Graphics& g)
     const auto startTime = position - windowSeconds * 0.5;
     const auto endTime   = position + windowSeconds * 0.5;
 
-    g.setColour (RekordboxColours::waveMid);
+    g.setColour (djdeck::layout::colours::Mid);
     audioThumb.drawChannel (g, area, startTime, endTime, 0, 1.0f);
 
     drawNeedle (g, area);
@@ -480,7 +484,7 @@ void BigWaveformComponent::drawNeedle (juce::Graphics& g,
 {
     const auto needleX = area.getCentreX();
 
-    g.setColour (RekordboxColours::needle);
+    g.setColour (djdeck::layout::colours::Needle);
     g.drawLine (needleX, area.getY(), needleX, area.getBottom(), 1.0f);
 
     // Marcadores triangulares no topo e na base, como no Rekordbox
@@ -572,7 +576,7 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g,
     const auto startTime = currentPositionSeconds - windowSeconds * 0.5;
 
     // Batidas finas
-    g.setColour (RekordboxColours::beatGrid.withAlpha (0.35f));
+    g.setColour (djdeck::layout::colours::Beatgrid.withAlpha (0.35f));
     for (const auto& beat : beatGrid)
     {
         if (! beat.isDownbeat)
@@ -584,7 +588,7 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g,
     }
 
     // Downbeats — mais grossos
-    g.setColour (RekordboxColours::downbeat);
+    g.setColour (djdeck::layout::colours::Downbeat);
     for (const auto& beat : beatGrid)
     {
         if (beat.isDownbeat)
@@ -601,7 +605,7 @@ void BigWaveformComponent::drawBeatGrid (juce::Graphics& g,
 
 Triângulos coloridos na borda superior, fora da área da onda:
 
-- **Hot cue** — 8 cores de `RekordboxColours::hotCue[]`
+- **Hot cue** — 8 cores de `djdeck::layout::colours::hotCue[]`
 - **Loop** — laranja `#FF8C00`, desenhado como barra horizontal com marcador
   de início e fim
 
@@ -915,21 +919,21 @@ void ChannelFader::paint (juce::Graphics& g)
     auto area = getLocalBounds().reduced (4);
 
     // Trilho
-    g.setColour (RekordboxColours::canvas);
+    g.setColour (djdeck::layout::colours::Canvas);
     g.fillRoundedRectangle (area.removeFromLeft (4).toFloat(), 2.0f);
 
     // Preenchimento até o handle
     const auto pos = (float) slider.getValue();
     const auto y = area.getBottom() - pos * area.getHeight();
 
-    g.setColour (RekordboxColours::accent);
+    g.setColour (djdeck::layout::colours::Accent);
     g.fillRoundedRectangle (area.getX(), y, 4.0f, area.getBottom() - y, 2.0f);
 
     // Handle
     auto handle = area.withHeight (18).withY ((int) y - 9);
-    g.setColour (RekordboxColours::textSecondary);
+    g.setColour (djdeck::layout::colours::Secondary);
     g.fillRoundedRectangle (handle.toFloat(), 3.0f);
-    g.setColour (RekordboxColours::canvas);
+    g.setColour (djdeck::layout::colours::Canvas);
     g.fillRect (handle.getCentreX() - 1, handle.getY(), 2, handle.getHeight());
 }
 ```
@@ -1038,7 +1042,7 @@ void VUMeterComponent::paint (juce::Graphics& g)
     auto area = getLocalBounds();
 
     // Fundo
-    g.setColour (RekordboxColours::canvas);
+    g.setColour (djdeck::layout::colours::Canvas);
     g.fillRect (area);
 
     const auto minDb = -60.0f;
@@ -1063,9 +1067,9 @@ void VUMeterComponent::paint (juce::Graphics& g)
 
     // LED de clip
     if (clipDetected)
-        g.setColour (RekordboxColours::cue);
+        g.setColour (djdeck::layout::colours::Cue);
     else
-        g.setColour (RekordboxColours::canvas);
+        g.setColour (djdeck::layout::colours::Canvas);
     g.fillRect (area.removeFromTop (4));
 
     drawScale (g, area);
@@ -1082,7 +1086,7 @@ void VUMeterComponent::drawScale (juce::Graphics& g,
     const auto minDb = -60.0f;
 
     g.setFont (juce::Font (8.0f));
-    g.setColour (RekordboxColours::textTertiary);
+    g.setColour (djdeck::layout::colours::Tertiary);
 
     for (const auto mark : marks)
     {
@@ -1126,7 +1130,7 @@ monitoring (PFL = pre-fader listen).
 
 ```cpp
 cueButton.setClickingTogglesState (true);
-cueButton.setColour (juce::TextButton::buttonOnColourId, RekordboxColours::accent);
+cueButton.setColour (juce::TextButton::buttonOnColourId, djdeck::layout::colours::Accent);
 ```
 
 Implementação real: em PFL, o sinal do deck vai para a saída de fone em vez
@@ -1303,10 +1307,10 @@ public:
         const auto angle = getRotaryAngle();
 
         // Corpo
-        g.setColour (RekordboxColours::panelRaised);
+        g.setColour (djdeck::layout::colours::Panelraised);
         g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2, radius * 2);
 
-        g.setColour (RekordboxColours::separator);
+        g.setColour (djdeck::layout::colours::Separator);
         g.drawEllipse (centre.x - radius, centre.y - radius, radius * 2, radius * 2, 1.0f);
 
         // Arco de valor
@@ -1323,7 +1327,7 @@ public:
                 juce::Path valueArc;
                 valueArc.addCentredArc (centre.x, centre.y, radius - 1.0f, radius - 1.0f, 0.0f,
                                         fromAngle, toAngle, true);
-                g.setColour (RekordboxColours::accent);
+                g.setColour (djdeck::layout::colours::Accent);
                 g.strokePath (valueArc, juce::PathStrokeType (2.0f));
             }
         }
@@ -1333,12 +1337,12 @@ public:
         const auto indicatorX = centre.x + std::sin (angle) * indicatorLength;
         const auto indicatorY = centre.y - std::cos (angle) * indicatorLength;
 
-        g.setColour (RekordboxColours::textPrimary);
+        g.setColour (djdeck::layout::colours::Primary);
         g.drawLine (centre.x, centre.y, indicatorX, indicatorY, 2.0f);
 
         // Label
         g.setFont (juce::Font (11.0f));
-        g.setColour (RekordboxColours::textSecondary);
+        g.setColour (djdeck::layout::colours::Secondary);
         g.drawText (caption, labelArea, juce::Justification::centred, true);
     }
 
@@ -1450,36 +1454,36 @@ public:
         if (isVertical)
         {
             // Trilho
-            g.setColour (RekordboxColours::canvas);
+            g.setColour (djdeck::layout::colours::Canvas);
             g.fillRoundedRectangle (centre.x - 2.0f, (float) y, 4.0f, (float) height, 2.0f);
 
             // Preenchimento
             const auto handleY = juce::jlimit (bounds.getY(), bounds.getBottom(), sliderPos);
-            g.setColour (RekordboxColours::accent);
+            g.setColour (djdeck::layout::colours::Accent);
             g.fillRoundedRectangle (centre.x - 2.0f, handleY, 4.0f,
                                     (float) (y + height) - handleY, 2.0f);
 
             // Handle
             auto handle = juce::Rectangle<float> (centre.x - 12.0f, handleY - 9.0f, 24.0f, 18.0f);
-            g.setColour (RekordboxColours::textSecondary);
+            g.setColour (djdeck::layout::colours::Secondary);
             g.fillRoundedRectangle (handle, 3.0f);
-            g.setColour (RekordboxColours::canvas);
+            g.setColour (djdeck::layout::colours::Canvas);
             g.fillRect (handle.getCentreX() - 1.0f, handle.getY(), 2.0f, handle.getHeight());
         }
         else
         {
             // Versão horizontal, espelhada
             const auto handleX = x + width * sliderPos;
-            g.setColour (RekordboxColours::canvas);
+            g.setColour (djdeck::layout::colours::Canvas);
             g.fillRoundedRectangle ((float) x, centre.y - 2.0f, (float) width, 4.0f, 2.0f);
 
-            g.setColour (RekordboxColours::accent);
+            g.setColour (djdeck::layout::colours::Accent);
             g.fillRoundedRectangle ((float) x, centre.y - 2.0f, handleX - x, 4.0f, 2.0f);
 
             auto handle = juce::Rectangle<float> (handleX - 9.0f, centre.y - 12.0f, 18.0f, 24.0f);
-            g.setColour (RekordboxColours::textSecondary);
+            g.setColour (djdeck::layout::colours::Secondary);
             g.fillRoundedRectangle (handle, 3.0f);
-            g.setColour (RekordboxColours::canvas);
+            g.setColour (djdeck::layout::colours::Canvas);
             g.fillRect (handle.getX(), handle.getCentreY() - 1.0f, handle.getWidth(), 2.0f);
         }
     }
@@ -1654,7 +1658,7 @@ destacado em vermelho:
 juce::Path pitchSegment;
 pitchSegment.addCentredArc (centre.x, centre.y, radius - 1.0f, radius - 1.0f, 0.0f,
                             startAngle, endAngle, true);
-g.setColour (RekordboxColours::cue);
+g.setColour (djdeck::layout::colours::Cue);
 g.strokePath (pitchSegment, juce::PathStrokeType (3.0f));
 ```
 
@@ -1684,14 +1688,14 @@ public:
 
         juce::Colour fill = backgroundColour;
         if (shouldDrawButtonAsDown)
-            fill = RekordboxColours::accent;
+            fill = djdeck::layout::colours::Accent;
         else if (shouldDrawButtonAsHighlighted)
-            fill = RekordboxColours::hover;
+            fill = djdeck::layout::colours::Hover;
 
         g.setColour (fill);
         g.fillRoundedRectangle (area, cornerSize);
 
-        g.setColour (RekordboxColours::separator);
+        g.setColour (djdeck::layout::colours::Separator);
         g.drawRoundedRectangle (area, cornerSize, 1.0f);
     }
 
@@ -1724,7 +1728,7 @@ public:
 
 ### 6.5 Pads (Hot Cue / Beat Jump)
 
-Grade de 8 pads, 4×2, no deck. As cores de `RekordboxColours::hotCue[]`.
+Grade de 8 pads, 4×2, no deck. As cores de `djdeck::layout::colours::hotCue[]`.
 
 ```
   ┌────┬────┐
@@ -1782,7 +1786,7 @@ o LookAndFeel global não distingue um pad de outro:
 
 ```cpp
 padButtons[i]->setColour (juce::TextButton::buttonOnColourId,
-                          RekordboxColours::hotCue[i]);
+                          djdeck::layout::colours::hotCue[i]);
 ```
 
 O **Beat Jump** tem a mesma estrutura de grade, mas os rótulos são
@@ -1849,16 +1853,17 @@ pura coberta por `tests/test_deck_transport_layout.cpp`. Antes os componentes
 de pads existiam como membros do deck mas nunca entravam na árvore e não
 recebiam bounds — por isso não apareciam.
 
-### 7.3 Espelhamento
+### 7.3 Espelhamento (modelo actual — v0.10.6)
 
-O `mirrored` controla:
+O `mirrored` **só troca as zonas** — o interior de cada zona é idêntico nos
+dois decks (sem espelho de elementos):
 
 | Elemento | `mirrored = false` (deck 1) | `mirrored = true` (deck 2) |
 |---|---|---|
-| Grade de pads | à esquerda | à direita |
-| Jog wheel | à direita | à esquerda |
-| CUE / Play | à esquerda do jog | à direita do jog |
-| Rótulos de EQ | à direita | à esquerda |
+| Zona de pads | à esquerda | à direita |
+| Zona do jog (jog + CUE/PLAY + pitch) | à direita | à esquerda |
+| CUE / Play (relativo ao jog) | à esquerda do jog | à esquerda do jog (igual) |
+| Rótulos do canal | idênticos nos dois decks | idênticos nos dois decks |
 
 ### 7.4 Estado atual
 
@@ -2000,8 +2005,8 @@ void TrackListModel::paintCell (juce::Graphics& g, int rowNumber, int columnId,
             // 5 estrelas
             for (int i = 0; i < 5; ++i)
             {
-                g.setColour (i < track.rating ? RekordboxColours::rating
-                                              : RekordboxColours::textDisabled);
+                g.setColour (i < track.rating ? djdeck::layout::colours::Rating
+                                              : djdeck::layout::colours::Disabled);
                 // desenho da estrela
             }
             break;
@@ -2020,12 +2025,12 @@ void TrackPreviewComponent::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
 
-    g.setColour (RekordboxColours::canvas);
+    g.setColour (djdeck::layout::colours::Canvas);
     g.fillRect (area);
 
     if (thumbnail.getTotalLength() > 0.0)
     {
-        g.setColour (RekordboxColours::waveMid);
+        g.setColour (djdeck::layout::colours::Mid);
         thumbnail.drawChannel (g, area, 0.0, thumbnail.getTotalLength(), 0, 1.0f);
     }
 
@@ -2034,7 +2039,7 @@ void TrackPreviewComponent::paint (juce::Graphics& g)
     {
         const auto x = area.getX() + (int) ((hotCueTimes[i] / thumbnail.getTotalLength())
                                             * area.getWidth());
-        g.setColour (RekordboxColours::hotCue[i]);
+        g.setColour (djdeck::layout::colours::hotCue[i]);
         g.fillRect (x, area.getY(), 2, area.getHeight());
     }
 }

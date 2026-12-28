@@ -5,6 +5,13 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.10.5] - 2026-12-27
+
+### Documentação
+
+- **Release documental** (commit `ce99b49`): README actualizado com as secções
+  "Divisorias entre modulos" e "Cores da UI" (+25 linhas) e o status da
+  release. Sem mudanças de código.
 ## [0.10.6] - 2026-12-27
 
 ### Alterado

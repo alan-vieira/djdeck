@@ -64,7 +64,7 @@ Planejamento do projeto. A ordem dos itens reflete a prioridade atual.
 
 ## Geral
 
-- [x] **Esquema de cores e gráficos de UI customizados** — `RekordboxColours` + `RekordboxLookAndFeel` implementados, paleta medida no Rekordbox.
+- [x] **Esquema de cores e gráficos de UI customizados** — `RekordboxColours` + `RekordboxLookAndFeel` implementados, paleta medida no Rekordbox (`RekordboxColours` removido na v0.10.6 — a paleta vive em `MockColors.h`/`layout.json`; o `RekordboxLookAndFeel` mantém-se).
 - [x] **Migracao do layout desktop (fases 1-6 e 8-9)** — topologia nova
   em producao (bandas 232|274|flex, mixer 94, arvore 218), interior do
   deck refeito (display 40, zonas 412|261, deck 2 troca zonas), mocks

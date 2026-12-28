@@ -6,7 +6,12 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.10.4` — **separadores entre modulos** (estilo Rekordbox 7): linhas
+> **Status:** `v0.10.5` — release documental; a rama `main` já inclui a
+> unificação da geometria do layout (v0.10.6, aguarda tag): `DeckComponent`,
+> `MixerComponent` e `ChannelStripComponent` delegam o `resized()` nos motores
+> puros (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`) e a
+> identidade da imagem foi provada por diff de pixeis (antes/depois = 0
+> diferenças). Produto: **separadores entre modulos** (estilo Rekordbox 7): linhas
 > finas de 1px na cor preta (`#000000`) dividem bigwaveform|decks+mixer,
 > decks+mixer|biblioteca, deck1|mixer e mixer|deck2, desenhadas por
 > `paintOverChildren()` para ficarem visiveis por cima dos componentes.
@@ -59,7 +64,7 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 > | Mixer / display / pads zona / sidebar / header tabela / linhas ímpares | `#1e1e1e` | `MockColors.h` |
 > | Fundo pads / linhas pares da tabela | `#0f0f0f` | `MockColors.h` |
 >
-> Nenhum componente referencia mais a paleta morta `RekordboxColours.h`.
+> A paleta morta `RekordboxColours.h` foi **removida** na v0.10.6; nenhum componente a referencia.
 > **v0.8.0** — **o detector de tom dava o tom errado, o beat jump aterrava entre batidas e o sync não recuperava sozinho.** O CQT passa a ser a transformada que o modelo foi treinado para receber — o anterior era uma aproximação com a magnitude interpolada, 37× fora de escala, e uma faixa a 48 kHz saía **+1,47 semitons deslocada** (o analisador inicializava a 44,1 kHz fixo); a base de wavelets está verificada contra o `librosa.cqt` a **0,99997** de correlação. O **beat jump** passa a saltar **sobre a grade** (contando marcadores, não `fração × 60/BPM`, que numa grade dinâmica aterrava entre batidas) e a usar `setAudiblePosition`, que realinha o motor de tempo. Mexer no pitch deixa de arrastar a fase: a latência desconta a taxa **actual** do motor e não a pedida, o que recuava o playhead 14,4 ms sem que o conteúdo se mexesse — um erro de posição de 2,9% de batida que a velocidade não fecha. E o **watchdog de fase** passa a correr no `timerCallback`: abaixo de ¼ de batida de desvio é o servo que afina, acima é um **único seek** que salta — a recuperação deixa de depender de o utilizador religar o SYNC. Uma faixa a 48 kHz em silêncio deixa de gastar 2,5 s num reamostrador que nunca arrancava.
 > **v0.7.13** — duas correcções medidas nas faixas reais: a **fase do SYNC** passa a medir-se pelo **primeiro pico da grade** (a âncora — só 1 das 17 faixas da biblioteca a tem em 0, e ia de 0,045 s a 4,5 s; nas duas faixas do relato do utilizador a diferença era 169 ms), e a **grade ganha um snap ao áudio** — botões `Ataque` e `Pico` no editor de grade, que alinham a grade pelos picos do envelope (medido: a grade estava 12,4 ms antes do ataque). Mantém a v0.7.12 (o BPM do escravo é o do mestre e a razão aplica-se por evento), a v0.7.11 (o SYNC contínuo) e a v0.7.10 (caminhos Unicode).
 > **v0.7.12** — correcção do SYNC contínuo: com o SYNC ligado, o BPM efectivo do escravo passa a ser **exactamente** o do mestre (na v0.7.11 ficava 2% abaixo, porque a correcção de fase corrigia a velocidade com um erro de posição). A razão passa a ser aplicada **por evento** — só quando o BPM do mestre ou do escravo muda — em vez de ser reescrita a cada quadro, e a fase alinha-se com um **seek único** no momento de ligar o SYNC. Mantém a v0.7.11 (o SYNC contínuo, a máquina de estado única para SYNC/MASTER, o SYNC a mandar no tempo) e a v0.7.10 (caminhos Unicode).
@@ -72,7 +77,7 @@ O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.
 
 ### Configuração de UI centralizada (layout.json)
 
-Todas as proporções, cores, tipografia e regras de espelhamento da UI agora vivem em [`Source/layout.json`](Source/layout.json), editável sem recompilar o C++. Um script Python ([`tools/layout_codegen.py`](tools/layout_codegen.py)) converte esse JSON em [`Source/LayoutConfig.hpp`](Source/LayoutConfig.hpp) em tempo de build via CMake, injetando `constexpr`/`inline const` direto no binário — zero parsing de JSON em runtime.
+Todas as proporções, cores e tipografia da UI vivem em [`Source/layout.json`](Source/layout.json), editável sem recompilar o C++ (as regras de espelhamento saíram do JSON na v0.10.6 — o espelhamento actual vive no código: o deck 2 troca as zonas, sem espelhar o interior). Um script Python ([`tools/layout_codegen.py`](tools/layout_codegen.py)) converte esse JSON em [`Source/LayoutConfig.hpp`](Source/LayoutConfig.hpp) em tempo de build via CMake, injetando `constexpr`/`inline const` direto no binário — zero parsing de JSON em runtime.
 
 Para regenerar o header após editar o JSON:
 
@@ -118,12 +123,12 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo, clique na mini waveform, botão GRID à esquerda do MASTER e botão X para fechar o painel |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 33 casos, zero SKIPs |
+| Testes automatizados (Catch2) | ✅ Implementados — 410 casos, zero SKIPs (9 asserções do gate da linha de decks são pré-existentes, a aguardar decisão de design) |
 
-> **Auditoria de código (2026-11-30):** `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md`.
+> **Auditoria de código (2026-11-30):** `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md` (fora do repo público).
 > A `v0.7.1` corrige os achados A1 (perda irreversível de biblioteca), A2 (crosstalk
-> estéreo no EQ) e A6 (configure quebrado com testes desligados). Os demais achados do
-> relatório continuam abertos.
+> estéreo no EQ) e A6 (configure quebrado com testes desligados); a `v0.7.2` e a
+> `v0.7.3` fecharam mais achados (A3-A5, M1-M16 — ver CHANGELOG).
 
 ### Formatos de áudio suportados
 
@@ -217,6 +222,10 @@ djdeck/
 │   ├── Main.cpp                # ponto de entrada (JUCEApplication)
 │   ├── MainComponent.h/.cpp    # janela, mixer, layout, drag-and-drop
 │   ├── DeckTransportLayout.h   # geometria pura do slider de posicao e dos pads
+│   ├── DeckLayout.h            # motor de geometria do deck (fonte unica)
+│   ├── MixerLayout.h           # motor de geometria do mixer e do canal
+│   ├── ResponsiveLayout.h      # motor responsivo das bandas da janela
+│   ├── MockColors.h            # paleta viva dos mocks (mock::*)
 │   ├── DeckComponent.h/.cpp    # UI de um deck (transport, pads, jog)
 │   ├── DeckHeaderComponent.h/.cpp # cabeçalho: capa, título, artista, BPM, tom, tempos, SYNC/MASTER
 │   ├── DeckPlayer.h/.cpp       # áudio de um deck (transporte, DSP, ganho)
@@ -234,10 +243,9 @@ djdeck/
 │   ├── CamelotKeyComponent.h/.cpp # conversão e exibição de key musical
 │   ├── GlobalHeaderComponent.h/.cpp # cabeçalho global
 │   ├── RekordboxLookAndFeel.h/.cpp# LookAndFeel customizado
-│   ├── RekordboxColours.h      # paleta de cores medida no Rekordbox
 │   ├── SettingsDialog.h        # diálogo de dispositivo de áudio
 │   ├── TagLibReader.h/.cpp     # leitura de metadados (ID3, Vorbis, MP4, APE)
-│   ├── layout.json             # configuração centralizada de UI (cores, proporções, espelhamento)
+│   ├── layout.json             # configuração centralizada de UI (cores, proporções, tipografia)
 │   └── LayoutConfig.hpp        # GERADO a partir de layout.json (não editar à mão)
 ├── tests/
 │   ├── main.cpp                # ponto de entrada dos testes (inicializa JUCE)
@@ -286,7 +294,7 @@ arquivo → AudioFormatReader → AudioFormatReaderSource → AudioTransportSour
 
 Alguns pontos que exigem atenção ao mexer no código:
 
-- **Versão:** definida como `0.8.1` em `CMakeLists.txt` e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber = 801`).
+- **Versão:** `CMakeLists.txt` (`project(djdeck VERSION ...)`) e `Source/Main.cpp` (`ProjectInfo::versionString` / `versionNumber`) mudam em conjunto — estão em `0.10.0` / `1000`: a série 0.10.x não sobe a versão in-app desde a v0.10.0; as releases (v0.10.1…v0.10.5) são tags git.
 - **Uma fonte para o BPM: a persistida.** O jog e o cabeçalho leem `DeckPlayer::getBpm()` — o mesmo valor que a coluna BPM da tabela (`analysis_results.bpm`, com prioridade sobre a tag). A grade **não** escreve a exibição: `applyBeatGrid` só entrega os marcadores à mini waveform. O BPM dentro do blobo da grade (`active_grid.bpm`) é o da **grade**, e nas faixas com activa `userEdited` diverge do analisador — era essa divergência que punha o disco a mostrar um número que não existe em nenhuma coluna do banco.
 - **Com o SYNC ligado, o SYNC é quem manda no tempo.** O slider de pitch do escravo fica desactivado enquanto o sync está ligado: o trim é compensado na base (`DeckPlayer::applyCurrentSpeed` multiplica a base pelo trim), por isso mexer no pitch já não muda o que se ouve. Desligar o SYNC congela o tempo audível na base (`freezeAudibleSpeedIntoBase`) — sem isso o tempo saltaria pelo factor do trim.
 - **O escravo do sync não pode derivar do mestre.** O trim multiplica a base do escravo, e a compensação que a razão faz é uma *fotografia* do trim no momento da escrita: se o trim mudar depois, o tempo efetivo foge do mestre sem que nada dê pelo (medido: 0,2% = 0,119 s por minuto = uma batida numa faixa de 4 minutos). Por isso a razão é **re-derivada** sempre que o BPM efetivo do escravo se afasta do mestre (`DeckSyncController::needsRatioUpdate`) — como o Mixxx, que repõe o `rate_ratio` do seguidor sempre que o líder muda.
