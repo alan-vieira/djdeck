@@ -199,6 +199,9 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
 
     juce::int64 currentOffset = 0;
     int mlFramesProduced = 0;
+    // A5: verdadeiro se o reader falhou ANTES de o deslocamento alcancar o
+    // comprimento declarado — distinguindo o fim natural do truncamento.
+    bool readFailedBeforeDeclaredEnd = false;
 
     while (currentOffset < totalSamples)
     {
@@ -210,10 +213,10 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
         if (chunk <= 0)
             break;
 
-        // Le um bloco sequencialmente (sem seek: currentOffset avança).
+        // Le um bloco sequencialmente (sem seek: currentOffset avanca).
         if (! reader->read (&block, 0, chunk, currentOffset, true, true))
         {
-            // FIM DE STREAM, NAO ERRO DE MIDIA.
+            // FIM DE STREAM, NAO ERRO DE MIDIA — MAS SO DENTRO DA TOLERANCIA.
             //
             // No JUCE 9, MP3Reader::readSamples() devolve false quando nao
             // consegue descodificar o proximo frame — inclusive no fim natural
@@ -230,6 +233,12 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
             if (currentOffset <= 0)
                 return fail ("erro na leitura do audio");
 
+            // A5 (plano de correcoes 2026-12-28): o EOF natural so e
+            // aceite DENTRO da tolerancia validada abaixo. Fora dela o
+            // ficheiro tem menos audio descodificavel do que o comprimento
+            // que o reader declara (MP3 corrompido/truncado) — o prefixo
+            // nao pode ser gravado como analise completa.
+            readFailedBeforeDeclaredEnd = true;
             break;
         }
 
@@ -259,6 +268,32 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
             obs (monoBlock, currentOffset, sampleRate);
 
         currentOffset += chunk;
+    }
+
+    // A5 (plano de correcoes 2026-12-28): truncamento para alem da
+    // tolerancia e ERRO, nao fim de stream. O reader devolveu false antes
+    // de o deslocamento alcancar o comprimento declarado: falta audio
+    // descodificavel que o ficheiro diz ter. Gravar isso como analise
+    // completa ('done') faria a cache reutilizar o prefixo como se fosse a
+    // faixa inteira — e o erro nao seria detectado nunca mais.
+    //
+    // Tolerancia: o EOF natural do MP3Reader do JUCE 9 tambem falha antes
+    // do comprimento declarado (lengthInSamples e estimativa; overshoot
+    // medido ~0,62 s / 27.414 samples a 44,1 kHz). max(2 blocos, 1 s)
+    // absorve o overshoot natural sem aceitar truncamentos reais.
+    // Criterio do plano validado contra 431 MP3s reais (D:\Musicas,
+    // 2026-12-27): overshoot natural maximo 0,685 s (zero falsos
+    // positivos); os 4 ficheiros acima da tolerancia estao de facto
+    // corrompidos — faltam 30 a 209 s de audio.
+    if (readFailedBeforeDeclaredEnd)
+    {
+        const juce::int64 missing = totalSamples - currentOffset;
+        const juce::int64 tolerance = juce::jmax ((juce::int64) 2 * blockSize,
+                                                  (juce::int64) std::lround (sampleRate));
+
+        if (missing > tolerance)
+            return fail ("descodificacao truncada: faltam " + juce::String (missing)
+                         + " de " + juce::String (totalSamples) + " amostras declaradas");
     }
 
     // Fecha a ultima janela parcial da waveform e constroi o blob jatm.

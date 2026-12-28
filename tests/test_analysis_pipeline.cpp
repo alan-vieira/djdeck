@@ -417,6 +417,144 @@ TEST_CASE ("TrackAnalysisPipeline: reader contador via fabrica injetada em pipel
 }
 
 //==============================================================================
+// A5 (plano de correcoes 2026-12-28, Onda 1) — decodificacao truncada.
+//
+// Reader que RECLAMA um comprimento maior do que consegue descodificar:
+// `lengthInSamples` declara a faixa toda, mas readSamples devolve false a
+// partir de `failAfter` — a situacao de um MP3 corrompido/truncado cujo
+// lengthInSamples (estimativa) excede o audio realmente descodificavel.
+// Sem a correccao o pipeline descartava o bloco falhado e ENCERRAVA COM
+// SUCESSO com waveformTotalSamples = currentOffset: analysis_status ficava
+// 'done' e a cache passava a reutilizar o prefixo como faixa completa.
+class TruncatingReader : public juce::AudioFormatReader
+{
+public:
+    std::shared_ptr<juce::AudioFormatReader> source;
+    juce::int64 failAfter = 0;   // leituras a partir daqui devolvem false
+
+    TruncatingReader (std::shared_ptr<juce::AudioFormatReader> src,
+                      juce::int64 claimedLengthInSamples,
+                      juce::int64 failAtSamples)
+        : juce::AudioFormatReader (nullptr, juce::String ("TruncatingReader")),
+          source (std::move (src)),
+          failAfter (failAtSamples)
+    {
+        numChannels = source->numChannels;
+        lengthInSamples = claimedLengthInSamples;
+        sampleRate = source->sampleRate;
+        usesFloatingPointData = source->usesFloatingPointData;
+    }
+
+    bool readSamples (int* const* destChannels, int numDestChannels,
+                      int startOffsetInDestBuffer, juce::int64 startSampleInFile,
+                      int numSamples) override
+    {
+        if (startSampleInFile >= failAfter)
+            return false;
+        return source->readSamples (destChannels, numDestChannels,
+                                    startOffsetInDestBuffer, startSampleInFile,
+                                    numSamples);
+    }
+};
+
+TEST_CASE ("A5: decodificacao truncada e rejeitada, nunca aceita como completa",
+           "[hotfix][A5]")
+{
+    auto formatManager = createFormatManager();
+
+    // 120 s de cliques a 128 BPM: os prefixos resultantes de todas as
+    // fraccoes abaixo (6/12/30/60 s) sao LONGOS O SUFICIENTE para o
+    // fallback DSP estimar o BPM — portanto SEM a correccao o pipeline
+    // terminaria com SUCESSO sobre o prefixo truncado (e' exactamente o
+    // defeito: analysis_status 'done' + cache a reutilizar o prefixo).
+    const auto file = writeClickWav (128.0, 120.0);
+    REQUIRE (file.existsAsFile());
+
+    auto openReal = [&] (const juce::File& f) -> std::shared_ptr<juce::AudioFormatReader>
+    {
+        auto* real = formatManager->createReaderFor (f);
+        REQUIRE (real != nullptr);
+        return std::shared_ptr<juce::AudioFormatReader> (real);
+    };
+
+    const juce::int64 realLength = openReal (file)->lengthInSamples;
+    REQUIRE (realLength > 0);
+
+    // Truncacoes a 5/10/25/50 %: o reader reclama o comprimento TOTAL mas
+    // falha a descodificar a partir da fracao indicada. Todas as faltas
+    // excedem a tolerancia (>= 1 s) e tem de virar erro.
+    for (const double failFraction : { 0.05, 0.10, 0.25, 0.50 })
+    {
+        INFO ("fracao truncada=" << failFraction);
+
+        auto truncating = std::make_shared<TruncatingReader> (
+            openReal (file), realLength, (juce::int64) (realLength * failFraction));
+
+        TrackAnalysisPipeline pipeline (*formatManager);
+        pipeline.setReaderFactory ([truncating] (const juce::File&)
+                                   -> std::shared_ptr<juce::AudioFormatReader>
+        {
+            return truncating;
+        });
+
+        std::atomic<bool> cancelFlag{ false };
+        const auto result = pipeline.analyse (file, 1, nullptr, &cancelFlag);
+
+        REQUIRE (! result.error.isEmpty());          // <- RED: hoje termina com sucesso
+        REQUIRE (result.cancelled == false);
+        REQUIRE (result.error.containsIgnoreCase ("truncad"));
+        REQUIRE (result.bpm == 0.0);
+        REQUIRE (! result.beatGrid.isValid());
+        REQUIRE (result.waveformPeaks.getSize() == 0);
+    }
+}
+
+TEST_CASE ("A5: overshoot natural do EOF continua a terminar com sucesso",
+           "[hotfix][A5]")
+{
+    // Regression inversa: o EOF natural do MP3Reader do JUCE 9 devolve
+    // `false` ANTES do comprimento declarado — o lengthInSamples e uma
+    // estimativa (medido na auditoria: ~0,62 s / 27.414 samples a 44,1 kHz
+    // de overshoot). A tolerancia da correccao tem de ABSORVER este caso:
+    // uma faixa saudavel nunca pode virar "truncada".
+    auto formatManager = createFormatManager();
+    const auto file = writeClickWav (128.0, 10.0);
+    REQUIRE (file.existsAsFile());
+
+    auto openReal = [&] (const juce::File& f) -> std::shared_ptr<juce::AudioFormatReader>
+    {
+        auto* real = formatManager->createReaderFor (f);
+        REQUIRE (real != nullptr);
+        return std::shared_ptr<juce::AudioFormatReader> (real);
+    };
+
+    const auto real = openReal (file);
+    const juce::int64 realLength = real->lengthInSamples;
+    REQUIRE (realLength > 0);
+
+    // Declara realLength + overshoot de 0,62 s e falha a descodificar a
+    // partir do fim real — exactamente o comportamento do MP3 saudavel.
+    auto eofReader = std::make_shared<TruncatingReader> (
+        std::move (real), realLength + 27414, realLength);
+
+    TrackAnalysisPipeline pipeline (*formatManager);
+    pipeline.setReaderFactory ([eofReader] (const juce::File&)
+                               -> std::shared_ptr<juce::AudioFormatReader>
+    {
+        return eofReader;
+    });
+
+    std::atomic<bool> cancelFlag{ false };
+    const auto result = pipeline.analyse (file, 1, nullptr, &cancelFlag);
+
+    REQUIRE (result.error.isEmpty());      // guarda contra falsos positivos
+    REQUIRE (result.cancelled == false);
+    REQUIRE (result.bpm > 0.0);
+    REQUIRE (result.waveformPeaks.getSize() > 0);
+    REQUIRE (result.waveformTotalSamples > 0);
+}
+
+//==============================================================================
 TEST_CASE ("TrackAnalysisPipeline: ML detector (quando o modelo esta disponível)",
            "[AnalysisPipeline]")
 {

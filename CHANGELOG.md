@@ -32,6 +32,26 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **A5 — decodificação truncada era aceite como análise completa**
+  (plano de correções 2026-12-28, Onda 1). No `TrackAnalysisPipeline`, um
+  `read()` falso depois do primeiro bloco era tratado sempre como fim de
+  stream natural (`break` silencioso) e `waveformTotalSamples` passava a
+  valer o offset onde a descodificação parou — um MP3 corrompido ou
+  truncado terminava com `analysis_status='done'` e a cache passava a
+  reutilizar o prefixo como se fosse a faixa inteira, para sempre. Agora o
+  pipeline compara o offset final com o comprimento declarado do reader:
+  a falta é tolerada até `max(2 blocos, 1 segundo)` — o overshoot natural
+  do EOF do MP3Reader do JUCE 9 (overshoot medido nesta máquina: máximo
+  0,685 s em 431 MP3s reais; nas 17 faixas da biblioteca ≤ 0,615 s) — e
+  acima disso devolve erro ("descodificacao truncada"), que o
+  `AnalysisService` já tratava como `failed` sem persistir. Tolerância
+  validada contra os 431 MP3s de `D:\Músicas`: zero falsos positivos; os
+  4 ficheiros acima da tolerância estão de facto corrompidos (faltam
+  30–209 s de áudio — exatamente a classe de ficheiro que antes era
+  aceite como análise completa). RED provado: truncamentos a
+  5/10/25/50 % terminavam com sucesso antes da correção; regressão
+  inversa (overshoot natural de ~0,62 s) continua a terminar bem.
+
 - **A3 — submissão de análise rejeitada deixava a faixa presa em `queued`
   para sempre** (plano de correções 2026-12-28, Onda 1).
   `PlaylistComponent::submitVerificationFor` descartava o retorno de
