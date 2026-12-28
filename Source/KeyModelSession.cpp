@@ -53,19 +53,21 @@ void softmax (const float* logits, int n, float* probabilities)
 juce::File locateModelFile()
 {
     // O modelo e copiado ao lado do executavel pelo POST_BUILD do CMake.
+    //
+    // D6 (plano de correcoes 2026-12-28, Onda 3): procurado APENAS ai. O
+    // fallback para o diretorio de trabalho atual foi removido — o CWD e do
+    // processo, nao uma raiz de instalacao fixa; uma instalacao incompleta
+    // nao pode passar a carregar um modelo de um diretorio nao confiavel so
+    // porque o processo foi lancado de la. Ausente, loadModel reporta o erro
+    // claro e a deteccao de tom ONNX fica desactivada (o resto da analise
+    // segue com o fallback).
     auto exeDir = juce::File::getSpecialLocation (juce::File::currentApplicationFile)
                       .getParentDirectory();
     auto candidate = exeDir.getChildFile (modelFileName);
     if (candidate.existsAsFile())
         return candidate;
 
-    // Fallback: diretorio de trabalho atual (util em testes).
-    auto cwd = juce::File::getCurrentWorkingDirectory();
-    candidate = cwd.getChildFile (modelFileName);
-    if (candidate.existsAsFile())
-        return candidate;
-
-    return candidate; // pode nao existir; o construtor reporta o erro
+    return candidate; // pode nao existir; loadModel reporta o erro claro
 }
 
 bool validateManifest (const juce::File& manifestFile, juce::String& errorOut)
@@ -182,6 +184,11 @@ bool KeyModelSession::loadModel() const
     if (! modelFile.existsAsFile())
     {
         lastError = "modelo KeyNet nao encontrado: " + modelFile.getFullPathName();
+        // D6: o erro e claro e fica registado — a deteccao de tom ONNX fica
+        // desactivada, mas o resto da analise (BPM/grade via fallback DSP)
+        // continua a funcionar.
+        juce::Logger::writeToLog ("[djdeck] D6: " + lastError
+                                  + " - a deteccao de tom ONNX fica desactivada");
         return false;
     }
 

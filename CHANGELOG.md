@@ -32,6 +32,20 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **D6 — modelo ONNX tinha fallback para o diretório de trabalho atual**
+  (plano de correções 2026-12-28, Onda 3). `locateBeatThisModel()`
+  (`AnalysisService.cpp`) e `locateModelFile()` (`KeyModelSession.cpp`)
+  aceitavam o modelo no CWD quando não existia ao lado do executável: uma
+  instalação incompleta podia passar a carregar um modelo de um diretório
+  não confiável apenas porque o processo foi lançado de lá. Agora procuram
+  **apenas** no diretório do executável; ausente, o erro é claro e
+  registado no log (o fallback DSP de BPM/tom continua disponível). FIX
+  guardado por varredura de fonte em `tests/test_key_analyzer.cpp`
+  (`[D6]`): nenhum dos dois localizadores pode voltar a consultar o CWD —
+  o cenário de runtime do plano não é alcançável no processo de testes sem
+  seams invasivos (singleton com `ready` pegajoso + `detect()` a
+  sobrescrever o erro de `loadModel`), declaração no teste.
+
 - **D7 — inferência ONNX copiava a saída sem validar o tensor real**
   (plano de correções 2026-12-28, Onda 3). `ort_bridge_run_chunk` e
   `ort_bridge_run_key` copiavam `totalChunk`/`numClasses` floats de cada

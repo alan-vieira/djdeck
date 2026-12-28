@@ -35,6 +35,13 @@ namespace
 
     // Localiza o modelo do Beat This ao lado do executavel (o CMake copia
     // o .onnx e o manifesto para la no POST_BUILD).
+    //
+    // D6 (plano de correcoes 2026-12-28, Onda 3): procurado APENAS ai. O
+    // fallback para o diretorio de trabalho atual foi removido — o CWD e do
+    // processo, nao uma raiz de instalacao fixa; uma instalacao incompleta
+    // nao pode passar a carregar um modelo de um diretorio nao confiavel so
+    // porque o processo foi lancado de la. Ausente, o detector reporta
+    // isReady() == false e a analise de BPM usa o fallback DSP.
     juce::File locateBeatThisModel()
     {
         const auto exeDir = juce::File::getSpecialLocation (juce::File::currentApplicationFile)
@@ -44,8 +51,10 @@ namespace
         if (candidate.existsAsFile())
             return candidate;
 
-        candidate = juce::File::getCurrentWorkingDirectory().getChildFile ("beat_this_small0.onnx");
-        return candidate;
+        juce::Logger::writeToLog ("[djdeck] D6: modelo Beat This nao encontrado ao lado do "
+                                  "executavel (" + candidate.getFullPathName()
+                                  + "); a analise de BPM usara o fallback DSP");
+        return candidate;   // pode nao existir; o detector reporta isReady() == false
     }
 
     // Monta a chave de cache a partir do snapshot do ficheiro.

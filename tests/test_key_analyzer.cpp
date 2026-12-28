@@ -10,8 +10,11 @@
 
 #include <array>
 #include <cmath>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
+#include <string>
 
 //==============================================================================
 namespace
@@ -608,4 +611,48 @@ TEST_CASE ("Task 11: badge aceita o codigo Camelot detectado diretamente",
 
     badge.setCamelotCode ("garbage");
     REQUIRE (badge.getCamelotCode().isEmpty());
+}
+
+//==============================================================================
+// D6 (plano de correcoes 2026-12-28, Onda 3): os localizadores de modelo
+// ONNX procuram APENAS ao lado do executavel. O fallback para o diretorio
+// de trabalho atual (CWD) foi removido: o CWD e do processo, nao uma raiz
+// de instalacao fixa — uma instalacao incompleta nao pode passar a carregar
+// um modelo de um diretorio nao confiavel so porque o processo foi lancado
+// de la. Ausente ao lado do exe, o erro e claro e o fallback DSP segue.
+//
+// GUARDA DE FONTE (seguindo o precedente da guarda UTF-8 de test_ui_utf8):
+// o cenario de runtime do plano ("modelo ausente ao lado do exe + modelo
+// presente no CWD") nao e alcancavel no processo de teste sem seams
+// invasivos — o modelo real existe ao lado do exe de testes, o singleton
+// KeyModelSession tem `ready` pegajoso e detect() sobrescreve o erro de
+// loadModel ("sessao KeyNet nao esta pronta"), mascarando o resultado do
+// localizador. Esta guarda fixa a correcao ao nivel da fonte: nenhum dos
+// dois localizadores pode voltar a consultar o CWD. O comportamento
+// "modelo ausente" (erro claro + fallback DSP) ja e coberto pelos testes
+// existentes de BeatThisDetector ("falha claramente quando o modelo ou o
+// manifesto esta ausente") e de KeyAnalyzer ("nao falha sem modelo ONNX
+// disponivel").
+TEST_CASE ("D6: os localizadores de modelo nao consultam o diretorio de trabalho",
+           "[D6]")
+{
+    const juce::File sourceDir { DJDECK_SOURCE_DIR };
+    REQUIRE (sourceDir.isDirectory());
+
+    for (const char* nome : { "AnalysisService.cpp", "KeyModelSession.cpp" })
+    {
+        const juce::File arquivo = sourceDir.getChildFile (nome);
+        REQUIRE (arquivo.existsAsFile());
+
+        std::ifstream entrada (arquivo.getFullPathName().toStdString(), std::ios::binary);
+        REQUIRE (entrada.good());
+        const std::string fonte ((std::istreambuf_iterator<char> (entrada)),
+                                 std::istreambuf_iterator<char>());
+
+        // O CWD nao tem lugar nestes dois ficheiros: nem no localizador do
+        // modelo Beat This (AnalysisService) nem no do KeyNet. <- RED antes
+        // da correcao: cada ficheiro tem uma ocorrencia (o fallback).
+        INFO ("ficheiro: " << nome);
+        CHECK (fonte.find ("getCurrentWorkingDirectory") == std::string::npos);
+    }
 }
