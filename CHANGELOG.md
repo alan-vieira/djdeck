@@ -32,6 +32,19 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **A3 — submissão de análise rejeitada deixava a faixa presa em `queued`
+  para sempre** (plano de correções 2026-12-28, Onda 1).
+  `PlaylistComponent::submitVerificationFor` descartava o retorno de
+  `AnalysisService::submit`, que devolve `false` quando a conexão da worker
+  está indisponível (achado M3: `databaseUnavailable || !workerDb.isOpen()`).
+  O estado ficava gravado como `queued` na memória e no banco, o indicador de
+  atividade girava e nada terminava — e a fila/reabertura liam esse estado
+  para sempre. Agora a submissão recusada termina em `failed` com um erro
+  legível ("serviço de análise indisponível"), na memória e no banco, e o
+  indicador desliga se não houver outra verificação ativa. RED provado:
+  `tests/test_playlist_component.cpp` (caso `[hotfix][A3]`) falhava com
+  `queued == "failed"` antes da correção.
+
 - Teste do jog: cores alinhadas pela paleta padronizada (v0.10.2, commit
   58bf4da) e amostragem em 12 pontos (a premissa dos 4 cardinais era frágil
   ao corte de 16 graus).

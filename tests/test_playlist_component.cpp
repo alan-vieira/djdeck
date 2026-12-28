@@ -99,6 +99,53 @@ TEST_CASE ("M8: ordenar por coluna reordena as linhas", "[hotfix][M8]")
     REQUIRE (component.songAtRow (2)->title == "A");
 }
 
+//==============================================================================
+// A3 — submissao rejeitada nao pode deixar a faixa presa em "queued"
+//==============================================================================
+TEST_CASE ("A3: submit recusado termina em 'failed', nunca em 'queued' eterno",
+           "[hotfix][A3]")
+{
+    auto dbFile = tempFile ("djdeck_hotfix_a3.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+
+    Song song { juce::File ("C:/musicas/a3.wav") };
+    song.title = "A3";
+    const auto trackId = db.upsertTrack (song);
+    REQUIRE (trackId > 0);
+
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+
+    // Servico com a base indisponivel (diretorio inexistente): o construtor
+    // marca databaseUnavailable e submit() recusa — o cenario do M3, mas
+    // visto da GUI (A3).
+    const auto badParent = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                               .getChildFile ("djdeck_a3_sem_dir");
+    badParent.deleteRecursively();
+    AnalysisService service { badParent.getChildFile ("biblioteca.sqlite") };
+
+    PlaylistComponent component (formatManager, db, service);
+    REQUIRE (component.getNumRows() == 1);
+
+    component.submitVerificationFor (0, false);
+
+    // O job NAO entrou em lado nenhum: o estado final tem de ser 'failed'
+    // com um erro legivel — nunca 'queued' eterno com o indicador a girar.
+    const auto* after = component.songAtRow (0);
+    REQUIRE (after != nullptr);
+    REQUIRE (after->analysisStatus == "failed");      // <- RED: hoje fica "queued"
+    REQUIRE_FALSE (after->analysisError.isEmpty());
+    REQUIRE_FALSE (component.isTimerRunning());       // indicador desligado
+
+    // E o banco tem de concordar com a memoria: a cache e a reabertura leem
+    // o banco, nao a memoria do componente.
+    juce::Array<Song> loaded;
+    REQUIRE (db.loadTracks (loaded));
+    REQUIRE (loaded.size() == 1);
+    REQUIRE (loaded[0].analysisStatus == "failed");   // <- RED: hoje fica "queued"
+}
+
 TEST_CASE ("M8: ordenar por BPM e por artista", "[hotfix][M8]")
 {
     auto dbFile = tempFile ("djdeck_hotfix_m8b.sqlite");

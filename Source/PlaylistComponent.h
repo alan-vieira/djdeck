@@ -110,6 +110,13 @@ public:
     // externo tocava a faixa com BPM/TagLib mas SEM barras de beat.
     void loadSongByFile (const juce::File& file, int targetDeckId);
 
+    // Submete a faixa da linha `row` para analise: atualiza o status para
+    // 'queued' e entrega o job ao AnalysisService. `forceReanalysis` ignora
+    // o resultado em cache (e' o que "Verificar novamente" faz).
+    // Publico por testabilidade (A3): o caminho "Verificar" do menu de
+    // contexto e interativo, e o teste exercita a funcao directamente.
+    void submitVerificationFor (int row, bool forceReanalysis = false);
+
     // MouseListener - duplo-clique numa linha carrega a faixa no deck 1
     void mouseDoubleClick (const juce::MouseEvent& event) override;
 
@@ -144,12 +151,7 @@ private:
     // escolhida (Task 8, Step 5).
     void showVerificationMenu (int row, const juce::Point<int>& screenPosition);
 
-    // Submete a faixa `row` para analise: atualiza o status para 'queued' e
-    // entrega o job ao AnalysisService.
-    // `forceReanalysis` ignora o resultado em cache: e' o que "Verificar
-    // novamente" tem de fazer (o comando "Verificar" de uma faixa ainda nao
-    // analisada nunca encontra cache, por isso o valor e' irrelevante ai).
-    void submitVerificationFor (int row, bool forceReanalysis = false);
+    // (declarado como publico acima: `submitVerificationFor`)
 
     // Verdadeiro enquanto alguma faixa esta enfileirada ou em analise.
     bool hasActiveVerification() const;

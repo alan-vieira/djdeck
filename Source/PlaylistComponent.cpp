@@ -941,5 +941,21 @@ void PlaylistComponent::submitVerificationFor (int row, bool forceReanalysis)
 
     // Entrega o job ao servico: corre na worker e devolve o resultado na
     // message thread (callback instalado no construtor).
-    analysisService.submit (song.trackId, song.file, song.file.getFullPathName(), forceReanalysis);
+    //
+    // A3: o servico PODE recusar a submissao (conexao da worker indisponivel
+    // — AnalysisService::submit devolve false). Ignorar o retorno deixava a
+    // faixa presa em 'queued' para sempre: o indicador girava e nada nunca
+    // terminava. O estado final tem de ser 'failed' com um erro legivel, na
+    // memoria E no banco (a cache e a reabertura leem o banco).
+    if (! analysisService.submit (song.trackId, song.file, song.file.getFullPathName(), forceReanalysis))
+    {
+        song.analysisStatus = "failed";
+        song.analysisError = juce::String::fromUTF8 (u8"servico de analise indisponivel");
+        (void) libraryDb.updateAnalysisStatus (song.trackId, song.analysisStatus, song.analysisError);
+
+        playlistTable.updateContent();
+        if (! hasActiveVerification())
+            stopTimer();
+        return;
+    }
 }
