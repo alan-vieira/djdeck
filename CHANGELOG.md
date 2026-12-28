@@ -5,13 +5,6 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
-## [0.10.5] - 2026-12-27
-
-### Documentação
-
-- **Release documental** (commit `ce99b49`): README actualizado com as secções
-  "Divisorias entre modulos" e "Cores da UI" (+25 linhas) e o status da
-  release. Sem mudanças de código.
 ## [0.10.6] - 2026-12-27
 
 ### Alterado
@@ -19,55 +12,70 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 - **Geometria do layout unificada nos motores** (achado 3.1 da auditoria de
   layout): `DeckComponent`, `MixerComponent` e `ChannelStripComponent`
   delegam agora o seu `resized()` nos motores puros
-  (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`) — a geometria
+  (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`) - a geometria
   vive num só sítio e os testes gateiam o código que a app executa.
   `MixerLayout`/`ChannelStripLayout` reescritos para o modelo mock 10 v0.2
   que os componentes corriam (o motor velho descrevia o modelo Figma
-  abandonado de 109 px — os testes validavam código que a app não executava).
-  A divisão de zonas do deck usa a aritmética manual exata que a produção
+  abandonado de 109 px - os testes validavam código que a app não executava).
+  A divisão de zonas do deck usa a aritmética manual exacta que a produção
   corria (o `juce::FlexBox` trunca os bounds e divergia 1 px).
-- **Escala neutralizada**: as delegações passam 1.0 — o mecanismo de escala
+- **Escala neutralizada**: as delegações passam 1.0 - o mecanismo de escala
   dos componentes não chegava a qualquer geometria (achado 3.2).
 
 ### Removido
 
-- **Encanamento morto de escala** (`setLayoutScale`/`layoutScale` nos três
-  componentes + chamadas no `MainComponent`): nunca foi consumido pela
-  geometria. `metricsFor().scale` MANTIDO — `CompactLayout::compact` consome-o
-  para as alturas das bandas do modo compacto (documentado no struct).
-- **Header morto `RekordboxColours.h`** (não incluído por ninguém; a menção
-  no `HotCuePadsComponent.h` era comentário — atualizado: os pads usam
-  `MockColors`).
-- **Tokens mortos do `layout.json`**: secção `mixer` top-level (modelo
-  109 px, sem leitores) e `mirroring` (regras de espelhamento obsoletas) +
-  a emissão correspondente em `tools/layout_codegen.py` (constantes
-  `Mirrored*` sem consumidores).
-- **Fontes cravadas** `"Segoe UI"` em `BigWaveformsComponent`,
-  `ChannelStripComponent` e `HotCuePadsComponent` — agora o token
-  `layout::typography::fontFamily` (mesmo valor, mesmas renderizações).
+- `Source/RekordboxColours.h` (paleta morta - sem consumidores desde a
+  v0.10.2) e as secções `mirroring` e `mixer` (109 px) de `Source/layout.json`
+  (modelo que o código já não seguia); o codegen deixa de emitir `mirroring`.
+- `setLayoutScale()` do `MainComponent` (7 chamadas - escala morta: os
+  componentes ignoravam-na).
 
 ### Corrigido
 
-- **Teste de paint do jog** alinhado à paleta padronizada (v0.10.2):
-  esperava os literais pré-padronização (`#D5D5D6`/`#8CACF2`) quando o
-  paint desenha `#FFFFFF`/`#1473EB`/`#1E1E1E` desde 58bf4da; amostragem
-  reforçada para 12 pontos (cardinais + diagonais).
-- **`tools/check_layout_snapshots.py`** realinhado à paleta padronizada
-  (sidebar `#1e1e1e`, zebrado da tracklist `#0f0f0f`, superfície do mixer):
-  passa de novo no snapshot commitado — o gate voltou a ser válido.
-- **C4189** (`'h'` não usado) no `resizedCompact()` do `DeckComponent`.
+- Teste do jog: cores alinhadas pela paleta padronizada (v0.10.2, commit
+  58bf4da) e amostragem em 12 pontos (a premissa dos 4 cardinais era frágil
+  ao corte de 16 graus).
+- `tools/check_layout_snapshots.py` realinhado pela paleta padronizada (a
+  premissa "mixer != sidebar por cor" já não é verificável - as superfícies
+  convergiram para `#1E1E1E` por design).
 
 ### Adicionado
 
-- **Gate de paridade** `tests/test_layout_parity.cpp`: os bounds dos filhos
-  dos componentes devem coincidir com a saída dos motores nos tamanhos
-  reais (3 casos / 34 asserções). Validado por RED (injeção de 1 px no
-  crossfader do componente fez a guarda falhar exatamente naquela asserção).
+- `tests/test_layout_parity.cpp`: gate de paridade novo (3 casos / 34
+  asserções) que compara os bounds dos filhos dos componentes reais com o
+  `::calculate` dos motores puros - validado com RED (injecção de 1 px no
+  crossfader -> gate falha).
+- Tipografia: literais "Segoe UI" substituídos pelo token
+  `layout::typography::fontFamily` (BigWaveforms, HotCuePads, ChannelStrip).
 
-> Identidade da imagem provada empiricamente: snapshots ANTES/DEPOIS
-> (1440x900 e 1024x640) com diff pixel a pixel = 0 diferenças. Pendente de
-> decisão do utilizador: alinhamento do gap da linha de decks (fixture do
-> gerador gap 0 vs fallback `columnGapPx` 2 — corrigir altera a imagem).
+### Notas
+
+- Identidade da imagem provada empiricamente: snapshots ANTES/DEPOIS
+  (1440x900 e 1024x640) com diff pixel a pixel = 0 diferenças.
+- **Separação da linha de decks (grade)**: o estado actual é assimétrico - a
+  costura deck1<->mixer leva o gap de `columnGapPx` (2 px; linha + seam
+  visíveis) e a fronteira mixer<->deck2 é encostada (a linha de 1 px funde-se
+  com o fundo escuro; o gate `responsiveSpec (Full)` tem 9 asserções vermelhas
+  contra o fixture full-bleed do gerador, `FULL_GAP = 0`). Decisão do
+  utilizador (2026-12-28): **separação simétrica** - "deck1 | costura 2 px |
+  mixer | costura 2 px | deck2" (decks de 671 px a 1440: (1440-94-4)/2).
+  Implementação pendente (docs-first por instrução do utilizador); a
+  divergência fica registada em `Source/ResponsiveLayout.h`.
+- **Reorganização da documentação**: secção [0.10.5] inserida (lacuna
+  preenchida com a evidência do commit ce99b49); README reestruturado (o bloco
+  de status acumulava seis notas de release duplicadas deste CHANGELOG -
+  removidas; tabela de divisórias corrigida); cadeia de releases do ROADMAP
+  com ponteiro para as intermédias (v0.9.0, v0.10.0-v0.10.4) e link do
+  CHANGELOG corrigido (`../CHANGELOG.md` a partir de `docs/`);
+  `DOCUMENTACAO_LAYOUT_UI.md` ganha a secção 2.5 (separação entre módulos).
+
+## [0.10.5] - 2026-12-27
+
+### Documentação
+
+- **Release documental** (commit `ce99b49`): README actualizado com as secções
+  "Divisorias entre modulos" e "Cores da UI" (+25 linhas) e o status da
+  release. Sem mudanças de código.
 ## [0.10.4] - 2026-12-27
 
 ### Alterado

@@ -6,72 +6,74 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.10.5` — release documental; a rama `main` já inclui a
-> unificação da geometria do layout (v0.10.6, aguarda tag): `DeckComponent`,
-> `MixerComponent` e `ChannelStripComponent` delegam o `resized()` nos motores
-> puros (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`) e a
-> identidade da imagem foi provada por diff de pixeis (antes/depois = 0
-> diferenças). Produto: **separadores entre modulos** (estilo Rekordbox 7): linhas
-> finas de 1px na cor preta (`#000000`) dividem bigwaveform|decks+mixer,
-> decks+mixer|biblioteca, deck1|mixer e mixer|deck2, desenhadas por
-> `paintOverChildren()` para ficarem visiveis por cima dos componentes.
-> **Paleta de cores padronizada**: fundos de modulos em `#1e1e1e` (mixer,
-> display do deck, zona dos pads, sidebar do browse, retangulo ao redor do jog,
-> header da tabela), fundos de waveform em `#000000` (big e mini), anel externo
-> do jog em `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto,
-> pads de hot cue em `#0f0f0f`, texto primario em `#ffffff`, zebrado da tabela
-> em `#0f0f0f` / `#1e1e1e`. O layout desktop novo e' o produto: bandas
-> 232 (waveforms azuis) | 274 (decks + mixer 94 fixo) | biblioteca flex
-> (arvore 218 | tracklist), interior do deck com display 40 + mini
-> waveform 34 + zona 412|261 (o deck 2 troca as zonas, sem espelho),
-> CUE/PLAY circulares, Q do quantize visivel, pads cinza A-H, jog com
-> corte a girar e retangulo vermelho a comecar no topo, mixer mock 10
-> com VU central, browser mock 11 com sidebar expandida, janela
-> auto-ajustavel com piso 1024x640 e gate de pixels multi-tamanho.
-> Paleta centralizada em `MockColors.h`. Detalhes em
-> [CHANGELOG](CHANGELOG.md).
->
-> ## Cores da UI (padronizadas em v0.10.2)
->
-> Todas as cores vivem em [`Source/layout.json`](Source/layout.json) (sistema),
-> [`Source/MockColors.h`](Source/MockColors.h) (mocks) e literais em
-> [`Source/JogWheelComponent.cpp`](Source/JogWheelComponent.cpp) (jog wheel).
->
-> ## Divisorias entre modulos (padronizadas em v0.10.4)
->
-> Linhas finas de 1px na cor preta (`#000000`) separam os modulos principais
-> da UI, no estilo do Rekordbox 7:
->
-> | Divisoria | Posicao |
-> |---|---|
-> | bigwaveform | decks+mixer | Horizontal, entre a area de ondas (topo) e os decks (centro) |
-> | decks+mixer | biblioteca | Horizontal, entre a area dos decks (centro) e o navegador (inferior) |
-> | deck1 | mixer | Vertical, entre o deck esquerdo e o mixer central |
-> | mixer | deck2 | Vertical, entre o mixer central e o deck direito |
->
-> As cores vivem em [`Source/MockColors.h`](Source/MockColors.h)
-> (`mock::moduleSeparator`).
->
-> | Elemento | Hex | Onde |
-> |---|---|---|
-> | Texto primario | `#ffffff` | `layout.json` → `text.primary` |
-> | Fundo bigwaveform / miniwaveform | `#000000` | `Canvas` |
-> | Jog: anel externo | `#ffffff` | `JogWheelComponent.cpp` |
-> | Jog: preenchimento central / retangulo | `#1e1e1e` | `JogWheelComponent.cpp` |
-> | Jog: elipse interna (fill) | `#000000` | `JogWheelComponent.cpp` |
-> | Jog: elipse interna (contorno) | `#1473eb` | `JogWheelComponent.cpp` |
-> | Jog: anel azul parado | `#1473eb` | `JogWheelComponent.cpp` |
-> | Mixer / display / pads zona / sidebar / header tabela / linhas ímpares | `#1e1e1e` | `MockColors.h` |
-> | Fundo pads / linhas pares da tabela | `#0f0f0f` | `MockColors.h` |
->
-> A paleta morta `RekordboxColours.h` foi **removida** na v0.10.6; nenhum componente a referencia.
-> **v0.8.0** — **o detector de tom dava o tom errado, o beat jump aterrava entre batidas e o sync não recuperava sozinho.** O CQT passa a ser a transformada que o modelo foi treinado para receber — o anterior era uma aproximação com a magnitude interpolada, 37× fora de escala, e uma faixa a 48 kHz saía **+1,47 semitons deslocada** (o analisador inicializava a 44,1 kHz fixo); a base de wavelets está verificada contra o `librosa.cqt` a **0,99997** de correlação. O **beat jump** passa a saltar **sobre a grade** (contando marcadores, não `fração × 60/BPM`, que numa grade dinâmica aterrava entre batidas) e a usar `setAudiblePosition`, que realinha o motor de tempo. Mexer no pitch deixa de arrastar a fase: a latência desconta a taxa **actual** do motor e não a pedida, o que recuava o playhead 14,4 ms sem que o conteúdo se mexesse — um erro de posição de 2,9% de batida que a velocidade não fecha. E o **watchdog de fase** passa a correr no `timerCallback`: abaixo de ¼ de batida de desvio é o servo que afina, acima é um **único seek** que salta — a recuperação deixa de depender de o utilizador religar o SYNC. Uma faixa a 48 kHz em silêncio deixa de gastar 2,5 s num reamostrador que nunca arrancava.
-> **v0.7.13** — duas correcções medidas nas faixas reais: a **fase do SYNC** passa a medir-se pelo **primeiro pico da grade** (a âncora — só 1 das 17 faixas da biblioteca a tem em 0, e ia de 0,045 s a 4,5 s; nas duas faixas do relato do utilizador a diferença era 169 ms), e a **grade ganha um snap ao áudio** — botões `Ataque` e `Pico` no editor de grade, que alinham a grade pelos picos do envelope (medido: a grade estava 12,4 ms antes do ataque). Mantém a v0.7.12 (o BPM do escravo é o do mestre e a razão aplica-se por evento), a v0.7.11 (o SYNC contínuo) e a v0.7.10 (caminhos Unicode).
-> **v0.7.12** — correcção do SYNC contínuo: com o SYNC ligado, o BPM efectivo do escravo passa a ser **exactamente** o do mestre (na v0.7.11 ficava 2% abaixo, porque a correcção de fase corrigia a velocidade com um erro de posição). A razão passa a ser aplicada **por evento** — só quando o BPM do mestre ou do escravo muda — em vez de ser reescrita a cada quadro, e a fase alinha-se com um **seek único** no momento de ligar o SYNC. Mantém a v0.7.11 (o SYNC contínuo, a máquina de estado única para SYNC/MASTER, o SYNC a mandar no tempo) e a v0.7.10 (caminhos Unicode).
-> **v0.7.11** — o **SYNC passa a ser contínuo**: o escravo recalcula a razão a cada quadro (30 Hz) e segue o mestre quando ele muda de faixa, sem novo clique; e entra **na fase** das batidas por deriva (uma velocidade relativa somada à razão, com banda morta e saturação) em vez de saltar o transporte. A release fecha ainda uma dívida que a v0.7.8 julgava fechada: o botão SYNC do cabeçalho ainda usava o *one-shot* pelo slider de pitch, que truncava a ±16% em silêncio e desafinava a faixa do escravo — passa a usar a mesma máquina de estado do MASTER. Com o SYNC ligado, o SYNC é quem manda no tempo: o pitch do escravo é compensado na base e o slider fica desactivado enquanto o sync está ligado. Desligar o SYNC não dá tranco. Mantém a v0.7.10 (validação dos caminhos Unicode) e a v0.7.9 (o **botão** do Key Lock, o SYNC funcional, os dois trancos da troca de motor corrigidos e a latência do motor convertida pela taxa do dispositivo).
-> **v0.7.10** — a validação dos **caminhos Unicode** no Windows fecha o último item pendente do relatório de auditoria: o adaptador de caminho largo (`_wfopen`) do TagLib existia desde o início mas nunca tinha sido exercitado por um teste, e um adaptador que nunca corre pode estar errado na mão, no nome ou na codepage. A release entrega o teste com uma faixa real num directório e num ficheiro acentuados (e com caracteres fora do Latin-1), incluindo a ida e volta pelo SQLite, e estende a guarda de UTF-8 aos ficheiros de teste — o que apanhou um nome de ficheiro temporário que nascia em mojibake (`djdeck_hotfix_a2_estÃ©reo.wav`). Mantém a v0.7.9: o **botão** do Key Lock (um cadeado ao lado do slider de pitch, como no Serato), o SYNC funcional, os dois trancos da troca de motor corrigidos e a latência do motor convertida pela taxa do dispositivo.
-> **v0.7.9** — hotfixes de integridade: a biblioteca não pode mais ser apagada por uma leitura falha do banco (A1), o EQ não mistura mais o canal direito com o esquerdo (A2), a falha de abertura do banco passa a avisar o utilizador (M4), a análise sem grade volta a ser persistida (M7) e a documentação passa a declarar apenas a plataforma que o build realmente aceita — Windows x64/MSVC (M10). Esta release fecha a higiene do build (os testes compilam sempre contra o `layout.json` atual — M14 — e um `tests/test_*.cpp` novo entra automaticamente na suíte — M17) e torna o toolchain Python reproduzível (pins versionados e gate de contrato — H2). Esta release entrega o **motor de Key Lock / Master Tempo** e o **SYNC funcional** (§7 da auditoria): o tempo muda com o pitch intacto, e o deck escravo segue o mestre sem o limite de ±16% que truncava o comando em silêncio. O modo tem agora **botão**: um cadeado ao lado do slider de pitch, como no Serato — cinzento quando desligado, a cor de destaque quando ligado. A v0.7.9 fecha ainda os **dois trancos** da troca de motor (o áudio saltava ~150 ms ao ligar e ao desligar o key lock) e corrige a **latência do motor**, que era convertida pela taxa do ficheiro em vez da do dispositivo (13,4 ms de playhead errado quando as duas diferiam). Mantém a navegação real da biblioteca (árvore com pastas e playlists persistidas em SQLite, Explorer assíncrono, quatro modos de visão da tabela, arraste multi-faixa para playlists), além da análise offline (Beat This! `small0`, tonalidade e picos de waveform) persistida em SQLite, editor de grade Linear/Dynamic por deck (com botão X para fechar), tabela Camelot canônica, alinhamento entre waveform/VU e áudio audível, transporte completo por deck (Play/Pause + seek) e jog wheel redesenhado com anel branco girando na batida e marcador vermelho do tempo da faixa correndo na calha preta.
-> A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
+> **Status:** `v0.10.5` (tag actual) — a rama `main` já inclui a unificação da
+> geometria do layout (v0.10.6, por taguar): `DeckComponent`, `MixerComponent` e
+> `ChannelStripComponent` delegam o `resized()` nos motores puros
+> (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`), e a identidade da
+> imagem foi provada por diff de pixeis (antes/depois = 0 diferenças). Notas de
+> cada release: [CHANGELOG](CHANGELOG.md); planeamento e decisões:
+> [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## O que o produto entrega hoje
+
+- **Separadores entre módulos (grade)** (estilo Rekordbox 7): linhas finas de 1 px
+  na cor preta (`#000000`) dividem bigwaveform|decks+mixer, decks+mixer|biblioteca,
+  deck1|mixer e mixer|deck2, desenhadas por `paintOverChildren()` para ficarem
+  visíveis por cima dos componentes. Estado actual da linha de decks: a costura
+  deck1↔mixer leva um gap adicional de 2 px (`columnGapPx` — linha + seam visíveis);
+  a fronteira mixer↔deck2 é encostada (a linha de 1 px funde-se com o fundo
+  escuro). Decisão do utilizador (2026-12-28): **separação simétrica**
+  ("deck1 | costura 2 px | mixer | costura 2 px | deck2"; decks de 671 px a 1440)
+  — implementação pendente, registada em [CHANGELOG](CHANGELOG.md) [0.10.6].
+- **Paleta padronizada** (v0.10.2): fundos de módulos em `#1e1e1e` (mixer, display
+  do deck, zona dos pads, sidebar do browse, rectângulo à volta do jog, cabeçalho
+  da tabela), fundos de waveform em `#000000` (big e mini), anel externo do jog em
+  `#ffffff`, anel interno do jog em `#1473eb` com preenchimento preto, pads de hot
+  cue em `#0f0f0f`, texto primário em `#ffffff`, zebrado da tabela em `#0f0f0f` /
+  `#1e1e1e`. Paleta centralizada em `MockColors.h`.
+- **Layout desktop**: bandas 232 (waveforms) | 274 (decks + mixer 94 fixo) |
+  biblioteca flex (árvore 218 | tracklist); interior do deck com display 40 + mini
+  waveform 34 + zona 412|261 (o deck 2 troca as zonas, sem espelho), CUE/PLAY
+  circulares, Q do quantize visível, pads cinza A-H, jog com corte a girar e
+  rectângulo vermelho a começar no topo, mixer mock 10 com VU central, browser
+  mock 11 com sidebar expandida, janela auto-ajustável com piso 1024x640 e gate
+  de pixeis multi-tamanho.
+
+## Cores da UI (padronizadas em v0.10.2)
+
+Todas as cores vivem em [`Source/layout.json`](Source/layout.json) (sistema),
+[`Source/MockColors.h`](Source/MockColors.h) (mocks) e literais em
+[`Source/JogWheelComponent.cpp`](Source/JogWheelComponent.cpp) (jog wheel).
+
+| Elemento | Hex | Onde |
+|---|---|---|
+| Texto primário | `#ffffff` | `layout.json` → `text.primary` |
+| Fundo bigwaveform / miniwaveform | `#000000` | `Canvas` |
+| Jog: anel externo | `#ffffff` | `JogWheelComponent.cpp` |
+| Jog: preenchimento central / rectângulo | `#1e1e1e` | `JogWheelComponent.cpp` |
+| Jog: elipse interna (fill) | `#000000` | `JogWheelComponent.cpp` |
+| Jog: elipse interna (contorno) | `#1473eb` | `JogWheelComponent.cpp` |
+| Jog: anel azul parado | `#1473eb` | `JogWheelComponent.cpp` |
+| Mixer / display / zona pads / sidebar / cabeçalho tabela / linhas ímpares | `#1e1e1e` | `MockColors.h` |
+| Fundo pads / linhas pares da tabela | `#0f0f0f` | `MockColors.h` |
+
+A paleta morta `RekordboxColours.h` foi **removida** na v0.10.6; nenhum componente a referencia.
+
+## Divisórias entre módulos (padronizadas em v0.10.4)
+
+Linhas finas de 1 px na cor preta (`#000000`) separam os módulos principais da UI
+numa grade ao estilo do Rekordbox 7 — 2 horizontais + 2 verticais:
+
+| De | Para | Orientação | Posição |
+|---|---|---|---|
+| bigwaveform | decks+mixer | horizontal | entre a área de ondas (topo) e os decks (centro) |
+| decks+mixer | biblioteca | horizontal | entre a área dos decks (centro) e o navegador (inferior) |
+| deck1 | mixer | vertical | entre o deck esquerdo e o mixer central (costura de 2 px — ver "O que o produto entrega hoje") |
+| mixer | deck2 | vertical | entre o mixer central e o deck direito (fronteira encostada) |
+
+As cores vivem em [`Source/MockColors.h`](Source/MockColors.h) (`mock::moduleSeparator`).
+
+A referência visual da aplicação é o canvas de `1452×813`; o build e a suíte Catch2 podem ser reproduzidos pelos comandos abaixo.
 
 O [roadmap completo](docs/ROADMAP.md) está em [`docs/ROADMAP.md`](docs/ROADMAP.md). O guia detalhado de layout, cores e componentes está em [`docs/DOCUMENTACAO_LAYOUT_UI.md`](docs/DOCUMENTACAO_LAYOUT_UI.md).
 
@@ -123,7 +125,7 @@ Ou deixe o CMake fazer isso automaticamente (o target `djdeck` depende de `djdec
 | Verificação offline sob comando explícito (`Verificar`) | ✅ Funcionando — uma decodificação, BPM/tom/grade/picos, cache por `content_hash`, com indicador animado de atividade na playlist |
 | Grade Linear/Dynamic editável por deck | ✅ Funcionando — nudge, ×2/÷2, troca de modo, clique na mini waveform, botão GRID à esquerda do MASTER e botão X para fechar o painel |
 | Tabela Camelot canônica (Harmonia 1..12) | ✅ Funcionando — compartilhada entre analisador e badge |
-| Testes automatizados (Catch2) | ✅ Implementados — 410 casos, zero SKIPs (9 asserções do gate da linha de decks são pré-existentes, a aguardar decisão de design) |
+| Testes automatizados (Catch2) | ✅ Implementados — 410 casos, zero SKIPs (9 asserções do gate da linha de decks vermelhas: costura assimétrica vs fixture full-bleed — decisão de separação simétrica registada no [CHANGELOG](CHANGELOG.md) [0.10.6], implementação pendente) |
 
 > **Auditoria de código (2026-11-30):** `D:\Documentos\MAIN\05_WORK\Projetos\Projetos_REA\rekordbox\auditoria-2026-11-30.md` (fora do repo público).
 > A `v0.7.1` corrige os achados A1 (perda irreversível de biblioteca), A2 (crosstalk

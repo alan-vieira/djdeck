@@ -337,6 +337,27 @@ não seguia.
 Margem interna dos painéis: 8 px. Borda entre seções: 1 px em
 `djdeck::layout::colours::Separator`.
 
+### 2.5 Separação entre módulos (grade)
+
+A UI organiza-se numa grade de linhas de 1 px em `mock::moduleSeparator`
+(preto, `#000000`), desenhadas pelo `MainComponent` por cima dos componentes:
+
+- **Horizontais (2):** bigwaveform|decks+mixer e decks+mixer|biblioteca —
+  visíveis a toda a largura da janela.
+- **Verticais (2, na linha de decks):** deck1|mixer e mixer|deck2, `fillRect`
+  de 1 px na altura da banda.
+
+Estado actual da linha de decks (assimétrico — documentado em
+`Source/ResponsiveLayout.h`): a costura deck1↔mixer leva o gap de
+`columnGapPx` (2 px, `layout.json → responsive.full` — linha + seam visíveis);
+a fronteira mixer↔deck2 é encostada (a linha de 1 px funde-se com o fundo
+escuro). O fixture `responsiveSpec` (gerador com `FULL_GAP = 0`) descreve a
+linha full-bleed, pelo que o gate "responsiveSpec (Full)" tem 9 asserções
+vermelhas. **Decisão do utilizador (2026-12-28):** separação simétrica
+("deck1 | costura 2 px | mixer | costura 2 px | deck2"; decks de 671 px a 1440
+— (1440−94−4)/2); implementação pendente, registada em
+[CHANGELOG](../CHANGELOG.md) §[0.10.6].
+
 ---
 
 ## 3. Tipografia

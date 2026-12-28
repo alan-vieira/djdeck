@@ -145,17 +145,24 @@ namespace djdeck
                 // Dentro de r.decksAndMixer: deck1 | mixer (fixo 94px) | deck2
                 // ================================================================
                 const auto mixerW = layout::responsive::full::mixerWidthPx;
-                // ATENCAO -- divergencia PRE-EXISTENTE, decisao de design
-                // pendente com o utilizador (2026-12-27, pedido: "nao
+                // ATENCAO -- divergencia PRE-EXISTENTE (2026-12-27, pedido: "nao
                 // modifiques a imagem do layout"): o fallback subtrai o token
                 // columnGapPx=2, mas a fixture do gerador (responsiveSpec) e
                 // o caminho FlexBox (decks flex 1:1 | mixer basis 94) usam
                 // gap 0. Por isso o gate "responsiveSpec ao pixel (Full)"
                 // falha no HEAD (decks 672 vs 673 a 1440, costura assimetrica
-                // de 2px entre deck1 e mixer). NAO alinhar sem decisao: o
-                // caminho da fixture mudaria a imagem produzida; o caminho
-                // da fixture mudaria o contrato full-bleed de
-                // test_desktop_layout.
+                // de 2px entre deck1 e mixer).
+                //
+                // DECISAO DO UTILIZADOR (2026-12-28): separacao SIMETRICA tipo
+                // grade -- "deck1 | costura 2px | mixer | costura 2px | deck2"
+                // (decks (W-98)/2 = 671px a 1440). Implementacao PENDENTE
+                // (docs-first por instrucao do utilizador): exige mudar o
+                // fallback (2*gap), o caminho FlexBox (spacers de gap),
+                // regenerar o fixture (FULL_GAP = 2 no gerador) e actualizar o
+                // contrato "full bleed" de tests/test_desktop_layout.cpp --
+                // altera a imagem (decks 672->671, costura direita aparece).
+                // Registado em CHANGELOG [0.10.6]. A divergencia continua
+                // documentada ate la.
                 const auto gap    = layout::responsive::full::columnGapPx;
                 const auto deckW = juce::jmax (0, (r.decksAndMixer.getWidth() - mixerW - gap) / 2);
                 const auto deck2X = deckW + gap + mixerW;
