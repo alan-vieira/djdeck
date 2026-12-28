@@ -312,43 +312,47 @@ TEST_CASE ("DeckLayout FlexBox posiciona header, waveform e controlos",
 }
 
 //==============================================================================
-TEST_CASE ("MixerLayout FlexBox divide em dois canais e posiciona crossfader",
+TEST_CASE ("MixerLayout (mock 10) divide canal|VU|canal e ancora o crossfader na base",
            "[ui][layout][responsive]")
 {
-    namespace L = djdeck::layout;
-
-    const auto mixer = juce::Rectangle<int> (0, 0, L::figmaNodemixer::widthPx,
-                                                    L::figmaNodemixer::heightPx);
+    // Mixer REAL da app: 94 px de largura (RootLayout, decisao 2026-12-22)
+    // por 274 de altura. A geometria e' a do mock 10 v0.2 -- a mesma que o
+    // MixerComponent corre (fonte unica: MixerLayout; a paridade entre motor
+    // e componente e provada por tests/test_layout_parity.cpp).
+    const auto mixer = juce::Rectangle<int> (0, 0, 94, 274);
     const auto m = djdeck::MixerLayout::calculate (mixer);
 
-    // Canais: metade da largura cada, altura toda.
-    CHECK (m.channelA.getWidth() == L::figmaNodemixer::widthPx / 2);
-    CHECK (m.channelA.getHeight() == L::figmaNodemixer::heightPx);
-    CHECK (m.channelB.getWidth() == L::figmaNodemixer::widthPx / 2);
-    CHECK (m.channelB.getHeight() == L::figmaNodemixer::heightPx);
-    CHECK (m.channelB.getX() == m.channelA.getRight());
+    // Crossfader: base, largura toda, 37 px.
+    CHECK (m.crossfader == juce::Rectangle<int> (0, 237, 94, 37));
 
-    // Crossfader: dentro do mixer, na parte inferior.
-    CHECK (m.crossfader.getWidth() > 0);
-    CHECK (m.crossfader.getHeight() > 0);
-    CHECK (m.crossfader.getX() >= 0);
-    CHECK (m.crossfader.getBottom() <= mixer.getBottom());
+    // Linha de cima: canal 40 | VU 14 | canal 40 (razao 40:14:40).
+    CHECK (m.channelA == juce::Rectangle<int> (0, 0, 40, 237));
+    CHECK (m.vuA == juce::Rectangle<int> (40, 0, 7, 237));
+    CHECK (m.vuB == juce::Rectangle<int> (47, 0, 7, 237));
+    CHECK (m.channelB == juce::Rectangle<int> (54, 0, 40, 237));
 
-    // Coluna 1 (a da esquerda): VU, knobs, cue e volume presentes.
-    const auto strip = juce::Rectangle<int> (0, 0, L::figmaNodemixer::widthPx / 2,
-                                                    L::figmaNodemixer::heightPx);
+    // A soma fecha a caixa: sem buracos nem sobreposicoes.
+    CHECK (m.channelA.getRight() == m.vuA.getX());
+    CHECK (m.vuB.getRight() == m.channelB.getX());
+    CHECK (m.channelB.getRight() == mixer.getRight());
+    CHECK (m.channelA.getBottom() == m.crossfader.getY());
+
+    // ---- Canal REAL: 40 x 237 (largura do canal, altura sem o crossfader) ----
+    const auto strip = juce::Rectangle<int> (0, 0, 40, 237);
     const auto c1 = djdeck::ChannelStripLayout::calculate (strip, false);
 
-    CHECK (c1.vu.getHeight() > 0);
-    CHECK (c1.vu.getWidth() > 0);
-    CHECK (c1.knobTrim.getWidth() > 0);
-    CHECK (c1.knobHigh.getWidth() > 0);
-    CHECK (c1.knobMid.getWidth() > 0);
-    CHECK (c1.knobLow.getWidth() > 0);
-    CHECK (c1.cue.getWidth() > 0);
-    CHECK (c1.volume.getHeight() > 0);
+    // Knobs no topo: 21 px, unidade 32, primeiro em y=4, centrados (x=10).
+    CHECK (c1.knobTrim == juce::Rectangle<int> (10, 4, 21, 21));
+    CHECK (c1.knobHigh == juce::Rectangle<int> (10, 36, 21, 21));
+    CHECK (c1.knobMid == juce::Rectangle<int> (10, 68, 21, 21));
+    CHECK (c1.knobLow == juce::Rectangle<int> (10, 100, 21, 21));
+    CHECK (c1.knobFilter == juce::Rectangle<int> (10, 132, 21, 21));
 
-    // Knobs empilhados verticalmente (Y crescente).
+    // Base: CUE (30x14) acima do fader (10x46), ancorados ao fundo.
+    CHECK (c1.volume == juce::Rectangle<int> (15, 191, 10, 46));
+    CHECK (c1.cue == juce::Rectangle<int> (5, 173, 30, 14));
+
+    // Knobs empilhados verticalmente (Y crescente) -- guarda estrutural.
     CHECK (c1.knobHigh.getY() > c1.knobTrim.getY());
     CHECK (c1.knobMid.getY() > c1.knobHigh.getY());
     CHECK (c1.knobLow.getY() > c1.knobMid.getY());
@@ -445,26 +449,28 @@ TEST_CASE ("A escala global encolhe as controlos mas nao as regioes",
     CHECK (s075.header.getHeight() <= s1.header.getHeight());
     CHECK (s075.header.getWidth() == deck.getWidth());
 
-    // A mixer: os canais ocupam a largura toda, a altura toda.
-    const auto mixer = juce::Rectangle<int> (0, 0, L::figmaNodemixer::widthPx,
-                                                    L::figmaNodemixer::heightPx);
+    // O mixer (mock 10): a escala encolhe o crossfader (controlo fixo); as
+    // colunas sao razao da largura real e nao encolhem (as regioes
+    // mantem-se) e a altura util dos canais cresce com o crossfader menor.
+    const auto mixer = juce::Rectangle<int> (0, 0, 94, 274);
+    const auto m100 = djdeck::MixerLayout::calculate (mixer, 1.0f);
     const auto m075 = djdeck::MixerLayout::calculate (mixer, 0.75f);
-    CHECK (m075.channelA.getHeight() == mixer.getHeight());
-    CHECK (m075.channelA.getWidth() == L::figmaNodemixer::widthPx / 2);
-    CHECK (m075.channelB.getWidth() == L::figmaNodemixer::widthPx / 2);
+    CHECK (m075.crossfader.getHeight() == 28);   // round(37 * 0.75)
+    CHECK (m075.crossfader.getHeight() < m100.crossfader.getHeight());
+    CHECK (m075.channelA.getWidth() == m100.channelA.getWidth());
+    CHECK (m075.channelB.getWidth() == m100.channelB.getWidth());
+    CHECK (m075.channelA.getHeight() == 274 - 28);
 }
 
 //==============================================================================
 TEST_CASE ("O grupo de baixo da coluna assenta no fundo do mixer",
            "[ui][layout][responsive]")
 {
-    namespace L = djdeck::layout;
-
-    const auto strip = juce::Rectangle<int> (0, 0, L::figmaNodemixer::widthPx / 2,
-                                                    L::figmaNodemixer::heightPx);
+    // Canal real do mixer de 94 px: 40 x 237 (274 - 37 do crossfader).
+    const auto strip = juce::Rectangle<int> (0, 0, 40, 237);
     const auto shortStrip = djdeck::ChannelStripLayout::calculate (strip, false);
     const auto tallStrip = djdeck::ChannelStripLayout::calculate (
-        { 0, 0, L::figmaNodemixer::widthPx / 2, L::figmaNodemixer::heightPx + 60 }, false);
+        { 0, 0, 40, 237 + 60 }, false);
 
     // Os knobs ficam no topo: nao se mexem.
     CHECK (tallStrip.knobTrim.getY() == shortStrip.knobTrim.getY());

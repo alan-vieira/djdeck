@@ -36,7 +36,7 @@ void BigWaveformsComponent::paint (juce::Graphics& g)
     // ---- Labels de track (conforme o HTML de referencia) ----
     // Deck 1 (azul) — banda superior (y=0..71)
     g.setColour (djdeck::layout::colours::Accent);
-    g.setFont (juce::Font (juce::FontOptions ("Segoe UI", 11.0f, juce::Font::bold)));
+    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily, 11.0f, juce::Font::bold)));
     g.drawText (juce::String::fromUTF8 (u8"DECK 1 — ") + trackTitleA,
                 juce::Rectangle<int> (12, 8, area.getWidth() - 24, 16),
                 juce::Justification::centredLeft, false);

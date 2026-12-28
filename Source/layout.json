@@ -950,38 +950,6 @@
       "heightPx": 38
     }
   },
-  "mixer": {
-    "widthPx": 109,
-    "heightPx": 242,
-    "knob": {
-      "widthPx": 32,
-      "heightPx": 32
-    },
-    "cueBtn": {
-      "widthPx": 29.82,
-      "heightPx": 14
-    },
-    "volumeRail": {
-      "widthPx": 2,
-      "heightPx": 46
-    },
-    "volumeBtn": {
-      "widthPx": 9.94,
-      "heightPx": 7
-    },
-    "crossfaderRail": {
-      "widthPx": 99.39,
-      "heightPx": 2
-    },
-    "crossfaderBtn": {
-      "widthPx": 11.93,
-      "heightPx": 10
-    },
-    "vuMeter": {
-      "widthPx": 2,
-      "heightPx": 118
-    }
-  },
   "decksAndMixer": {
     "columns": {
       "deckA": 47,
@@ -1007,33 +975,6 @@
     "gapLarge": 16,
     "panelInnerMargin": 8,
     "sectionBorder": 1
-  },
-  "mirroring": {
-    "enabled": true,
-    "parameter": "bool mirrored",
-    "rule": "DeckComponent receives bool mirrored at construction; no scattered if(mirrored) in painting code \u2014 the component positions itself from the parameter.",
-    "elements": {
-      "padsGrid": {
-        "mirrored=false": "left",
-        "mirrored=true": "right",
-        "label": "Beat Jump / Hot Cue pads"
-      },
-      "jogWheel": {
-        "mirrored=false": "right",
-        "mirrored=true": "left",
-        "label": "Jog wheel + CUE / Play"
-      },
-      "cuePlayButtons": {
-        "mirrored=false": "left",
-        "mirrored=true": "right",
-        "label": "CUE and play/pause"
-      },
-      "eqLabels": {
-        "mirrored=false": "right",
-        "mirrored=true": "left",
-        "label": "EQ knob labels"
-      }
-    }
   },
   "components": {
     "knob": {

@@ -179,20 +179,6 @@ def generate_header(spec):
         out.append(f"    constexpr int {role}Weight  = {weight_to_juce(spec_role['weight'])};")
     out.append(f"}}")
 
-    # ---- mirroring ----
-    out.append(f"")
-    out.append(f"// Regras de espelhamento dos decks")
-    out.append(f"constexpr bool mirroringEnabled = {str(spec['mirroring']['enabled']).lower()};")
-    out.append(f"")
-    mir = spec["mirroring"]["elements"]
-    for elem, rule in mir.items():
-        ident = "".join(w.capitalize() for w in elem.split("_"))
-        out.append(f"// {rule['label']}")
-        left_val = rule["mirrored=false"]
-        right_val = rule["mirrored=true"]
-        out.append(f"constexpr bool {ident}MirroredLeft  = {str(left_val == 'left').lower()};")
-        out.append(f"constexpr bool {ident}MirroredRight = {str(right_val == 'left').lower()};")
-
     # ---- deck ----
     out.append(f"")
     out.append(f"// Especificações do deck")

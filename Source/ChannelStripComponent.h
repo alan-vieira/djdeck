@@ -45,7 +45,6 @@ public:
     void resized() override;
 
     // Escala global dos controlos (abaixo de 1280x768).
-    void setLayoutScale (float newScale);
 
     // Slider::Listener
     void sliderValueChanged (juce::Slider* slider) override;
@@ -69,7 +68,6 @@ private:
     DeckPlayer* player;
     bool mirrored;
     int channelOffsetX; // deslocamento X para converter coordenadas do Figma em locais
-    float layoutScale = 1.0f; // escala global dos controlos (1.0 = sem escala)
 
     KnobComponent trimKnob { "TRIM" };
     KnobComponent highKnob { "HIGH" };

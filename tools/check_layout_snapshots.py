@@ -4,11 +4,11 @@
 Para cada tamanho de snapshot (--snapshot do djdeck.exe), confere:
 
   * as dimensoes do PNG batem com o tamanho pedido;
-  * o fundo do mixer (mock 10, #121214) aparece na coluna central;
-  * o fundo da sidebar (mock 11, #131419) aparece na coluna esquerda da
-    biblioteca;
-  * a tracklist tem fundo DIFFERENTE do sidebar (as duas regioes sao
-    componentes distintos).
+  * a superficie do mixer (#1e1e1e, padronizado) aparece na coluna central,
+    com controlos dentro dela;
+  * o fundo da sidebar (#1e1e1e, padronizado em 58bf4da) aparece na coluna
+    esquerda da biblioteca;
+  * a tracklist mostra o zebrado #0f0f0f/#1e1e1e (outro componente).
 
 A geometria das bandas (232 | 274 | flex, decks (W-94)/2, mixer 94,
 arvore 218) ja e' gateada em tests/test_desktop_layout.cpp contra as
@@ -23,8 +23,7 @@ from pathlib import Path
 
 from PIL import Image
 
-MIXER_BG = (0x12, 0x12, 0x14)     # mock 10 MixerBackground
-SIDEBAR_BG = (0x13, 0x14, 0x19)   # mock 11 SidebarBackground
+SIDEBAR_BG = (0x1E, 0x1E, 0x1E)   # fundos padronizados #1e1e1e (58bf4da)
 TOL = 2
 
 
@@ -49,14 +48,16 @@ def check_one (path: Path):
             fails.append (f"{path.name}: geometria fora do PNG ({w}x{h})")
             return fails
 
-        # O fundo exato do mixer e' pintado por mais de uma camada (o valor
-        # vem do layout.json via colours::Mixerbackground); o gate estrutural
-        # confere o que importa: a coluna do mixer e' VISIVELMENTE distinta
-        # do sidebar e os knobs dos canais estao presentes na coluna.
+        # Paleta padronizada (58bf4da): mixerBackground, deckControlBg e
+        # sidebarBackground convergiram para #1e1e1e -- as superficies ja'
+        # NAO sao distintas por cor (decisao de design, nao regressao). O
+        # gate confere o que ainda e' verificavel: a superficie do mixer
+        # esta la (nao preto nem biblioteca) e os controlos dos canais
+        # estao presentes na coluna.
         mixer_px = rgb.getpixel ((mixer_cx, 300))
-        if close (mixer_px, SIDEBAR_BG):
-            fails.append (f"{path.name}: mixer em ({mixer_cx},300) = {mixer_px} "
-                          "(igual ao sidebar; colunas distintas esperadas)")
+        if not close (mixer_px, (0x1E, 0x1E, 0x1E), 3):
+            fails.append (f"{path.name}: superficie do mixer em ({mixer_cx},300) = {mixer_px}, "
+                          "esperado #1e1e1e (superficie do mock 10)")
 
         knob_seen = any (sum (rgb.getpixel ((deck_w + 20, y))[:3]) > 180
                          for y in range (240, 400, 4))
@@ -68,13 +69,15 @@ def check_one (path: Path):
             fails.append (f"{path.name}: sidebar em (100,{lib_y + 60}) = {sidebar_px}, "
                           f"esperado {SIDEBAR_BG}")
 
-        # As linhas do tracklist (#14151a) sao PROPOSITALMENTE quase iguais
-        # ao sidebar (#131419); o que distingue as regioes e' o header da
-        # tabela (default do JUCE Table, #282828), claro diferente dos dois.
-        track_px = rgb.getpixel ((218 + 300, lib_y + 8))
-        if not close (track_px, (0x28, 0x28, 0x28), 3):
-            fails.append (f"{path.name}: header da tracklist em (518,{lib_y + 8}) = {track_px}, "
-                          "esperado #282828 (default do Table)")
+        # Paleta padronizada (58bf4da): a tracklist usa zebrado #0f0f0f /
+        # #1e1e1e; o sidebar e' #1e1e1e continuo. Uma linha escura na faixa
+        # da tracklist prova que e' outro componente (e nao o sidebar).
+        zebra_vista = any (close (rgb.getpixel ((mixer_cx, lib_y + d)),
+                                 (0x0F, 0x0F, 0x0F), 3)
+                           for d in range (30, 150, 6))
+        if not zebra_vista:
+            fails.append (f"{path.name}: sem zebrado #0f0f0f na tracklist "
+                          f"(x={mixer_cx}, y={lib_y + 30}..{lib_y + 144})")
 
     return fails
 
@@ -101,8 +104,8 @@ def main (argv):
             print ("FAIL " + f)
         return 1
 
-    print (f"OK: {len(names)} snapshots com pixels conformes ao mock "
-           "(mixer #121214, sidebar #131419, regioes distintas)")
+    print (f"OK: {len(names)} snapshots com pixels conformes à paleta "
+           "padronizada (superficies #1e1e1e, zebrado #0f0f0f, controlos do mixer)")
     return 0
 
 

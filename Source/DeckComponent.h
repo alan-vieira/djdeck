@@ -72,7 +72,6 @@ public:
 
     // Escala global dos controlos (abaixo de 1280x768). Repassada pelo
     // MainComponent; 1.0 = sem escala.
-    void setLayoutScale (float newScale);
 
     // Listeners
     void buttonClicked (juce::Button* button) override;
@@ -299,7 +298,6 @@ private:
     bool useHotCuePads;
 
     // Escala global dos controlos (1.0 = sem escala).
-    float layoutScale = 1.0f;
 
     // Modo compacto: quando true, resized() usa as coordenadas do
     // LayoutConfigCompact.hpp em vez de DeckLayout::calculate().

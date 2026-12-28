@@ -20,7 +20,10 @@ ChannelStripComponent::ChannelStripComponent (DeckPlayer* playerToUse,
     midKnob.setRange (-12.0f, 12.0f);
     midKnob.setValue (0.0f);
 
-    trimKnob.setRange (-12.0f, 12.0f);
+    // Era um `trimKnob.setRange` duplicado (copy-paste): o LOW ficava com o
+    // range DEFAULT do knob. Correto por acaso, mas a linha que configura o
+    // LOW tem de ser do LOW.
+    lowKnob.setRange (-12.0f, 12.0f);
     lowKnob.setValue (0.0f);
 
     filterKnob.setRange (-1.0f, 1.0f);
@@ -94,19 +97,21 @@ void ChannelStripComponent::buttonClicked (juce::Button* button)
 void ChannelStripComponent::paint (juce::Graphics& g)
 {
     // Mock 10: labels dos knobs abaixo de cada um (TRIM/HIGH/MID/LOW/
-    // FILTER, fonte 9 centrada). O canal nao pinta fundo proprio: o mixer
-    // e a superficie unica e os controles ficam por cima.
+    // FILTER, fonte 10 centrada). As posicoes vem dos bounds REAIS dos
+    // knobs -- a geometria vive no ChannelStripLayout (fonte unica, achado
+    // 3.1), por isso os labels seguem os knobs a qualquer escala. O canal
+    // nao pinta fundo proprio: o mixer e a superficie unica e os controles
+    // ficam por cima.
     static const char* const names[5] = { "TRIM", "HIGH", "MID", "LOW", "FILTER" };
+    juce::Component* const knobs[5] = { &trimKnob, &highKnob, &midKnob,
+                                        &lowKnob, &filterKnob };
 
-    g.setFont (juce::Font (juce::FontOptions ("Segoe UI", 10.0f, juce::Font::plain)));
+    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily, 10.0f, juce::Font::plain)));
     g.setColour (mock::textGray);
 
-    constexpr int kKnobH = 21;
-    constexpr int kKnobUnit = 32;
     for (int i = 0; i < 5; ++i)
     {
-        const auto y = juce::roundToInt (4.0f + static_cast<float> (i) * kKnobUnit
-                                         + static_cast<float> (kKnobH) + 0.67f);
+        const auto y = knobs[i]->getBounds().getBottom() + 1;
         g.drawFittedText (names[i],
                           juce::Rectangle<int> (0, y, getWidth(), 11),
                           juce::Justification::centred, 1);
@@ -115,63 +120,20 @@ void ChannelStripComponent::paint (juce::Graphics& g)
 
 //==============================================================================
 //==============================================================================
-void ChannelStripComponent::setLayoutScale (float newScale)
-{
-    layoutScale = juce::jlimit (0.1f, 4.0f, newScale);
-    resized();
-}
 
 void ChannelStripComponent::resized()
 {
-    // ---- Interior do channel strip ----
-    // Layout (pedido do utilizador, 2026-12-21):
-    //   Knobs:  TRIM/HIGH/MID/LOW/FILTER compactos no TOPO
-    //   VU:     tira de 2px no CENTRO do strip, entre os knobs e o fader,
-    //           trazida para a frente para nao ficar tapada pelos knobs
-    //   CUE + Volume: na base
-    //
-    // CORRECAO: antes os knobs (24px) e o VU (2px) estavam ambos centrados e
-    // sobrepunham-se — os knobs tapavam o VU. Agora os knobs sao compactos
-    // (16px) e o VU e posicionado no espaco livre abaixo deles, toFront().
-    auto bounds = getLocalBounds();
-
-    // ---- Zona util: entre o topo e a base (fader + cue) ----
-    const auto faderH = 46;
-    const auto cueH   = 14;
-    const auto baseH  = faderH + cueH + 8;              // fader + cue + margens
-    const auto topH   = bounds.getHeight() - baseH;     // altura para knobs + VU
-
-    // ---- Mock 10: knob 21, unidade de linha 32 ----
-    const auto knobW = 21;
-    const auto knobH = 21;
-    const auto knobUnit = 32;
-    const auto knobX = bounds.getCentreX() - (knobW / 2);
-    auto knobY = 4;
-
-    auto setKnobBounds = [&] (juce::Component& knob)
-    {
-        knob.setBounds (knobX, knobY, knobW, knobH);
-        knobY += knobUnit;
-    };
-
-    setKnobBounds (trimKnob);
-    setKnobBounds (highKnob);
-    setKnobBounds (midKnob);
-    setKnobBounds (lowKnob);
-    setKnobBounds (filterKnob);
-
+    // ---- Interior do channel strip (mock 10) ----
+    // A geometria vive no ChannelStripLayout (fonte unica -- achado 3.1 da
+    // auditoria de layout, 2026-12-27): knobs compactos no TOPO (21px,
+    // unidade 32), CUE (30x14) e fader de volume (10x46) ancorados a base.
     // O VU saiu do canal no mock 10: a coluna central (14px) e' do
-    // MixerComponent (vuA/vuB). O espaco abaixo dos knobs e do canal.
-
-    // ---- Volume Fader: base, centrado ----
-    const auto faderW = 10;
-    auto faderArea = bounds.removeFromBottom (faderH);
-    volumeFader.setBounds (faderArea.getCentreX() - (faderW / 2), faderArea.getY(), faderW, faderH);
-
-    // ---- CUE: base, acima do fader ----
-    const auto cueW = 30;
-    auto cueArea = bounds.removeFromBottom (cueH + 4);
-    cueButton.setBounds (cueArea.getCentreX() - (cueW / 2), cueArea.getY(), cueW, cueH);
+    // MixerComponent (vuA/vuB). O mecanismo de escala foi removido (achado
+    // 3.2 resolvido por remocao): o motor recebe 1.0 -- imagem identica.
+    djdeck::ChannelStripLayout::calculate (getLocalBounds(), mirrored, 1.0f,
+                                           &trimKnob, &highKnob, &midKnob,
+                                           &lowKnob, &filterKnob,
+                                           &cueButton, &volumeFader);
 }
 
 void ChannelStripComponent::sliderValueChanged (juce::Slider* slider)

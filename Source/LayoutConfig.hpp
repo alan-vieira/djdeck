@@ -139,22 +139,6 @@ namespace typography {
     constexpr int libraryRowWeight  = juce::Font::plain;
 }
 
-// Regras de espelhamento dos decks
-constexpr bool mirroringEnabled = true;
-
-// Beat Jump / Hot Cue pads
-constexpr bool PadsgridMirroredLeft  = true;
-constexpr bool PadsgridMirroredRight = false;
-// Jog wheel + CUE / Play
-constexpr bool JogwheelMirroredLeft  = false;
-constexpr bool JogwheelMirroredRight = true;
-// CUE and play/pause
-constexpr bool CueplaybuttonsMirroredLeft  = true;
-constexpr bool CueplaybuttonsMirroredRight = false;
-// EQ knob labels
-constexpr bool EqlabelsMirroredLeft  = false;
-constexpr bool EqlabelsMirroredRight = true;
-
 // Especificações do deck
 namespace deckHeader {
     constexpr int heightPx = 44;

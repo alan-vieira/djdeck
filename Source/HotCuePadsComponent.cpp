@@ -116,7 +116,7 @@ void HotCuePadsComponent::paint (juce::Graphics& g)
     // esquerda 10. A banda de baixo fica vazia (efeitos/loop por definir,
     // guia sec. 7 Q3 - o sandbox v0.7 tambem a deixou vazia).
     g.setColour (juce::Colour (0xFF6F7079));
-    g.setFont (juce::Font (juce::FontOptions ("Segoe UI", 10.0f, juce::Font::bold)));
+    g.setFont (juce::Font (juce::FontOptions (djdeck::layout::typography::fontFamily, 10.0f, juce::Font::bold)));
     g.drawFittedText ("HOT CUE", juce::Rectangle<int> (10, 7, 120, 13),
                       juce::Justification::topLeft, 1);
 }

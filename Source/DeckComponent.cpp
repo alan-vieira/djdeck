@@ -327,11 +327,6 @@ void DeckComponent::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-void DeckComponent::setLayoutScale (float newScale)
-{
-    layoutScale = juce::jlimit (0.1f, 4.0f, newScale);
-    resized();
-}
 
 void DeckComponent::setCompactMode (bool compact)
 {
@@ -349,7 +344,8 @@ void DeckComponent::resized()
 
     auto area = getLocalBounds().reduced (2);
 
-    // Posicao canonica do deck no canvas do Figma (para o cabecalho posicionar textos)
+    // Posicao canonica do deck no canvas do Figma (para o cabecalho
+    // posicionar textos)
     auto deckAbsX = ! mirrored ? djdeck::layout::figmaNodedeck1::xPx
                                      : djdeck::layout::figmaNodedeck2::xPx;
     auto deckAbsY = ! mirrored ? djdeck::layout::figmaNodedeck1::yPx
@@ -358,102 +354,42 @@ void DeckComponent::resized()
     header.setDeckPosition (static_cast<int> (deckAbsX), static_cast<int> (deckAbsY));
 
     // ========================================================================
-    // Interior do deck — layout desktop (673x274, HANDOFF sec. 5.3):
-    //   Display:          40px   (topo, largura toda)
-    //   Mini Waveform:    34px   (abaixo display, largura toda)
-    //   DeckControl:      200px  (o resto; seek bar removido — o seek e'
-    //                             pela mini waveform, que ja tem mouseDown)
-    //   Jog Wheel:        137x137px (quadrado)
-    //   Pads (Hot Cue):   4x2, cada pad 87x44px, espacamento 4px
-    //   Pitch Slider:     30x165px
-    //   Key Lock:         30x30px
-    //   Quantize (Q):     30x14px
+    // Interior do deck -- a geometria vive no DeckLayout::calculate (fonte
+    // unica; achado 3.1 da auditoria de layout, 2026-12-27). O motor devolve
+    // os rectos no espaco do pai (origem de area) e aplica os bounds dos
+    // filhos recebidos. O que fica neste ficheiro e' o que o motor nao trata:
+    // o seek bar (removido no desktop), o Beat Jump (sem slot -- achado 3.6,
+    // pendente), o botao Q (topo da coluna de pitch) e o botao GRID (coluna
+    // de botoes do header) -- derivados dos rectos do motor, nunca
+    // recalculados. O mecanismo de escala dos componentes foi removido
+    // (achado 3.2 resolvido por remocao, 2026-12-27): o parametro de escala
+    // do motor fica fixo em 1.0 -- a imagem mantem-se identica.
     // ========================================================================
+    const auto l = djdeck::DeckLayout::calculate (area, mirrored, 1.0f,
+                                                  &header, &waveformDisplay,
+                                                  &cueButton, &playButton,
+                                                  &jogWheel, &pitchSlider,
+                                                  &keyLockButton, &hotCuePads,
+                                                  nullptr,  // positionSlider: sem geometria no desktop
+                                                  nullptr); // gridEditor: painel gerido por updateGridEditorBounds()
 
-    // ---- Display: topo, largura toda (40px) ----
-    header.setBounds (area.removeFromTop (40));
-
-    // ---- Mini Waveform: abaixo do display, largura toda (34px) ----
-    waveformDisplay.setBounds (area.removeFromTop (34));
-
-    // ---- Seek bar removido no layout desktop (o seek e' pela mini
-    // waveform, que ja tem mouseDown). O slider fica sem geometria neste
-    // modo; o compacto mantem o slider proprio. ----
+    // Seek bar removido no layout desktop (o seek e' pela mini waveform, que
+    // ja tem mouseDown). O slider fica sem geometria neste modo; o compacto
+    // mantem o slider proprio.
     positionSlider.setBounds (0, 0, 0, 0);
 
-    // ---- Area de Controles: DeckControl (mock 08 / sandbox LayoutPanels.h) ----
-    //   Zona de pads (412) | zona do deck (261), na razao 673:412.
-    //   O deck2 TROCA as zonas (jog à esquerda, pads à direita); o interior
-    //   de cada zona é IGUAL ao do deck1 - sem espelho:
-    //     [CUE/PLAY empilhados] [jog] [pitch], centrados na zona; a base do
-    //     PLAY alinha com a base do jog.
-    //   Key lock: 16px discreto junto ao pitch; Q do quantize abaixo dele.
-    const auto ctrlX = area.getX();
-    const auto ctrlY = area.getY();
-    const auto ctrlW = area.getWidth();
-    const auto ctrlH = area.getHeight();
-
-    const auto zoneW    = juce::jmax (0, juce::roundToInt (ctrlW * 261.0f / 673.0f));
-    const auto padZoneW = ctrlW - zoneW;
-    const auto zoneX    = mirrored ? ctrlX : ctrlX + padZoneW;
-    const auto padZoneX = mirrored ? zoneX + zoneW : ctrlX;
-
-    // Zona de pads: o componente HOT CUE desenha a grelha 4x2 dentro dela.
-    hotCuePads.setBounds (padZoneX, ctrlY, padZoneW, ctrlH);
-
-    // Sandbox DeckZoneComponent (mock 08 v0.7, px reais): transport ~38
-    // (37.5), jog fora 161, coluna de pitch ~28 (27.5), gap ~9 (8.75). O key
-    // lock vive DENTRO da coluna de pitch (em baixo), como o cadeado
-    // desenhado do mockup - nao alarga o cluster.
-    auto jogSz   = juce::jmin (161, juce::jmax (40, ctrlH - 8));
-    auto btnSz   = juce::jmin (38, juce::jmax (16, ctrlH / 3));
-    auto pitchWz = 28;
-    const auto klSize = 16;
-    const auto zGap   = 9;
-    auto clusterW = btnSz + zGap + jogSz + zGap + pitchWz;
-    if (clusterW > zoneW)
-    {
-        // Zona estreita: encolhe proporcionalmente para caber.
-        const float f = static_cast<float> (zoneW) / static_cast<float> (clusterW);
-        jogSz   = juce::jmax (40, juce::roundToInt (jogSz * f));
-        btnSz   = juce::jmax (16, juce::roundToInt (btnSz * f));
-        pitchWz = juce::jmax (16, juce::roundToInt (pitchWz * f));
-        clusterW = btnSz + zGap + jogSz + zGap + pitchWz;
-    }
-    const auto startX  = zoneX + juce::jmax (0, (zoneW - clusterW) / 2);
-    const auto centerY = ctrlY + ctrlH / 2;
-
-    const auto jogX   = startX + btnSz + zGap;
-    const auto jogY   = centerY - jogSz / 2;
-    const auto pitchX = jogX + jogSz + zGap;
-    // CUE cima, PLAY abaixo; base do PLAY alinhada com a base do jog.
-    const auto playY = jogY + jogSz - btnSz;
-    const auto cueY  = juce::jmax (ctrlY, playY - btnSz - 6);
-
-    // Coluna de pitch: Q no topo, rail no meio, cadeado em baixo (sandbox
-    // DeckZoneComponent). O slider ocupa so o rail, por isso o key lock
-    // (em baixo) nunca intersecta o pitch.
-    const int klX = pitchX + (pitchWz - klSize) / 2;
-    const auto klY = ctrlY + ctrlH - klSize - 4;
-    const auto railTop = ctrlY + 21;
-    const auto railBottom = klY - 6;
-    const auto pitchY = railTop;
-    const auto pitchHz = juce::jmax (10, railBottom - railTop);
-
-    jogWheel.setBounds (jogX, jogY, jogSz, jogSz);
-    pitchSlider.setBounds (pitchX, pitchY, pitchWz, pitchHz);
-    cueButton.setBounds  (startX, cueY, btnSz, btnSz);
-    playButton.setBounds (startX, playY, btnSz, btnSz);
-    keyLockButton.setBounds (klX, klY, klSize, klSize);
-
-    // --- Quantize (Q): no topo da coluna de pitch ---
-    quantizeButton.setBounds (pitchX + (pitchWz - 30) / 2, ctrlY + 2, 30, 14);
-
+    // Beat Jump: sem slot no layout desktop (achado 3.6); o motor nao o
+    // trata -- o componente continua a define-lo zero ate haver decisao.
     beatJump.setBounds (0, 0, 0, 0);
 
+    // --- Quantize (Q): no topo da coluna de pitch ---
+    // Derivado dos rectos do motor: o Q fica 2px abaixo do topo da area de
+    // controlos (deckZone.y), centrado na coluna do pitch.
+    quantizeButton.setBounds (l.pitch.getX() + (l.pitch.getWidth() - 30) / 2,
+                              l.deckZone.getY() + 2, 30, 14);
+
     // Botao GRID na coluna de botoes do display (mock 07): row de baixo,
-    // meia esquerda. Coordenadas locais do deck (header ocupa (0,0,w,40));
-    // btnArea = coluna de 96 reduzida (6,2): row y=21, halfW=42.
+    // meia esquerda. Derivado do recto do header (dono: o motor).
     {
         const auto hb = header.getBounds();
         gridEditButton.setBounds (hb.getX() + hb.getWidth() - 96 + 6,
@@ -1039,7 +975,6 @@ void DeckComponent::loadPersistedPeaks (const juce::MemoryBlock& blob)
 void DeckComponent::resizedCompact()
 {
     const auto w = getWidth();
-    const auto h = getHeight();
 
     if (! mirrored)
     {

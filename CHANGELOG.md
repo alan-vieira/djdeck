@@ -5,6 +5,62 @@ Todas as mudanças relevantes deste projeto são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.10.6] - 2026-12-27
+
+### Alterado
+
+- **Geometria do layout unificada nos motores** (achado 3.1 da auditoria de
+  layout): `DeckComponent`, `MixerComponent` e `ChannelStripComponent`
+  delegam agora o seu `resized()` nos motores puros
+  (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`) — a geometria
+  vive num só sítio e os testes gateiam o código que a app executa.
+  `MixerLayout`/`ChannelStripLayout` reescritos para o modelo mock 10 v0.2
+  que os componentes corriam (o motor velho descrevia o modelo Figma
+  abandonado de 109 px — os testes validavam código que a app não executava).
+  A divisão de zonas do deck usa a aritmética manual exata que a produção
+  corria (o `juce::FlexBox` trunca os bounds e divergia 1 px).
+- **Escala neutralizada**: as delegações passam 1.0 — o mecanismo de escala
+  dos componentes não chegava a qualquer geometria (achado 3.2).
+
+### Removido
+
+- **Encanamento morto de escala** (`setLayoutScale`/`layoutScale` nos três
+  componentes + chamadas no `MainComponent`): nunca foi consumido pela
+  geometria. `metricsFor().scale` MANTIDO — `CompactLayout::compact` consome-o
+  para as alturas das bandas do modo compacto (documentado no struct).
+- **Header morto `RekordboxColours.h`** (não incluído por ninguém; a menção
+  no `HotCuePadsComponent.h` era comentário — atualizado: os pads usam
+  `MockColors`).
+- **Tokens mortos do `layout.json`**: secção `mixer` top-level (modelo
+  109 px, sem leitores) e `mirroring` (regras de espelhamento obsoletas) +
+  a emissão correspondente em `tools/layout_codegen.py` (constantes
+  `Mirrored*` sem consumidores).
+- **Fontes cravadas** `"Segoe UI"` em `BigWaveformsComponent`,
+  `ChannelStripComponent` e `HotCuePadsComponent` — agora o token
+  `layout::typography::fontFamily` (mesmo valor, mesmas renderizações).
+
+### Corrigido
+
+- **Teste de paint do jog** alinhado à paleta padronizada (v0.10.2):
+  esperava os literais pré-padronização (`#D5D5D6`/`#8CACF2`) quando o
+  paint desenha `#FFFFFF`/`#1473EB`/`#1E1E1E` desde 58bf4da; amostragem
+  reforçada para 12 pontos (cardinais + diagonais).
+- **`tools/check_layout_snapshots.py`** realinhado à paleta padronizada
+  (sidebar `#1e1e1e`, zebrado da tracklist `#0f0f0f`, superfície do mixer):
+  passa de novo no snapshot commitado — o gate voltou a ser válido.
+- **C4189** (`'h'` não usado) no `resizedCompact()` do `DeckComponent`.
+
+### Adicionado
+
+- **Gate de paridade** `tests/test_layout_parity.cpp`: os bounds dos filhos
+  dos componentes devem coincidir com a saída dos motores nos tamanhos
+  reais (3 casos / 34 asserções). Validado por RED (injeção de 1 px no
+  crossfader do componente fez a guarda falhar exatamente naquela asserção).
+
+> Identidade da imagem provada empiricamente: snapshots ANTES/DEPOIS
+> (1440x900 e 1024x640) com diff pixel a pixel = 0 diferenças. Pendente de
+> decisão do utilizador: alinhamento do gap da linha de decks (fixture do
+> gerador gap 0 vs fallback `columnGapPx` 2 — corrigir altera a imagem).
 ## [0.10.4] - 2026-12-27
 
 ### Alterado

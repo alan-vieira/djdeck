@@ -963,12 +963,6 @@ void MainComponent::resized()
         if (library != nullptr)
             library->setBounds (0, 0, 0, 0);
 
-        // A escala global não se aplica ao compacto (controlos já têm tamanho fixo).
-        if (deck1 != nullptr)
-            deck1->setLayoutScale (1.0);
-        if (deck2 != nullptr)
-            deck2->setLayoutScale (1.0);
-
         // Forçar resized() nos filhos: setBounds no pai não dispara resized()
         // nos componentes filhos no JUCE.
         if (deck1 != nullptr)
@@ -976,8 +970,6 @@ void MainComponent::resized()
         if (deck2 != nullptr)
             deck2->resized();
 
-        if (mixer != nullptr)
-            mixer->setLayoutScale (1.0);
         return;
     }
 
@@ -1019,14 +1011,6 @@ void MainComponent::resized()
     separatorXMixerToDeck2 = rootLayout.mixer.getRight();
     separatorsVisible = true;
 
-    // A escala global so e' repassada aos controlos — as regioes acima
-    // ja estao em pixeis reais.
-    if (deck1 != nullptr)
-        deck1->setLayoutScale (metrics.scale);
-    if (deck2 != nullptr)
-        deck2->setLayoutScale (metrics.scale);
-    if (mixer != nullptr)
-        mixer->setLayoutScale (metrics.scale);
 }
 
 //==============================================================================

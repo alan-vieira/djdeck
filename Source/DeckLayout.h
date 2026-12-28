@@ -13,18 +13,16 @@
 //   Pads (Hot Cue):   4x2, cada pad 87x44px, espacamento 4px
 //   Pitch Slider:     30x165px
 //
-// Estrutura Flex Box:
+// Estrutura (coluna manual -- a divisao de zonas e' aritmetica exata,
+// nao FlexBox: o FlexBox truncava e divergia 1px da imagem produzida):
 //   Coluna vertical:
 //     - header/display  (40px, largura toda)
 //     - miniWaveform    (34px, largura toda)
-//     - controlArea     (resto da altura = 200 no design, Flex Box
-//                         horizontal)
-//                         - pads (lado oposto ao jog)
-//                         - spacer (flex: 1)
-//                         - controlBlock (ancorado a borda)
+//     - controlArea     (resto da altura = 200 no design)
+//                         - pads (lado oposto ao jog, razao 412:261)
+//                         - zona do deck (cluster centrado: cue, play,
+//                           jog, pitch, keyLock)
 //   O seek bar foi REMOVIDO no layout desktop: o seek e' pela mini waveform.
-//   Dentro do controlBlock:
-//     - cue, play, jog, pitch, keyLock
 //
 //==============================================================================
 
@@ -73,6 +71,15 @@ namespace djdeck
             const auto w = deckBounds.getWidth();
             const auto h = deckBounds.getHeight();
 
+            // Origem das coordenadas devolvidas: os rectos saem no espaco do
+            // PAI do deck (deckBounds.getX()/getY()), nao no (0,0) do motor.
+            // Assim o DeckComponent pode delegar com getLocalBounds().reduced(2)
+            // e usar os rectos directamente nos setBounds dos filhos
+            // (achado 3.1 da auditoria de layout, 2026-12-27: a geometria
+            // vive UM sítio — este motor — e o componente deixa de a inliner).
+            const auto ox = deckBounds.getX();
+            const auto oy = deckBounds.getY();
+
             // ================================================================
             // Coluna vertical: header/display | miniWaveform | controlArea
             // ================================================================
@@ -86,74 +93,53 @@ namespace djdeck
             const auto controlAreaH = h - controlAreaY;
 
             // ---- header ----
-            l.header = { 0, 0, w, headerH };
+            l.header = { ox, oy, w, headerH };
             if (headerComp != nullptr)
                 headerComp->setBounds (l.header);
 
             // ---- grid editor (sobrepoe a area do header) ----
-            l.gridEditor = { 0, 0, juce::jmax (0, w - scaled (1)), headerH };
+            l.gridEditor = { ox, oy, juce::jmax (0, w - scaled (1)), headerH };
             if (gridEditorComp != nullptr)
                 gridEditorComp->setBounds (l.gridEditor);
 
             // ---- mini waveform ----
-            l.miniWaveform = { 0, headerH, juce::jmax (0, w - scaled (1)), miniWaveH };
+            // Largura TOTAL: era o que o DeckComponent corria antes da
+            // unificacao (achado 3.1); o recuo de 1px do motor antigo nunca
+            // foi executado em producao e nao se replica -- a imagem do
+            // layout mantem-se identica (pedido do utilizador, 2026-12-27).
+            l.miniWaveform = { ox, oy + headerH, w, miniWaveH };
             if (miniWaveformComp != nullptr)
                 miniWaveformComp->setBounds (l.miniWaveform);
-
-            // ================================================================
-            // FLEX BOX: linha horizontal dentro de controlArea —
-            // pads (lado oposto ao jog) | spacer | controlBlock
-            // ================================================================
 
             // ================================================================
             // DeckControl (layout desktop, mock 08 / sandbox LayoutPanels.h):
             // zona de pads (412) | zona do deck (261), na razao 673:412.
             // O deck2 TROCA as zonas (jog à esquerda, pads à direita); o
             // interior de cada zona e IGUAL ao do deck1 - sem espelho.
+            //
+            // Divisao por ARITMETICA MANUAL EXACTA do que o DeckComponent
+            // corria antes da unificacao (achado 3.1, 2026-12-27): roundToInt
+            // da razao. O FlexBox do motor antigo TRUNCAVA ((int) em
+            // juce_FlexBox.cpp:788) e divergia 1px (669px -> 409|260 vs
+            // 410|259), deslocando o cluster do jog -- a imagem do layout tem
+            // de ficar identica (pedido do utilizador), por aqui nao passa o
+            // FlexBox.
             // ================================================================
-            juce::Component padZonePlaceholder;
-            juce::Component deckZonePlaceholder;
+            const auto zoneW = juce::jmax (0, juce::roundToInt (w * 261.0f / 673.0f));
+            const auto padW  = w - zoneW;
+            const auto zoneX = mirrored ? ox : ox + padW;
+            const auto padX  = mirrored ? zoneX + zoneW : ox;
 
-            juce::FlexBox controlRow;
-            controlRow.flexDirection = juce::FlexBox::Direction::row;
-            controlRow.justifyContent = juce::FlexBox::JustifyContent::flexStart;
-            controlRow.alignItems = juce::FlexBox::AlignItems::stretch;
-
-            // deck2: a zona do deck vem primeiro (esquerda), os pads à direita.
-            if (mirrored)
-            {
-                controlRow.items.add (juce::FlexItem (deckZonePlaceholder)
-                                          .withFlex (261.0f, 1.0f, 0.0f));
-                controlRow.items.add (juce::FlexItem (padsComp != nullptr
-                                                          ? *padsComp
-                                                          : padZonePlaceholder)
-                                          .withFlex (412.0f, 1.0f, 0.0f));
-            }
-            else
-            {
-                controlRow.items.add (juce::FlexItem (padsComp != nullptr
-                                                          ? *padsComp
-                                                          : padZonePlaceholder)
-                                          .withFlex (412.0f, 1.0f, 0.0f));
-                controlRow.items.add (juce::FlexItem (deckZonePlaceholder)
-                                          .withFlex (261.0f, 1.0f, 0.0f));
-            }
-
-            controlRow.performLayout (juce::Rectangle<int> (0, controlAreaY, w, controlAreaH));
-
-            juce::Rectangle<int> padsRect = padsComp != nullptr ? padsComp->getBounds()
-                                                                : padZonePlaceholder.getBounds();
-            const auto zoneRect = deckZonePlaceholder.getBounds();
-            l.padsZone = padsRect;
-            l.deckZone = zoneRect;
+            l.padsZone = { padX, oy + controlAreaY, padW, controlAreaH };
+            l.deckZone = { zoneX, oy + controlAreaY, zoneW, controlAreaH };
 
             // ---- Interior da zona do deck (IGUAL nos dois decks) ----
             // [CUE/PLAY empilhados] [jog] [pitch], centrados na zona; a base
             // do PLAY alinha com a base do jog (sandbox DeckZoneComponent).
-            const auto zx = zoneRect.getX();
-            const auto zw = zoneRect.getWidth();
-            const auto zy = zoneRect.getY();
-            const auto zh = zoneRect.getHeight();
+            const auto zx = l.deckZone.getX();
+            const auto zw = l.deckZone.getWidth();
+            const auto zy = l.deckZone.getY();
+            const auto zh = l.deckZone.getHeight();
 
             // Sandbox DeckZoneComponent (mock 08 v0.7, px reais): transport
             // ~38 (37.5), jog fora 161, coluna de pitch ~28 (27.5), gap ~9
@@ -207,7 +193,7 @@ namespace djdeck
             if (jogComp != nullptr)      jogComp->setBounds (l.jog);
             if (pitchComp != nullptr)    pitchComp->setBounds (l.pitch);
             if (keyLockComp != nullptr)  keyLockComp->setBounds (l.keyLock);
-            if (padsComp != nullptr)     padsComp->setBounds (padsRect);
+            if (padsComp != nullptr)     padsComp->setBounds (l.padsZone);
             // Seek bar removido no layout desktop (o seek e' pela mini
             // waveform, que ja tem mouseDown); o slider fica sem geometria.
             juce::ignoreUnused (positionSliderComp);

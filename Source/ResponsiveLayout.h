@@ -37,6 +37,10 @@ namespace djdeck
         {
             int width = 0;
             int height = 0;
+            // Consumido APENAS pelo CompactLayout::compact (alturas das
+            // bandas do modo compacto). O encanamento de escala dos
+            // COMPONENTES foi removido (achado 3.2 resolvido por remocao,
+            // 2026-12-27): os motores de layout recebem 1.0 fixo.
             float scale = 1.0f;
         };
 
@@ -141,6 +145,17 @@ namespace djdeck
                 // Dentro de r.decksAndMixer: deck1 | mixer (fixo 94px) | deck2
                 // ================================================================
                 const auto mixerW = layout::responsive::full::mixerWidthPx;
+                // ATENCAO -- divergencia PRE-EXISTENTE, decisao de design
+                // pendente com o utilizador (2026-12-27, pedido: "nao
+                // modifiques a imagem do layout"): o fallback subtrai o token
+                // columnGapPx=2, mas a fixture do gerador (responsiveSpec) e
+                // o caminho FlexBox (decks flex 1:1 | mixer basis 94) usam
+                // gap 0. Por isso o gate "responsiveSpec ao pixel (Full)"
+                // falha no HEAD (decks 672 vs 673 a 1440, costura assimetrica
+                // de 2px entre deck1 e mixer). NAO alinhar sem decisao: o
+                // caminho da fixture mudaria a imagem produzida; o caminho
+                // da fixture mudaria o contrato full-bleed de
+                // test_desktop_layout.
                 const auto gap    = layout::responsive::full::columnGapPx;
                 const auto deckW = juce::jmax (0, (r.decksAndMixer.getWidth() - mixerW - gap) / 2);
                 const auto deck2X = deckW + gap + mixerW;

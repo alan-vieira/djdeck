@@ -55,42 +55,18 @@ void MixerComponent::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-void MixerComponent::setLayoutScale (float newScale)
-{
-    layoutScale = juce::jlimit (0.1f, 4.0f, newScale);
-    channelA.setLayoutScale (layoutScale);
-    channelB.setLayoutScale (layoutScale);
-    resized();
-}
 
 void MixerComponent::resized()
 {
     // ---- Mixer do mock 10 v0.2 (sandbox MixerStripComponent) ----
-    // Coluna [linha de cima (flex) | crossfader 36.67 fixo]; a linha de
-    // cima e' [canal 40 | VU 14 | canal 40] na razao 40:14:40. Sem eixo
-    // central (HANDOFF sec. 5.7).
-    auto bounds = getLocalBounds();
-
-    // ---- Crossfader: base (36.67 -> 37) ----
-    auto cfArea = bounds.removeFromBottom (37);
-    crossfader.setBounds (cfArea);
-
-    // ---- Linha de cima: canal | VU | canal (razao 40:14:40) ----
-    const auto w = bounds.getWidth();
-    const auto colA = juce::roundToInt (w * 40.0f / 94.0f);
-    const auto colV = juce::roundToInt (w * 14.0f / 94.0f);
-
-    auto stripA = bounds.removeFromLeft (colA);
-    auto vuArea = bounds.removeFromLeft (colV);
-    auto stripB = bounds;
-
-    channelA.setBounds (stripA);
-    channelB.setBounds (stripB);
-
-    // Coluna VU (14px): uma barra de 2px por deck, meia coluna cada.
-    auto vuAarea = vuArea.removeFromLeft (colV / 2);
-    auto vuBarea = vuArea;
-    vuA.setBounds (vuAarea);
-    vuB.setBounds (vuBarea);
+    // A geometria vive no MixerLayout (fonte unica -- achado 3.1 da auditoria
+    // de layout, 2026-12-27): coluna [linha de cima (flex) | crossfader 37px
+    // fixo]; a linha de cima e' [canal 40 | VU 14 | canal 40] na razao
+    // 40:14:40. Sem eixo central (HANDOFF sec. 5.7). O motor aplica os
+    // bounds dos cinco filhos. O mecanismo de escala foi removido (achado
+    // 3.2 resolvido por remocao): o motor recebe 1.0 -- imagem identica.
+    djdeck::MixerLayout::calculate (getLocalBounds(), 1.0f,
+                                    &channelA, &channelB, &crossfader,
+                                    &vuA, &vuB);
 }
 

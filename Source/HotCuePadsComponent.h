@@ -9,7 +9,7 @@
 //
 // Cada pad mostra a LETRA e, quando definido, o TIMESTAMP da posicao de cue.
 //
-// As cores vem de RekordboxColours::hotCue[8]. A cor e definida NO PROPRIO
+// As cores vem de MockColors (mock::padBackground / padsLabel / padBorder). A cor e definida NO PROPRIO
 // botao — o LookAndFeel global nao distingue um pad de outro.
 //
 //   ┌────┬────┐

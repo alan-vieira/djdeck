@@ -119,11 +119,12 @@ TEST_CASE ("Arco interno nao depende do BPM", "[Jog][rotation]")
 }
 
 //==============================================================================
-// As camadas do jog (mock 08 / sandbox DeckZoneComponent), por pixel:
-//   1) anel de fora #D5D5D6 (corte de 16° a girar com a levada, com folga
+// As camadas do jog (mock 08 / sandbox DeckZoneComponent, paleta
+// padronizada em 58bf4da), por pixel:
+//   1) anel de fora #FFFFFF (corte de 16° a girar com a levada, com folga
 //      anti-aliasing — o corte nao e' amostrado por pixel);
-//   2) preenchimento #1B1B1B;
-//   3) elipse interior 137: preto com borda #8CACF2;
+//   2) preenchimento #1E1E1E;
+//   3) elipse interior 137: preto com borda #1473EB;
 //   4) retangulo vermelho #D0453A no anel: comeca no topo (0°) e anda com o
 //      progresso da faixa; o corte do anel gira com a levada.
 namespace
@@ -161,22 +162,37 @@ TEST_CASE ("Jog desenha anel exterior, preenchimento e elipse interior (mock 08)
 {
     const auto img = renderJog (0.0);
 
-    // Anel de fora #D5D5D6 (raio ~49 no bitmap de 102). O corte de 16° gira
-    // com a levada e o rectangulo vermelho ocupa 215°, por isso o gate
-    // amostra os quatro cardinais e exige pelo menos um limpo.
-    const auto anelExterior = juce::Colour (0xFFD5D5D6);
-    const bool anelVisivel =
-        nearColour (img.getPixelAt (2, 51), anelExterior)
-        || nearColour (img.getPixelAt (51, 2), anelExterior)
-        || nearColour (img.getPixelAt (100, 51), anelExterior)
-        || nearColour (img.getPixelAt (51, 100), anelExterior);
+    // Anel de fora #FFFFFF (banda de raio ~48.6-51 no bitmap de 102). A 0%
+    // o corte de 16° assenta no topo e o rectangulo vermelho marca o topo,
+    // por isso o gate amostra doze pontos da banda (cardinais + diagonais,
+    // raio ~49.7 no meio da banda) e exige pelo menos um limpo -- so os
+    // quatro cardinais eram fragil ao corte e ao anti-aliasing.
+    const auto anelExterior = juce::Colour (0xFFFFFFFF);
+    constexpr int anelPts[12][2] = { { 76, 8 },  { 94, 26 }, { 100, 51 },
+                                     { 94, 76 }, { 76, 94 }, { 51, 100 },
+                                     { 26, 94 }, { 8, 76 },  { 2, 51 },
+                                     { 8, 26 },  { 26, 8 },  { 51, 2 } };
+    bool anelVisivel = false;
+    for (const auto& pt : anelPts)
+        anelVisivel = anelVisivel || nearColour (img.getPixelAt (pt[0], pt[1]), anelExterior);
     CHECK (anelVisivel);
 
-    // Preenchimento #1B1B1B entre o anel e a elipse interior (raio ~46).
-    CHECK (nearColour (img.getPixelAt (5, 51), juce::Colour (0xFF1B1B1B)));
+    // Preenchimento #1E1E1E entre a elipse interior e o anel (raio ~46).
+    CHECK (nearColour (img.getPixelAt (5, 51), juce::Colour (0xFF1E1E1E)));
 
-    // Borda da elipse interior (raio ~43).
-    CHECK (nearColour (img.getPixelAt (8, 51), juce::Colour (0xFF8CACF2)));
+    // Borda da elipse interior #1473EB (banda de raio ~41.8-43.4). Mesma
+    // logica do anel: doze pontos, pelo menos um limpo (a 0% o corte do
+    // anel tambem corta a borda no topo, e o rectangulo nao alcanca esta
+    // raio -- fica em ~44.4-47.5).
+    const auto bordaInterior = juce::Colour (0xFF1473EB);
+    constexpr int bordaPts[12][2] = { { 72, 14 }, { 88, 30 }, { 93, 51 },
+                                      { 88, 72 }, { 72, 88 }, { 51, 93 },
+                                      { 30, 88 }, { 14, 72 }, { 9, 51 },
+                                      { 14, 30 }, { 30, 14 }, { 51, 9 } };
+    bool bordaVisivel = false;
+    for (const auto& pt : bordaPts)
+        bordaVisivel = bordaVisivel || nearColour (img.getPixelAt (pt[0], pt[1]), bordaInterior);
+    CHECK (bordaVisivel);
 
     // Fundo preto no centro (elipse interior 137).
     CHECK (nearColour (img.getPixelAt (51, 51), juce::Colour (0xFF000000)));

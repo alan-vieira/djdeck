@@ -2,6 +2,7 @@
 Builds/
 Builds2/
 BuildsTests/
+Builds_off*/
 build/
 build-*/
 cmake-build-*/
