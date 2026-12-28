@@ -32,6 +32,20 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **A1 — encerramento do `AnalysisService` podia fechar a base sob um job vivo**
+  (plano de correções 2026-12-28, Onda 2). O destrutor chamava
+  `removeAllJobs(true, 5000)` sem observar o retorno: o sinal de saída do JUCE
+  não era consultado pelo job nem pelo pipeline (que só olha para a flag de
+  cancelamento do serviço), logo a interrupção não chegava — e se o timeout
+  expirasse, `workerDb.close()` fechava a conexão sob um job vivo. Agora o
+  destrutor posta a flag de cancelamento de todas as faixas **antes** do
+  `removeAllJobs` (o pipeline aborta por bloco), o `runJob` consulta
+  `shouldExit()`, há segunda espera com timeout maior, e a conexão **só é
+  fechada se a drenagem for bem-sucedida** — em caso contrário fica registada a
+  falha segura. RED provado em `tests/test_analysis_service.cpp`
+  (`[A1-shutdown]`: job em curso não era cancelado — `sawCancel == false`;
+  destruição demorava os 3 s do job em vez de abortar em ~5 ms).
+
 - **A4 — reanálise de ficheiro alterado deixava linha mista**
   (plano de correções 2026-12-28, Onda 1). Em `persistAnalysisResult`, o
   ramo "sem grade nova" preservava o par BPM/grade anterior **sem comparar

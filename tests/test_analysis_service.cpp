@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <thread>
 
 namespace
@@ -449,6 +450,150 @@ TEST_CASE ("AnalysisService: 'Verificar novamente' reexecuta o detector", "[anal
     REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName(), true));
     REQUIRE (pumpUntil ([&] { return callbacks.load() == 3; }));
     REQUIRE (pipelineRuns.load() == 2);
+
+    db.close();
+    audioFile.deleteFile();
+    dbFile.deleteFile();
+}
+
+//==============================================================================
+// ============ A1 (plano de correcoes 2026-12-28, Onda 2): encerramento ======
+//
+// O destrutor chamava removeAllJobs(true, 5000) e fechava a conexao SEM
+// observar o retorno. Dois defeitos:
+//   (1) o sinal de saída do JUCE (signalJobShouldExit) não era consultado
+//       pelo Job nem pelo pipeline (que só olha para a flag de cancelamento
+//       do serviço) — o removeAllJobs não interrompia nada, só esperava;
+//   (2) se o timeout expirasse, workerDb.close() fechava a conexão sob um
+//       job vivo (uso de conexão fechada).
+// A correção posta a flag de cancelamento de todas as faixas ANTES do
+// removeAllJobs (o pipeline aborta por bloco), consulta shouldExit() no
+// runJob e só fecha a conexão se a drenagem for bem-sucedida.
+//==============================================================================
+TEST_CASE ("A1: o destrutor cancela o job em curso e drena antes de fechar a base",
+           "[analysis][A1-shutdown]")
+{
+    const auto dbFile = tempDbFile ("djdeck_analysis_service_shutdown.sqlite");
+    const auto audioFile = tempAudioFile ("djdeck_analysis_service_shutdown.wav");
+
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+    const auto trackId = insertTrack (db, audioFile);
+    REQUIRE (trackId > 0);
+
+    std::atomic<bool> jobStarted { false };
+    std::atomic<bool> sawCancel { false };
+    std::atomic<bool> jobFinished { false };
+    std::chrono::steady_clock::time_point t0;
+
+    {
+        AnalysisService service (dbFile);
+
+        // Duble longo: corre até 3 s, abortando apenas se o pipeline for
+        // cancelado — como o pipeline REAL, que consulta a flag por bloco.
+        service.setPipelineForTest ([&] (juce::int64 id, const juce::File&,
+                                         const juce::String&, const std::atomic<bool>& shouldCancel)
+        {
+            jobStarted.store (true);
+
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (3);
+            while (std::chrono::steady_clock::now() < deadline)
+            {
+                if (shouldCancel.load())
+                {
+                    sawCancel.store (true);
+                    break;
+                }
+                std::this_thread::sleep_for (std::chrono::milliseconds (5));
+            }
+
+            jobFinished.store (true);
+            AnalysisResult result;
+            result.trackId = id;
+            result.cancelled = true;
+            result.error = "cancelado";
+            return result;
+        });
+
+        REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName()));
+        REQUIRE (pumpUntil ([&] { return jobStarted.load(); }));
+
+        // O destrutor corre AQUI (fim do escopo). Com a correção, a flag
+        // de cancelamento é posta antes do removeAllJobs: o duble aborta
+        // em ~5 ms e a destruição termina de imediato. Sem a correção, o
+        // removeAllJobs esperava os 3 s completos do job (o sinal do JUCE
+        // não era observado) — ou pior, fechava a base no timeout.
+        t0 = std::chrono::steady_clock::now();
+    }
+
+    const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds> (
+                               std::chrono::steady_clock::now() - t0).count();
+
+    // Formato ASCII de proposito: a guarda de UTF-8 exige que VALORES e
+    // formatos em tests/ sejam ASCII ou explicitamente codificados (os
+    // nomes de casos podem levar acentos; os formatos não).
+    std::fprintf (stderr, "[A1-shutdown] destruicao do servico: %lld ms\n",
+                  static_cast<long long> (elapsedMs));
+
+    REQUIRE (sawCancel.load());          // <- RED: hoje ninguém cancela o job
+    REQUIRE (elapsedMs < 1000);          // <- RED: hoje ~3000 ms (drenagem à espera)
+    REQUIRE (jobFinished.load());
+
+    // O job terminou o seu último escrito na base (status 'cancelled') COM
+    // a conexão ainda aberta — a ordem drenar→fechar observada.
+    LibraryDatabase dbAfter;
+    REQUIRE (dbAfter.open (dbFile));
+    const auto after = dbAfter.loadTracks();
+    REQUIRE (after.size() == 1);
+    REQUIRE (after[0].analysisStatus == "cancelled");
+
+    db.close();
+    audioFile.deleteFile();
+    dbFile.deleteFile();
+}
+
+TEST_CASE ("A1: job que ignora o cancelamento ainda drena antes do fechamento",
+           "[analysis][A1-shutdown]")
+{
+    const auto dbFile = tempDbFile ("djdeck_analysis_service_shutdown_drain.sqlite");
+    const auto audioFile = tempAudioFile ("djdeck_analysis_service_shutdown_drain.wav");
+
+    LibraryDatabase db;
+    REQUIRE (db.open (dbFile));
+    const auto trackId = insertTrack (db, audioFile);
+    REQUIRE (trackId > 0);
+
+    std::atomic<bool> jobStarted { false };
+    std::atomic<bool> jobFinished { false };
+
+    {
+        AnalysisService service (dbFile);
+
+        // Duble que corre ~300 ms IGNORENDO a flag: o removeAllJobs tem de
+        // esperar o job terminar (drenar) antes de workerDb.close() — e o
+        // job tem de conseguir escrever o resultado na base nesse intervalo.
+        service.setPipelineForTest ([&] (juce::int64 id, const juce::File& file,
+                                         const juce::String&, const std::atomic<bool>&)
+        {
+            jobStarted.store (true);
+            std::this_thread::sleep_for (std::chrono::milliseconds (300));
+            jobFinished.store (true);
+            return syntheticResult (id, file);
+        });
+
+        REQUIRE (service.submit (trackId, audioFile, audioFile.getFullPathName()));
+        REQUIRE (pumpUntil ([&] { return jobStarted.load(); }));
+    }   // destrutor: drena os ~300 ms restantes e só então fecha a base
+
+    REQUIRE (jobFinished.load());
+
+    // O job completou o seu escrito na base com a conexão aberta: o
+    // encerramento não pode ter fechado a base sob um job vivo.
+    LibraryDatabase dbAfter;
+    REQUIRE (dbAfter.open (dbFile));
+    const auto after = dbAfter.loadTracks();
+    REQUIRE (after.size() == 1);
+    REQUIRE (after[0].analysisStatus == "done");
 
     db.close();
     audioFile.deleteFile();

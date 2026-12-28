@@ -84,10 +84,38 @@ AnalysisService::AnalysisService (const juce::File& databaseFileIn)
 
 AnalysisService::~AnalysisService()
 {
-    // Interrompe os jobs a correr e espera que terminem antes de fechar a
-    // conexao: um job a meio usaria uma conexao ja fechada.
-    juce::ThreadPool::removeAllJobs (true, 5000, nullptr);
-    workerDb.close();
+    // A1 (plano de correcoes 2026-12-28, Onda 2): encerramento drenado.
+    //
+    // 1. Postar a flag de cancelamento de TODAS as faixas ANTES de pedir a
+    //    remoção. O signalJobShouldExit() do JUCE não chegava: o Job não
+    //    consultava shouldExit() e o pipeline só olha para a flag deste
+    //    serviço — o removeAllJobs(true, ...) esperava em vão um job que
+    //    nunca interrompia. Com a flag posta, o pipeline aborta por bloco
+    //    de decodificação e a drenagem é imediata.
+    {
+        const juce::ScopedLock scopeLock (jobLock);
+        for (auto it = cancelFlags.begin(); it != cancelFlags.end(); ++it)
+            if (it.getValue() != nullptr)
+                it.getValue()->store (true);
+    }
+
+    // 2. Drenar. Se o primeiro timeout expirar, tentar outra vez com mais
+    //    tempo — a flag do passo 1 torna a espera curta na prática; isto é
+    //    a rede para um pipeline que não observe a flag.
+    bool drained = juce::ThreadPool::removeAllJobs (true, 5000, nullptr);
+    if (! drained)
+        drained = juce::ThreadPool::removeAllJobs (true, 30000, nullptr);
+
+    // 3. Falha segura: NUNCA fechar a conexão sob um job vivo. Se as duas
+    //    esperas expiraram, o job ainda pode usar workerDb — fechar seria
+    //    uso de conexão fechada. O job termina por conta própria (a flag
+    //    posta no passo 1 garante abortos por bloco) e a conexão morre com
+    //    o processo; fica registado para diagnóstico.
+    if (drained)
+        workerDb.close();
+    else
+        juce::Logger::writeToLog ("[djdeck] A1: jobs de analise nao drenaram no encerramento; "
+                                  "conexao da worker nao fechada (falha segura)");
 }
 
 //==============================================================================
@@ -173,6 +201,14 @@ AnalysisService::Job::Job (AnalysisService& owner,
 
 juce::ThreadPoolJob::JobStatus AnalysisService::Job::runJob()
 {
+    // A1: observar o pedido de saída do JUCE. O removeAllJobs(true) do
+    // encerramento sinaliza os jobs (signalJobShouldExit); um job sinalizado
+    // antes de começar não corre. Os que estão a correr abortam pela flag
+    // de cancelamento do serviço (posta no destrutor), que o pipeline
+    // consulta por bloco.
+    if (shouldExit())
+        return jobHasFinished;
+
     service.runJobFor (trackId, file, absolutePath, cancelFlag, forceReanalysis);
     return jobHasFinished;
 }
