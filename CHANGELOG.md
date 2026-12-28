@@ -32,6 +32,23 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **A4 — reanálise de ficheiro alterado deixava linha mista**
+  (plano de correções 2026-12-28, Onda 1). Em `persistAnalysisResult`, o
+  ramo "sem grade nova" preservava o par BPM/grade anterior **sem comparar
+  o `content_hash` persistido com o novo**: substituir os bytes de uma
+  faixa e reanalisá-la sem deteção de beats gravava hash/waveform/tom
+  novos ao lado de BPM/grade de OUTRO conteúdo — e `hasReusableAnalysis`
+  congelava essa linha como reutilizável para sempre. O callback tardio do
+  deck (`MainComponent`) piorava o efeito: aplicava o BPM novo ao deck com
+  a grade antiga lida do banco. Agora a preservação só ocorre com
+  evidência de conteúdo igual (hashes conhecidos e idênticos); com hashes
+  conhecidos e diferentes, a grade antiga é removida na mesma transação
+  (com registo no log) e o BPM novo é persistido. Hash vazio de qualquer
+  lado mantém a regra M7 (reanálise sem grade não destrói a linha). RED
+  provado em `tests/test_library_database.cpp` (`[A4-mista]`: `128 == 90`
+  antes da correção) + guarda do contrato do deck em
+  `tests/test_deck_bpm_display_source.cpp` (`[A4-guard]`).
+
 - **A5 — decodificação truncada era aceite como análise completa**
   (plano de correções 2026-12-28, Onda 1). No `TrackAnalysisPipeline`, um
   `read()` falso depois do primeiro bloco era tratado sempre como fim de

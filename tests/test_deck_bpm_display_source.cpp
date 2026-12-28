@@ -266,3 +266,48 @@ TEST_CASE ("BPM exibido: sem grade o jog mantem o BPM persistido",
     REQUIRE (fixture.deck.getEffectiveBpm() == Catch::Approx (persistedBpm));
     REQUIRE (! fixture.deck.getActiveGrid().isValid());
 }
+
+//==============================================================================
+// A4 (plano de correcoes 2026-12-28): o contrato que o callback tardio do
+// MainComponent depende — grade INVALIDA recebida no caminho tardio LIMPA a
+// grade antiga do deck, em vez de a manter.
+//
+// Com a correcao A4 na base de dados, uma reanalise de conteudo alterado
+// sem grade nova REMOVE a grade antiga; o callback tardio le a grade do
+// banco (fonte da verdade) e entrega uma grade invalida ao deck. Antes
+// disso, a linha mista do banco fazia o callback aplicar BPM novo + grade
+// antiga ao deck — a incoerencia concreta que o plano descreve.
+//
+// GUARDA (sem RED neste TU): o comportamento do deck ja era este —
+// `applyBeatGrid` atribui a grade recebida incondicionalmente. O RED do A4
+// vive na base de dados (tests/test_library_database.cpp, [A4-mista]);
+// este caso fixa o contrato de que a correcao la depende, e foi verificado
+// por inspecao + execucao, nao por falha previa.
+TEST_CASE ("A4: caminho tardio sem grade no banco limpa a grade antiga do deck",
+           "[deck][bpm][display][A4-guard]")
+{
+    DeckFixture fixture;
+
+    const double oldBpm = 139.9827536648462;
+
+    // Faixa carregada COM a grade antiga (o estado do deck antes da
+    // reanalise do conteudo alterado terminar).
+    fixture.deck.loadFile (juce::URL (silentAudioFile()), oldBpm,
+                           juce::String ("Apollo Four Forty"),
+                           juce::String ("Charlie's Angels 2000"),
+                           juce::String ("9A"), userEditedGridAt145());
+    pumpMessageThread (300);
+    REQUIRE (fixture.deck.getActiveGrid().isValid());
+
+    // A analise termina: BPM novo + SEM grade (o banco ja nao tem a grade
+    // antiga — ela descrevia outro conteudo e foi removida pela correcao
+    // A4; o callback entrega exatamente o que le do banco).
+    const double newBpm = 90.0;
+    fixture.deck.applyLateBpm (newBpm);
+    fixture.deck.applyLateGrid (BeatGrid {});
+    pumpMessageThread (100);
+
+    REQUIRE (fixture.player.getBpm() == Catch::Approx (newBpm));
+    REQUIRE (fixture.deck.getEffectiveBpm() == Catch::Approx (newBpm));
+    REQUIRE_FALSE (fixture.deck.getActiveGrid().isValid());   // grade antiga limpa
+}

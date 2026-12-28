@@ -1236,7 +1236,35 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
     const bool hasExistingActive =
         readBeatGridRow (trackId, existingActiveBlob, existingActive);
 
-    if (! result.beatGrid.isValid() && hasExistingActive)
+    // A4 (plano de correcoes 2026-12-28): a grade anterior so pode ser
+    // preservada como par coherente do BPM quando descreve O MESMO
+    // conteudo que esta a ser gravado. O content_hash persistido em
+    // `tracks` e o do conteudo da analise ANTERIOR: quando ambos os hashes
+    // sao conhecidos e DIFERENTES, o ficheiro mudou desde la — grade e par
+    // BPM pertencem a OUTRO conteudo, e guarda-los ao lado do
+    // hash/waveform/tom novos criava a linha mista que
+    // hasReusableAnalysis() depois congelava como reutilizavel para
+    // sempre (e o callback tardio do deck aplicava BPM novo + grade
+    // antiga). Hash vazio de qualquer lado = sem evidencia de mudanca:
+    // vale a regra M7 (reanalise sem grade nao destroi a linha
+    // existente) — e um cacheKey sem hash nunca e reutilizavel pela
+    // cache de qualquer forma.
+    juce::String persistedContentHash;
+    {
+        Statement hs;
+        if (prepare ("SELECT content_hash FROM tracks WHERE id = ?", hs)
+            && hs.bindInt64 (1, trackId)
+            && hs.step())
+            persistedContentHash = hs.columnText (0);
+        hs.reset();
+    }
+
+    const bool contentChanged =
+        ! persistedContentHash.isEmpty()
+        && ! cacheKey.contentHash.isEmpty()
+        && persistedContentHash != cacheKey.contentHash;
+
+    if (! result.beatGrid.isValid() && hasExistingActive && ! contentChanged)
     {
         double previousBpm = 0.0;
         double previousConfidence = 0.0;
@@ -1330,6 +1358,27 @@ bool LibraryDatabase::persistAnalysisResult (juce::int64 trackId,
         // beats nao pode sobrescrever nem esvaziar a grade que o utilizador
         // ve, e o registo da analise (etapa 1) e a waveform (etapa 3) seguem
         // normalmente.
+        //
+        // A4 — EXCEPCAO (conteudo alterado): quando o hash persistido e o
+        // hash novo sao conhecidos e diferentes, a linha existente descreve
+        // OUTRO conteudo. Deixa-la seria manter a incoerencia viva: hash +
+        // waveform + tom novos ao lado de grade/BPM de outro ficheiro (a
+        // cache congelava esse estado, e o deck alinhar batidas de um
+        // conteudo que ja nao existe). Remover dentro da MESMA transacao e
+        // registar no log: a proxima analise com grade reconstrui a linha.
+        if (hasExistingActive && contentChanged)
+        {
+            Statement del;
+            if (! prepare ("DELETE FROM beat_grids WHERE track_id = ?", del)
+                || ! del.bindInt64 (1, trackId)
+                || del.stepRaw() != SQLITE_DONE)
+            { del.reset(); (void) execute ("ROLLBACK"); return false; }
+            del.reset();
+
+            juce::Logger::writeToLog ("[djdeck] A4: grade removida - o conteudo da faixa mudou "
+                                      "desde a analise anterior (" + persistedContentHash.substring (0, 8)
+                                      + " -> " + cacheKey.contentHash.substring (0, 8) + ")");
+        }
     }
     else
     {

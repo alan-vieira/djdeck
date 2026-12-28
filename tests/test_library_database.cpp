@@ -1654,6 +1654,133 @@ TEST_CASE ("persistAnalysisResult sem grade nova nao combina BPM fallback com gr
 }
 
 //------------------------------------------------------------------------------
+// ============ A4 (plano de correcoes 2026-12-28): a linha mista ============
+//
+// Reanalise de um ficheiro ALTERADO que nao devolve grade nova: o par
+// BPM/grade anterior descreve OUTRO conteudo. Guardalo ao lado do
+// hash/waveform/tom novos criava a linha mista — e a cache
+// (hasReusableAnalysis) congelava-a como reutilizavel para sempre, com o
+// callback tardio do deck a aplicar BPM novo + grade antiga.
+//
+// A regra da correccao: a preservacao so e coerente quando ha evidencia
+// de que o conteudo e o MESMO (hash persistido == hash novo, ambos
+// conhecidos). Hash vazio de qualquer lado = sem evidencia: vale a regra
+// M7 (reanalise sem grade nao destroi a linha existente).
+
+TEST_CASE ("A4-mista: conteudo alterado + reanalise sem grade removem a grade antiga e persistem o BPM novo",
+           "[Database][BeatGridPersistence][A4-mista]")
+{
+    auto file = tempDbFile ("djdeck_a4_mista.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    // Faixa com hash conhecido desde a importacao.
+    Song s { juce::File ("A/track.mp3") };
+    s.title = "Faixa A4";
+    s.contentHash = "hashA";
+    const auto trackId = db.upsertTrack (s);
+    REQUIRE (trackId > 0);
+
+    // 1a analise: grade valida + hash A.
+    auto first = syntheticAnalysisResult (trackId, "A/track.mp3");
+    first.contentHash = "hashA";
+    auto keyA = syntheticCacheKey ();
+    keyA.contentHash = "hashA";
+    REQUIRE (db.persistAnalysisResult (trackId, first, keyA));
+
+    BeatGrid detectedBefore{}, activeBefore{};
+    REQUIRE (db.loadBeatGrids (trackId, detectedBefore, activeBefore));
+
+    // O ficheiro muda de bytes (tamanho/mtime/hash novos): nova analise
+    // SEM grade (fallback DSP), BPM e tom do conteudo NOVO.
+    auto second = syntheticAnalysisResult (trackId, "A/track.mp3");
+    second.contentHash = "hashB";
+    second.bpm = 90.0;
+    second.bpmConfidence = 0.3;
+    second.bpmSource = "fallback_dsp";
+    second.beatGrid = BeatGrid{};
+    second.keyClassical = "D minor";
+    second.keyCamelot = "7A";
+    auto keyB = syntheticCacheKey ();
+    keyB.fileSize = 2048;
+    keyB.fileMtimeMs = 2000;
+    keyB.contentHash = "hashB";
+    REQUIRE (db.persistAnalysisResult (trackId, second, keyB));
+
+    // COERENCIA: o BPM persistido e o do conteudo NOVO (90), nao o par
+    // antigo preservado sem evidencia de que a grade ainda vale.
+    AnalysisResult persisted;
+    REQUIRE (db.loadAnalysisResult (trackId, persisted));
+    REQUIRE (persisted.bpm == Catch::Approx (90.0));          // <- RED: hoje preserva 128
+    REQUIRE (persisted.bpmSource == "fallback_dsp");
+    REQUIRE (persisted.keyClassical == "D minor");
+
+    // A grade antiga descreve OUTRO conteudo: a linha sai — nao pode
+    // ficar hash novo ao lado de grade velha.
+    BeatGrid detected{}, active{};
+    REQUIRE_FALSE (db.loadBeatGrids (trackId, detected, active));   // <- RED: hoje sobrevive
+
+    // O hash da faixa e o do conteudo novo e o estado e 'done'.
+    {
+        Statement hs;
+        REQUIRE (db.prepare ("SELECT content_hash, analysis_status FROM tracks WHERE id = ?", hs));
+        REQUIRE (hs.bindInt64 (1, trackId));
+        REQUIRE (hs.step());
+        REQUIRE (hs.columnText (0) == "hashB");
+        REQUIRE (hs.columnText (1) == "done");
+        hs.reset();
+    }
+
+    // A cache so reutiliza o estado NOVO e coerente: a chave B bate, a A
+    // nao — e o resultado reutilizado e o de 90 BPM, sem grade mista.
+    REQUIRE (db.hasReusableAnalysis (trackId, keyB));
+    REQUIRE_FALSE (db.hasReusableAnalysis (trackId, keyA));
+
+    db.close();
+    file.deleteFile();
+}
+
+TEST_CASE ("A4-mista: mesmo conteudo + reanalise sem grade preservam o par BPM/grade (M7 intacto)",
+           "[Database][BeatGridPersistence][A4-mista]")
+{
+    auto file = tempDbFile ("djdeck_a4_same_content.sqlite");
+    LibraryDatabase db;
+    REQUIRE (db.open (file));
+
+    Song s { juce::File ("A/track.mp3") };
+    s.contentHash = "hashA";
+    const auto trackId = db.upsertTrack (s);
+    REQUIRE (trackId > 0);
+
+    auto first = syntheticAnalysisResult (trackId, "A/track.mp3");
+    first.contentHash = "hashA";
+    auto key = syntheticCacheKey ();
+    key.contentHash = "hashA";
+    REQUIRE (db.persistAnalysisResult (trackId, first, key));
+
+    // MESMO ficheiro (mesmo snapshot): reanalise que nao encontrou beats.
+    auto fallback = first;
+    fallback.bpm = 90.0;
+    fallback.bpmSource = "fallback_dsp";
+    fallback.beatGrid = BeatGrid{};
+    REQUIRE (db.persistAnalysisResult (trackId, fallback, key));
+
+    // Sem evidencia de mudanca, a regra M7 vale: o par BPM/grade que
+    // corresponde a grade persistida continua a ser o que se grava.
+    AnalysisResult persisted;
+    REQUIRE (db.loadAnalysisResult (trackId, persisted));
+    REQUIRE (persisted.bpm == Catch::Approx (128.0));
+    REQUIRE (persisted.bpmSource == "beat_this_ml");
+
+    BeatGrid detected{}, active{};
+    REQUIRE (db.loadBeatGrids (trackId, detected, active));
+    requireSameGrid (first.beatGrid, detected);
+
+    db.close();
+    file.deleteFile();
+}
+
+//------------------------------------------------------------------------------
 TEST_CASE ("persistAnalysisResult sem grade anterior persiste BPM fallback e nao cria grade",
            "[Database][BeatGridPersistence]")
 {
