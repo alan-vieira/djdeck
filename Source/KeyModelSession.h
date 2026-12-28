@@ -31,6 +31,14 @@ public:
     static KeyModelSession& get();
 
     bool isReady() const noexcept;
+
+    // D8 (plano de correcoes 2026-12-28, Onda 3): "disponivel" = os ficheiros
+    // (modelo + manifesto) existem ao lado do executavel, INDEPENDENTEMENTE
+    // de a sessao ter sido carregada. "carregado/pronto" continua a ser
+    // isReady() (true depois da primeira loadModel). O gate de teste salta
+    // apenas quando !isAvailable(): um modelo que existe mas falha ao carregar
+    // e' uma falha real, nao um skip de ambiente.
+    bool isAvailable() const noexcept;
     juce::String getLastError() const noexcept;
 
     //===== teste: desliga a carga do modelo para exercitar o caminho "sem modelo" =====

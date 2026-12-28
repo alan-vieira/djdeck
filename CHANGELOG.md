@@ -46,6 +46,18 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   seams invasivos (singleton com `ready` pegajoso + `detect()` a
   sobrescrever o erro de `loadModel`), declaração no teste.
 
+- **D8 — gate isolado dos modelos de tom saltava com o modelo presente**
+  (plano de correções 2026-12-28, Onda 3). `KeyModelSession::isReady()`
+  devolvia `modelEnabledForTest && ready`, mas `ready` só passa a `true`
+  depois da primeira inferência (`loadModel()` é chamado dentro de
+  `detect()`) — o filtro isolado `[KeyAnalyzer][Model]` saltava 2 casos
+  (exit 4) **mesmo com o modelo ao lado do executável**, confundindo
+  "ainda não carregado" com "ausente". Agora `KeyModelSession::isAvailable()`
+  distingue os dois estados (ficheiros existem ≠ sessão carregada) e o gate
+  salta apenas quando `!isAvailable()`. Gate verificado:
+  `djdeck_tests.exe "[KeyAnalyzer][Model]"` isolado ⇒ **2 casos executados**
+  (10 asserções, exit 0) com o modelo presente.
+
 - **D7 — inferência ONNX copiava a saída sem validar o tensor real**
   (plano de correções 2026-12-28, Onda 3). `ort_bridge_run_chunk` e
   `ort_bridge_run_key` copiavam `totalChunk`/`numClasses` floats de cada

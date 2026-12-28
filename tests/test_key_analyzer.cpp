@@ -299,7 +299,11 @@ TEST_CASE ("KeyAnalyzer: streaming pushSamples/finish nao trava e e determinista
 
 //==============================================================================
 // Testes de inferencia real: exigem o modelo openkeyscan3.onnx ao lado do exe.
-// São executados apenas quando a sessao esta pronta (ambiente com o vendorizado).
+// D8: executados quando o modelo esta DISPONIVEL (ficheiros existem); a
+// sessao carrega de forma lazy dentro da propria inferencia. Saltam apenas
+// quando o modelo esta mesmo ausente — "existe mas nao carregado" nao e'
+// razao de skip (era o defeito D8: o gate isolado saltava 2 casos com o
+// modelo presente, exit 4).
 //==============================================================================
 //==============================================================================
 // O que este teste afirma: que o C++ concorda com a REFERENCIA.
@@ -321,7 +325,10 @@ TEST_CASE ("KeyAnalyzer: streaming pushSamples/finish nao trava e e determinista
 TEST_CASE ("KeyAnalyzer: inferencia real — o rotulo concorda com a referencia (requer modelo ONNX)",
            "[KeyAnalyzer][Model]")
 {
-    if (! KeyModelSession::get().isReady())
+    // D8: o gate salta apenas quando o modelo esta mesmo AUSENTE (ficheiros
+    // nao existem ao lado do exe). "Existe mas ainda nao carregado" nao e'
+    // razao de skip: a inferencia abaixo carrega a sessao (lazy) e corre.
+    if (! KeyModelSession::get().isAvailable())
     {
         // `u8` + `fromUTF8`: a codificacao fica explicita (literal cru e'
         // lido na codepage do sistema).
@@ -359,7 +366,8 @@ TEST_CASE ("KeyAnalyzer: inferencia real — o rotulo concorda com a referencia 
 //==============================================================================
 TEST_CASE ("KeyAnalyzer: inferencia real — ruido branco tem confianca baixa (requer modelo)", "[KeyAnalyzer][Model]")
 {
-    if (! KeyModelSession::get().isReady())
+    // D8: salta apenas com o modelo AUSENTE (ver comentario do bloco acima).
+    if (! KeyModelSession::get().isAvailable())
     {
         SKIP (juce::String::fromUTF8 (u8"modelo openkeyscan3.onnx nao disponível").toStdString());
     }

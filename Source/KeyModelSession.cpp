@@ -158,6 +158,24 @@ bool KeyModelSession::isReady() const noexcept
     return modelEnabledForTest.load() && ready;
 }
 
+bool KeyModelSession::isAvailable() const noexcept
+{
+    // D8: "disponivel" = os ficheiros existem ao lado do executavel (modelo
+    // + manifesto), independentemente de a sessao ter sido carregada. Nao
+    // dispara loadModel nem tem efeitos secundarios: e' uma consulta de
+    // filesystem para o gate de teste decidir entre EXECUTAR e SALTAR.
+    // O seam de teste (modelEnabledForTest) tem o mesmo efeito aqui do
+    // que em isReady(): permite exercitar o caminho "sem modelo".
+    if (! modelEnabledForTest.load())
+        return false;
+
+    const auto modelFile = locateModelFile();
+    if (! modelFile.existsAsFile())
+        return false;
+
+    return modelFile.getSiblingFile (manifestFileName).existsAsFile();
+}
+
 void KeyModelSession::setModelEnabledForTest (bool enabled) noexcept
 {
     modelEnabledForTest.store (enabled);
