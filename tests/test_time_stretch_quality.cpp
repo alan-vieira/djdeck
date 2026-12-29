@@ -27,6 +27,10 @@
 
 #include <cmath>
 #include <vector>
+#include <algorithm>
+#include <limits>
+
+#include <juce_dsp/juce_dsp.h>
 
 using Catch::Approx;
 
@@ -327,4 +331,160 @@ TEST_CASE ("TimeStretchAudioSource: a latencia medida bate com a formula",
     // 1.0x (o outputLatency e' contado em samples de saida).
     REQUIRE (probe.getLatencyInFileSamples (1.16)
              > probe.getLatencyInFileSamples (1.0));
+}
+
+//==============================================================================
+// T8 — metricas objectivas de artefacto (plano de testes
+// .hermes/plans/2026-12-28_202113-test-strategy-djdeck.md). Os 4 casos acima
+// provam pitch/taxa/latencia; aqui mede-se a dimensao de ARTEFACTO:
+//
+//   1. DROPOUTS — energia minima por janela. Um tom continuo nao pode produzir
+//      silgos inesperados (problemas de fase, fome do motor, comutacao de key
+//      lock). Um dropout leva uma janela a ~zero.
+//   2. PUREZA ESPECTRAL — para uma entrada senoidal pura, um time-stretch limpo
+//      devolve uma saida senoidal pura. Artefactos granulares/de fase espalham
+//      energia por outras frequencias (medido por FFT: energia a 440 Hz / total).
+//
+// O motor e deterministico (nao ha semente); os limiares sao postos contra o
+// que o motor actual (Signalsmith) mede, com margem — o valor e de REGRESSAO:
+// se uma mudanca futura introduzir artefactos, rebenta aqui.
+//==============================================================================
+
+namespace
+{
+    // RMS minimo em janelas nao sobrepostas na regiao estavel (apos o pre-roll).
+    double minStableWindowRms (const std::vector<float>& samples,
+                               int windowSize, size_t startSample)
+    {
+        double minRms = std::numeric_limits<double>::max();
+        for (size_t i = startSample; i + (size_t) windowSize <= samples.size();
+             i += (size_t) windowSize)
+        {
+            double sum = 0.0;
+            for (int j = 0; j < windowSize; ++j)
+            {
+                const double v = samples[i + (size_t) j];
+                sum += v * v;
+            }
+            minRms = std::min (minRms, std::sqrt (sum / (double) windowSize));
+        }
+        return minRms;
+    }
+
+    // Renderiza um tom continuo de 440 Hz a `rate` e devolve o canal 0.
+    std::vector<float> renderTone (double rate, int blocks = 300)
+    {
+        ToneSource source (440.0);
+        TimeStretchAudioSource stretch (source);
+        return render (source, stretch, rate, blocks);
+    }
+
+    // Pureza espectral: fracao da energia nos bins perto de 440 Hz face ao
+    // total (FFT com janela de Hann). Um seno limpo concentra a energia; o
+    // ruido granular espalha-a. Espectro de magnitudes empacotado como em
+    // BpmDetector (performFrequencyOnlyForwardTransform, buffer 2*n).
+    double spectralPurity440 (const std::vector<float>& output)
+    {
+        constexpr int order = 12;                 // 4096 pontos
+        constexpr int n = 1 << order;
+        constexpr int numBins = n / 2 + 1;
+        constexpr double sr = 44100.0;
+
+        const size_t start = (size_t) 60 * 512;   // apos o pre-roll
+        if (start + (size_t) n > output.size())
+            return 0.0;
+
+        juce::dsp::FFT fft (order);
+        juce::dsp::WindowingFunction<float> window (n,
+                                            juce::dsp::WindowingFunction<float>::hann);
+        std::vector<float> buf ((size_t) (2 * n), 0.0f);
+        std::copy (output.begin() + (long) start,
+                   output.begin() + (long) (start + n),
+                   buf.begin());
+        window.multiplyWithWindowingTable (buf.data(), n);
+        fft.performFrequencyOnlyForwardTransform (buf.data(), true);
+
+        const int peakBin = (int) std::llround (440.0 * (double) n / sr);   // ~41
+        double peakEnergy = 0.0, totalEnergy = 0.0;
+        for (int bin = 1; bin < numBins; ++bin)
+        {
+            const double mag = buf[(size_t) bin];
+            const double energy = mag * mag;
+            totalEnergy += energy;
+            if (bin >= peakBin - 3 && bin <= peakBin + 3)
+                peakEnergy += energy;
+        }
+        return totalEnergy > 0.0 ? peakEnergy / totalEnergy : 0.0;
+    }
+}
+
+//==============================================================================
+TEST_CASE ("T8: sem dropouts — energia minima por janela a 1.0/0.86/1.16",
+           "[TimeStretch][quality][artefacts]")
+{
+    // O seno unitario tem RMS ~0.707; um dropout aproxima-se de 0. O limiar
+    // tolera a flutuacao natural do motor mas fica muito acima do silencio.
+    const size_t skip = (size_t) 40 * 512;
+    for (const double rate : { 1.0, 0.86, 1.16 })
+    {
+        const auto out = renderTone (rate);
+        const auto minRms = minStableWindowRms (out, 512, skip);
+        INFO ("rate=" << rate << " minWindowRms=" << minRms);
+        REQUIRE (minRms > 0.5);
+    }
+}
+
+//==============================================================================
+TEST_CASE ("T8: sem dropouts na transicao de taxa (key-lock on 1.0->1.16)",
+           "[TimeStretch][quality][artefacts]")
+{
+    // Key-lock ligado a meio: a rampa + re-stretch nao podem introduzir um
+    // silencio na saida estavel (o "tranco" silencioso de um key-lock mal
+    // hecho e justamente o artefacto que se quer impedir).
+    ToneSource source (440.0);
+    TimeStretchAudioSource stretch (source);
+    stretch.prepareToPlay (512, 44100.0);
+    stretch.setPlaybackRate (1.0);
+
+    std::vector<float> captured;
+    captured.reserve ((size_t) 300 * 512);
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::AudioSourceChannelInfo info (&buffer, 0, 512);
+
+    bool switched = false;
+    for (int block = 0; block < 300; ++block)
+    {
+        if (block == 150 && ! switched)
+        {
+            stretch.setPlaybackRate (1.16);
+            switched = true;
+        }
+        stretch.getNextAudioBlock (info);
+        for (int i = 0; i < 512; ++i)
+            captured.push_back (buffer.getSample (0, i));
+    }
+
+    // Mede so depois de a transicao assentar (alem do pre-roll e da rampa).
+    const auto minRms = minStableWindowRms (captured, 512, (size_t) 200 * 512);
+    INFO ("transition minWindowRms=" << minRms);
+    REQUIRE (minRms > 0.3);
+}
+
+//==============================================================================
+TEST_CASE ("T8: pureza espectral — a saida e um seno limpo (sem granular)",
+           "[TimeStretch][quality][artefacts]")
+{
+    // Para uma entrada de 440 Hz pura, um time-stretch limpo devolve 440 Hz
+    // pura. Artefactos granulares/de fase espalham energia. O limiar e posto
+    // contra o MEDIDO no motor actual (~0.99999 a 1.0/0.86/1.16): um seno limpo
+    // concentra ~100% da energia a 440 Hz; 0.95 deixa margem e apanha qualquer
+    // degradacao espectral (um resampling disfarçado daria 510 Hz a 1.16x ->
+    // pureza a 440 ~ 0).
+    for (const double rate : { 1.0, 0.86, 1.16 })
+    {
+        const auto out = renderTone (rate);
+        const auto purity = spectralPurity440 (out);
+        INFO ("rate=" << rate << " spectralPurity440=" << purity);
+        REQUIRE (purity > 0.95);
+    }
 }

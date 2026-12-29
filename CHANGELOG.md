@@ -246,6 +246,21 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   warnings no ficheiro. As invariantes mantiveram-se sob os inputs adversariais
   (a camada DB já era robusta), por isso o valor é de **regressão**: qualquer
   afrouxamento futuro rebenta aqui.
+- **T8 — métricas objectivas de artefacto no time-stretch**
+  (`test_time_stretch_quality.cpp`, extensão dos casos existentes; plano de
+  testes `.hermes/plans/2026-12-28_202113-test-strategy-djdeck.md`). Acrescenta
+  a dimensão de ARTEFACTO aos 4 casos já existentes (pitch imóvel, taxa,
+  latência×taxa), medida contra o motor actual (Signalsmith) e calibrada com
+  margem — valor de **regressão** (tags `[TimeStretch][quality][artefacts]`).
+  (1) **Dropouts**: RMS mínimo por janela num tom contínuo a 1.0/0.86/1.16 e
+  numa transição de taxa 1.0→1.16 (key-lock on) — medido ~0.700 em todos (o ideal
+  do seno unitário é 0.707), limiar 0.5: zero silgos inesperados. (2) **Pureza
+  espectral** (FFT 4096 + Hann): fracção da energia concentrada a 440 Hz —
+  medido ~0.99999 a todas as taxas, limiar 0.95: a saída é um seno quase perfeito,
+  sem granularidade de fase. A mordida é real: um resampling disfarçado daria
+  510 Hz a 1.16x (pureza ~0) e um dropout leva uma janela a ~0 — ambos rebentam
+  nos limiares. O golden perceptivo (opcional no plano) ficou de fora. Suite
+  completa verde (415 casos), zero warnings.
 
 ### Notas
 
