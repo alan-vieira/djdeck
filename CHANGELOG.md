@@ -182,6 +182,26 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   é coberto. Build normal inalterado (opção OFF por defeito).
 - Tipografia: literais "Segoe UI" substituídos pelo token
   `layout::typography::fontFamily` (BigWaveforms, HotCuePads, ChannelStrip).
+- **Batch de tom — varredura diagnóstica da detecção de key em colecção real**
+  (`tests/test_key_collection_scan.cpp`; caminho B, extensão do T1 do plano
+  de testes). Ferramenta opt-in (tag `[collection]`, activada pela variável
+  `DJDECK_KEY_COLLECTION`; salta em silêncio quando ausente, por não partir a
+  suite hermética) que mede o que a app realmente detecta, não uma
+  reimplementação: replica o caminho de produção exacto (`TrackAnalysisPipeline`
+  a descodificar → observador de blocos → `KeyAnalyzer` a reamostrar a taxa
+  nativa para 44,1 kHz + CQT + KeyNet → `finish()`), lendo a tag de tom com o
+  `TagLibReader`. Reporta distribuição de keys, estatísticas de confiança,
+  ambíguas, cobertura de tags e accurácia vs tag normalizada (tag→Camelot
+  aceita Camelot directo, clássica completa/abbreviada e enarmónicos), com CSV
+  incremental por faixa (sobrevive a corridas longas interrompidas). Opções:
+  `DJDECK_KEYSCAN_LIMIT` (amostra), `DJDECK_KEYSCAN_SEGMENT_SECONDS` (limita a
+  análise de tom aos primeiros N segundos — a key é estável ao longo da faixa;
+  medido ~55 s/faixa inteira → ~27 s com segmento de 60 s, pois a inferência
+  ONNX em CPU domina) e `DJDECK_KEYSCAN_CSV` (saída). A amostra é embaralhada
+  (`std::shuffle`, mt19937 com seed fixa → reprodutível) para o `LIMIT` não
+  apanhar as primeiras N da ordem do filesystem (viciado nas pastas alfabéticas
+  iniciais). Validado na colecção real (`D:\Músicas`, 488 faixas): deteções
+  reais, tags batem, mecanismo fim-a-fim.
 
 ### Notas
 
