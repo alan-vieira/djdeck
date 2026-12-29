@@ -168,6 +168,18 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   asserções. Medido: o Beat This trava nos cliques a 120–140 BPM (confiança
   0,96–0,99, grade válida); a 90/174 BPM cai no fallback DSP, também exacto
   — a lógica ML→fallback fica provada fim-a-fim, não elo a elo.
+- **Gate ASan para a suite (build de diagnóstico, default OFF)** — opção
+  `DJDECK_ENABLE_SANITIZERS` + `tools/run_sanitizers.ps1`: corre a suite sob o
+  AddressSanitizer do MSVC (`/fsanitize=address`). O MSVC **não tem UBSan/TSan**
+  no Windows (`/fsanitize=undefined` é só Clang/GCC) — o ASan é o único
+  sanitizador disponível e apanha justamente OOB (D7) e UAF (A1). Baseline
+  medido: suite `~[responsive]` **CLEAN sob ASan** (406 casos / 227143
+  asserções, 0 relatórios AddressSanitizer, exit 0); a mordida do gate foi
+  verificada com um OOB deliberado (heap-buffer-overflow reportado). Exige
+  instrumentar Catch2+TagLib junto (senão LNK2038 nas anotações de contentores
+  do STL). Limite (§6-Q2): a DLL do ONNX Runtime não é instrumentada → bugs
+  internos do ORT ficam fora; o OOB do djdeck nas cópias de `ort_bridge` (D7)
+  é coberto. Build normal inalterado (opção OFF por defeito).
 - Tipografia: literais "Segoe UI" substituídos pelo token
   `layout::typography::fontFamily` (BigWaveforms, HotCuePads, ChannelStrip).
 

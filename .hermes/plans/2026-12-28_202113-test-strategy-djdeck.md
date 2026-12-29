@@ -20,8 +20,25 @@
   `verify_keynet_parity.py`); o corpus fim-a-fim de key exigiria ligar o
   `KeyAnalyzer` a partir de áudio e fiabilidade em acordes sintéticos —
   avaliar com faixas reais (Q1) antes de investir.
-- **T2–T8 — por fazer.** T2 (UBSan) e T3 (fuzz) são os seguintes por ordem
-  de valor; T4/T5 bloqueados pelo WIP do `DeckPlayer` da outra sessão.
+- **T2 — FEITO (2026-12-28).** Corrigida a premissa: o MSVC **não tem UBSan**
+  (`/fsanitize=undefined` é só Clang/GCC) nem TSan no Windows — T2 é o gate
+  **ASan** (ver secção T2). Infra (`DJDECK_ENABLE_SANITIZERS`, default OFF;
+  `/fsanitize=address` no `djdeck_tests` **+ Catch2 + tag** — medido:
+  instrumentação parcial falha no link com LNK2038 `annotate_string`/
+  `annotate_vector`; o link NÃO leva `/fsanitize=address` (link.exe rejeita,
+  LNK4044 — o runtime vem dos directivos do cl); `/INCREMENTAL:NO` silencia o
+  LNK4300). **Medido:** build `Builds_asan/` limpo (0 warnings); suite
+  `~[responsive]` **CLEAN sob ASan — 406 casos / 227143 asserções, 0 relatórios
+  AddressSanitizer, exit 0**; mordida provada com OOB deliberado
+  (heap-buffer-overflow, exit 1) → o clean é real, não sanitizador inativo.
+  `/MT`+ASan funciona (compile+link+run). Build normal inalterado (reconfigure
+  com OFF → exit 0, opção OFF no cache). `tools/run_sanitizers.ps1` escrito —
+  passos verificados à mão; execução end-to-end do script pendente de turno
+  attended/CI (powershell bloqueado em turnos unattended). Limite (§6-Q2): DLL
+  do ORT não instrumentada → internals do ORT fora; OOB do djdeck em
+  `ort_bridge` (D7) coberto.
+- **T3–T8 — por fazer.** T3 (fuzz) é o seguinte por ordem de valor; T4/T5
+  bloqueados pelo WIP do `DeckPlayer` da outra sessão.
 
 ---
 
@@ -146,38 +163,68 @@ TEST_CASE ("Corpus: casos-limite — silêncio, ruído, 0.5 s, 10 min", "[corpus
 
 ---
 
-### T2 — Gate de sanitizadores (UBSan primeiro, ASan depois) (P0)
+### T2 — Gate ASan (MSVC) (P0)
 
-**Objectivo:** correr a suite sob sanitizadores MSVC para apanhar UAF/OOB/corrida que hoje passam silenciosos (o D7 reproduziu OOB **sem** sanitizer; o A1 foi uma classe UAF).
+> **CORREÇÃO (2026-12-28, medido no toolchain):** o título original era
+> ~~"UBSan primeiro, ASan depois"~~ e o esboço CMake usava
+> ~~`/fsanitize=undefined`~~. **O MSVC NÃO implementa UBSan**
+> (`/fsanitize=undefined` é só Clang/GCC) nem TSan no Windows. O único
+> sanitizador disponível no toolchain do projeto (MSVC 14.44 / VS 2022) é o
+> **ASan** (`/fsanitize=address`, VS 2019 16.9+) — e é justamente o que apanha
+> as classes que importam aqui (OOB do D7, UAF do A1). Logo T2 = **gate ASan**;
+> UBSan/TSan ficam fora (exigiriam `clang-cl`, troca de todo o build — não vale).
+> Runtime confirmado presente: `clang_rt.asan_dynamic-x86_64.dll` em
+> `VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/`. **Leitura:** toda a referência a
+> "UBSan" ao longo deste plano (T3, CI, tabelas) lê-se **ASan**.
+
+**Objectivo:** correr a suite sob ASan para apanhar UAF/OOB que hoje passam
+silenciosos (o D7 reproduziu OOB **sem** sanitizer; o A1 foi uma classe UAF).
 
 **Files:**
-- Modificar: `CMakeLists.txt` (nova opção `DJDECK_ENABLE_SANITIZERS`, por defeito OFF)
-- Criar: `tools/run_sanitizers.ps1` (ou `.sh`) — build dedicado + correr suite
+- Modificar: `CMakeLists.txt` (opção `DJDECK_ENABLE_SANITIZERS`, default OFF;
+  `/fsanitize=address` no `djdeck_tests`) — **feito**
+- Criar: `tools/run_sanitizers.ps1` — build dedicado (`Builds_asan/`) + runtime
+  ASan + correr suite
 - Criar: `.github/workflows/` job (integrar em T7)
 
-**Abordagem (esboço CMake — validar flags MSVC ao implementar):**
+**Abordagem (CMake — aplicado):**
 
 ```cmake
-option (DJDECK_ENABLE_SANITIZERS "Compilar com sanitizadores MSVC (UBSan/ASan)" OFF)
+option (DJDECK_ENABLE_SANITIZERS "Compilar djdeck_tests com o ASan do MSVC (/fsanitize=address)" OFF)
 if (DJDECK_ENABLE_SANITIZERS AND MSVC)
-    # UBSan: barato, poucos falsos positivos — primeiro gate.
-    # ASan: /fsanitize=address — cobre o CÓDIGO djdeck; a DLL pré-feita do
-    #       ONNX Runtime NÃO é instrumentada (limitação documentada, §6-Q2).
-    target_compile_options (djdeck_tests PRIVATE /fsanitize=address /analytics-)
+    # Só ASan: o MSVC não tem UBSan/TSan (correção acima). Só o djdeck_tests é
+    # instrumentado; JUCE/ORT/SQLite/TagLib são targets separados e compilam SEM
+    # o flag — mas o ASan intercepta o allocator global do processo, por isso o
+    # OOB/UAF do código djdeck em buffers deles é apanhado. Limitação (§6-Q2):
+    # bugs INTERNOS do ORT/JUCE não são cobertos (não instrumentados).
+    target_compile_options (djdeck_tests PRIVATE /fsanitize=address)
     target_link_options     (djdeck_tests PRIVATE /fsanitize=address)
-    # UBSan: /fsanitize=undefined (MSVC 2019+); em Debug.
 endif()
 ```
 
 **Passos:**
-1. **Medir primeiro (não escreve teste — infra):** activar `/fsanitize=undefined` num **directório de build dedicado** (`Builds_ubsan/`, nunca sobre o `Builds/` actual), compilar `djdeck_tests`, correr a suite. Registar o que aparece (falsos positivos do JUCE/ORT são esperados e documentam-se, não se "consertam" no produto).
-2. **Decidir o gate:** UBSan verde (ou com falsos positivos justificados) → vira gate. ASan: tentar num build separado; se o JUCE/ORT rebentarem, fica como build diagnóstico opcional, não gate bloqueante.
-3. **Script + doc:** `tools/run_sanitizers.ps1` reproduz os dois builds; nota no CHANGELOG/ROADMAP.
-4. **Commit:** `build: T2 gate UBSan (+build ASan diagnóstico) para a suite`.
+1. **Medir primeiro (infra):** activar o ASan num **directório de build dedicado**
+   (`Builds_asan/`, nunca sobre o `Builds/` actual; reusar `_deps` via
+   `FETCHCONTENT_BASE_DIR` para não re-descarregar), compilar `djdeck_tests`,
+   correr a suite. Registar o que aparece (falsos positivos do JUCE/ORT são
+   esperados e documentam-se, não se "consertam" no produto). **Questão a medir:**
+   o projeto usa runtime estático `/MT`; o ASan do MSVC prefere `/MD` — se o
+   `/MT` bloquear o ASan, o erro de build é específico e troca-se o runtime do
+   build sanitizador para `/MD` (build de diagnóstico, não de shipping).
+2. **Decidir o gate:** ASan verde (ou com falsos positivos justificados) → vira
+   gate. Se o JUCE/ORT rebentarem, fica como build diagnóstico opcional, não
+   gate bloqueante.
+3. **Script + doc:** `tools/run_sanitizers.ps1` reproduz o build; nota no
+   CHANGELOG/ROADMAP.
+4. **Commit:** `build: T2 gate ASan para a suite (MSVC não tem UBSan)`.
 
-**Aceitação:** `tools/run_sanitizers.ps1` compila e corre a suite sob UBSan com exit 0 (ou falsos positivos documentados e filtrados); build ASan compila. **Reversível:** sim (opção OFF por defeito → build normal inalterado).
+**Aceitação:** `tools/run_sanitizers.ps1` compila e corre a suite sob ASan com
+exit 0 (ou falsos positivos documentados e filtrados). **Reversível:** sim
+(opção OFF por defeito → build normal inalterado).
 
-**Risco principal:** MSVC ASan + JUCE podem dar falsos positivos no allocator; mitigação: documentar + `ASAN_OPTIONS`/supressões, e manter ASan como diagnóstico se bloquear.
+**Risco principal:** MSVC ASan + JUCE podem dar falsos positivos no allocator;
+mitigação: documentar + `ASAN_OPTIONS`/supressões, e manter ASan como
+diagnóstico se bloquear. **Segundo risco:** `/MT` vs `/MD` (mede-se no passo 1).
 
 ---
 

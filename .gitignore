@@ -3,6 +3,7 @@ Builds/
 Builds2/
 BuildsTests/
 Builds_off*/
+Builds_asan/
 build/
 build-*/
 cmake-build-*/

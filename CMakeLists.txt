@@ -314,6 +314,13 @@ add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
 #===============================================================================
 option(DJDECK_ENABLE_TESTS "Build unit tests with Catch2" ON)
 
+# T2 (plano de testes .hermes/plans/2026-12-28_202113): sanitizador de memória.
+# O MSVC NÃO tem UBSan (/fsanitize=undefined é Clang/GCC) nem TSan no Windows;
+# o único sanitizador disponível é o ASan (/fsanitize=address, VS 2019 16.9+),
+# que é justamente o que apanha as classes de bug que importam aqui — OOB
+# (D7) e UAF (A1). Default OFF: o build normal não muda nenhum flag.
+option(DJDECK_ENABLE_SANITIZERS "Compilar djdeck_tests com o ASan do MSVC (/fsanitize=address)" OFF)
+
 if (DJDECK_ENABLE_TESTS)
     FetchContent_Declare(
         CATCH2
@@ -492,6 +499,37 @@ if (DJDECK_ENABLE_TESTS)
         "DJDECK_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/Source\""
         "DJDECK_TEST_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests\""
     )
+
+    # T2 (plano de testes .hermes/plans/2026-12-28_202113): ASan do MSVC.
+    # O MSVC NÃO tem UBSan (/fsanitize=undefined é Clang/GCC) nem TSan no
+    # Windows — só ASan (/fsanitize=address), que apanha OOB (D7) e UAF (A1).
+    #
+    # MEDIDO (build Builds_asan): a instrumentação PARCIAL falha no link —
+    # Catch2 e TagLib (libs estáticas C++ separadas) sem o flag fazem as
+    # anotações de contentores do STL do MSVC divergirem (LNK2038
+    # 'annotate_string'/'annotate_vector', 334 ocorrências). Têm de ser
+    # instrumentados TAMBÉM. JUCE compila DENTRO do djdeck_tests (já coerente),
+    # SQLite é C (sem anotações STL) e signalsmith/utfcpp são header-only —
+    # nenhum destes deu mismatch.
+    # O link NÃO leva /fsanitize=address: o link.exe do MSVC não o reconhece
+    # (LNK4044); o runtime (clang_rt.asan_dynamic-x86_64) é ligado pelos
+    # directivos que o próprio cl embute nos .obj instrumentados (medido: sem
+    # LNK2019 de runtime no link, só os LNK2038 de anotações).
+    # Limitação (§6-Q2): a DLL do ONNX Runtime não é instrumentada → bugs
+    # INTERNOS do ORT não são cobertos (mas o OOB do djdeck nas cópias de
+    # ort_bridge é, que é a classe D7). O runtime DLL tem de estar acessível
+    # no runtime — o tools/run_sanitizers.ps1 trata disso. Default OFF.
+    if (DJDECK_ENABLE_SANITIZERS AND MSVC)
+        target_compile_options(djdeck_tests PRIVATE /fsanitize=address)
+        target_compile_options(Catch2 PRIVATE /fsanitize=address)
+        target_compile_options(tag     PRIVATE /fsanitize=address)
+        # ASan é incompatível com incremental linking: o link.exe emite LNK4300
+        # ("ignorando /INCREMENTAL porque o módulo de entrada contém metadados
+        # ASAN"). /INCREMENTAL:NO é opção legítima do link (ao contrário de
+        # /fsanitize=address, que o link.exe rejeita com LNK4044) e silencia o
+        # aviso — só afeta o link, não o comportamento em runtime.
+        target_link_options(djdeck_tests PRIVATE /INCREMENTAL:NO)
+    endif()
 
     # Os testes rodam como console app (sem janela GUI).
     set_target_properties(djdeck_tests PROPERTIES
