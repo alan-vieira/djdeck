@@ -202,6 +202,33 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   apanhar as primeiras N da ordem do filesystem (viciado nas pastas alfabéticas
   iniciais). Validado na colecção real (`D:\Músicas`, 488 faixas): deteções
   reais, tags batem, mecanismo fim-a-fim.
+- **T3 — fuzz determinístico do parser de beat-grid `decodeBeatGrid`**
+  (`tests/test_parser_fuzz.cpp`; plano de testes
+  `.hermes/plans/2026-12-28_202113-test-strategy-djdeck.md`). Alvo: o BLOB
+  DJBG v1 que a LibraryDatabase descodifica em cada carregamento da
+  biblioteca — o parser persistido/externo com mais tráfego. Sem libFuzzer
+  (não corre em MSVC) → fuzz determinístico in-process com LCG semeado
+  (semente fixa → corrida reprodutível). Três fases: (1) propriedade
+  round-trip — 2000 grades válidas, encode→decode, descodificam e preservam
+  os campos (confiança via float, com tolerância); (2) robustez a mutação —
+  20000 blobs válidos mutados (flip de bit, truncagem, extensão, remoção,
+  corruptão de uma word de 32 bits) não rebentam e, se descodificarem, o
+  resultado é válido (contrato: sucesso ⇒ grade `isValid()`); (3) lixo
+  aleatório — 20000 blobs (por vezes com a magia 'DJBG' válida) não rebentam.
+  **156404 asserções**, verdes no build normal E sob ASan (gate T2, árvore
+  `Builds_asan`, via `tools/run_sanitizers.ps1 -SuiteFilter "[fuzz]"`) —
+  clean, sem OOB/UB. O parser já era robusto por construção (Cursor com
+  limites + guardas de overflow + `isValid()` final), por isso o valor é de
+  **regressão**: qualquer afrouxamento futuro rebenta aqui, e a mordida sob
+  ASan está confirmada (o baseline do T2 provou que um OOB deliberado é
+  reportado). O fuzz justifica-se já: apanhou o gerador a emitir
+  `downbeatShiftBeats = -128`, que `isValid()` rejeita de propósito (domínio
+  `[-127, 127]`, a par do limite de `shiftDownbeat`) — corrigido o gerador,
+  o parser estava certo. Nota honesta sobre os restantes alvos do plano: o
+  manifesto JSON (`BeatThisDetector::loadManifest`) é robusto por inspecção,
+  mas file-based/privado — fuzzillar limpo exigiria uma seam de testabilidade
+  (fora do âmbito do T3, que é teste e não refactor); os headers WAV não têm
+  parser próprio no djdeck (JUCE/TagLib descodificam). Tags `[fuzz][grid]`.
 
 ### Notas
 
