@@ -229,6 +229,23 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   mas file-based/privado — fuzzillar limpo exigiria uma seam de testabilidade
   (fora do âmbito do T3, que é teste e não refactor); os headers WAV não têm
   parser próprio no djdeck (JUCE/TagLib descodificam). Tags `[fuzz][grid]`.
+- **T6 — invariantes property-based para DB/cache** (`tests/test_library_properties.cpp`;
+  plano de testes `.hermes/plans/2026-12-28_202113-test-strategy-djdeck.md`).
+  Complementa os casos pontuais (A4/A5/M5/M7 em `test_library_database.cpp`)
+  com **geradores semeados adversariais** e invariantes afirmadas sobre muitas
+  faixas/ops (semente fixa → corrida reprodutível; tags `[library][prop]`).
+  Quatro invariantes: (1) round-trip `upsertTrack`→`loadTracks` preserva todos
+  os campos, sobre 60 faixas com metadados adversariais (unicode acentuado/CJK/
+  emoji, vazio, muito longo, apóstrofo/aspas/backslash/%); (2) o cache de
+  análise só reutiliza com o MESMO `contentHash` — conteúdo alterado deixa de
+  ser reutilizável e não há linha mista (A4), cobrindo a lição do A5 (hash
+  trocado MANTENDO size/mtime) e truncamento; (3) ordem de playlist estável sob
+  add/remove/re-add (M8: duplicata ignorada, remoção sem renumeração); (4)
+  migração idempotente (duas passagens não duplicam; banco já contido → 0).
+  **1235 asserções / 4 casos, verdes**; suite completa verde (412 casos) e zero
+  warnings no ficheiro. As invariantes mantiveram-se sob os inputs adversariais
+  (a camada DB já era robusta), por isso o valor é de **regressão**: qualquer
+  afrouxamento futuro rebenta aqui.
 
 ### Notas
 
