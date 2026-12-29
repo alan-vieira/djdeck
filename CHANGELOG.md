@@ -151,6 +151,23 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   asserções) que compara os bounds dos filhos dos componentes reais com o
   `::calculate` dos motores puros - validado com RED (injecção de 1 px no
   crossfader -> gate falha).
+- **Corpus de regressão de áudio fim-a-fim** (`tests/test_audio_corpus.cpp`
+  + `tests/CorpusSignals.h`; T1 do plano de testes
+  `.hermes/plans/2026-12-28_202113-test-strategy-djdeck.md`): os testes
+  existentes cobriam cada elo isoladamente (TempoEstimator a partir de
+  timestamps; BpmDetector/DSP a partir de áudio; BeatThisDetector a partir
+  de frames golden), mas ninguém percorria o caminho COMPLETO de produção
+  ficheiro→BPM. Este corpus alimenta o `TrackAnalysisPipeline::analyse` com
+  cliques determinísticos de BPM conhecido (gerados em memória, LCG semeado
+  — reprodutível byte a byte) e afirma: BPM dentro de ±1,0 (calibrado por
+  medição — desvio máximo +0,45 BPM; apertado o suficiente para apanhar uma
+  regressão de oitava, a classe de bug da v0.7.15); invariantes por caminho
+  (ML → grade válida com bpm igual; DSP → nunca inventa grade de batidas);
+  o caminho ML é exercitado pelo menos uma vez; e casos-limite (silêncio e
+  ruído → erro limpo, sem inventar BPM; 0,5 s → não rebenta). 2 casos / 33
+  asserções. Medido: o Beat This trava nos cliques a 120–140 BPM (confiança
+  0,96–0,99, grade válida); a 90/174 BPM cai no fallback DSP, também exacto
+  — a lógica ML→fallback fica provada fim-a-fim, não elo a elo.
 - Tipografia: literais "Segoe UI" substituídos pelo token
   `layout::typography::fontFamily` (BigWaveforms, HotCuePads, ChannelStrip).
 
