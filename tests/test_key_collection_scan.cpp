@@ -217,6 +217,31 @@ std::string f2s (double v, int decimals = 4)
     return std::string (buf);
 }
 
+// Escapa um campo CSV conforme RFC 4180: nova linha/CR torna-se espaço (um
+// registo por linha); campo com vírgula ou aspas vai entre aspas duplas e as
+// aspas internas duplicam-se. Sem caracteres especiais, devolve o campo tal
+// qual (sem aspas). Corrige o bug observado no batch de 120: um filename com
+// vírgula partia as colunas da linha (CSV sem aspas).
+std::string csvField (const std::string& s)
+{
+    bool needsQuotes = false;
+    std::string out;
+    out.reserve (s.size() + 2);
+    for (const char c : s)
+    {
+        if (c == '\n' || c == '\r')  out += ' ';
+        else if (c == ',')           { out += ',';    needsQuotes = true; }
+        else if (c == '"')           { out += "\"\""; needsQuotes = true; }
+        else                         out += c;
+    }
+    if (needsQuotes)
+    {
+        out.insert (out.begin(), '"');
+        out.push_back ('"');
+    }
+    return out;
+}
+
 } // namespace
 
 //==============================================================================
@@ -404,19 +429,17 @@ TEST_CASE ("Key collection scan: deteccion de tom em faixas reais (diagnostico o
         else if (row.match == 0)         ++tagMismatch;
         {
             std::string line;
-            line += row.file.toStdString();              line += ",";
-            line += row.detectedClassical.toStdString(); line += ",";
-            line += row.detectedCamelot.toStdString();   line += ",";
-            line += f2s (row.confidence);                line += ",";
-            line += f2s (row.margin);                    line += ",";
-            line += (row.ambiguous ? "1" : "0");         line += ",";
-            line += row.taggedKey.toStdString();         line += ",";
-            line += (row.hasTag ? "1" : "0");            line += ",";
-            line += row.tagCamelot;                      line += ",";
+            line += csvField (row.file.toStdString());              line += ",";
+            line += csvField (row.detectedClassical.toStdString()); line += ",";
+            line += csvField (row.detectedCamelot.toStdString());   line += ",";
+            line += f2s (row.confidence);                           line += ",";
+            line += f2s (row.margin);                               line += ",";
+            line += (row.ambiguous ? "1" : "0");                    line += ",";
+            line += csvField (row.taggedKey.toStdString());         line += ",";
+            line += (row.hasTag ? "1" : "0");                       line += ",";
+            line += csvField (row.tagCamelot);                      line += ",";
             line += (row.match >= 0 ? std::to_string (row.match) : "-1"); line += ",";
-            line += row.error.toStdString();
-            for (char& c : line)                         // CSV de uma linha so
-                if (c == '\n' || c == '\r') c = ' ';
+            line += csvField (row.error.toStdString());
             csv << line << "\n";
             csv.flush();
         }

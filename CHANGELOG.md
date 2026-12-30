@@ -144,6 +144,14 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 - `tools/check_layout_snapshots.py` realinhado pela paleta padronizada (a
   premissa "mixer != sidebar por cor" já não é verificável - as superfícies
   convergiram para `#1E1E1E` por design).
+- **Quoting RFC 4180 no CSV da ferramenta de batch de tom**
+  (`tests/test_key_collection_scan.cpp`). O CSV concatenava os campos com
+  vírgulas sem aspas — um filename/tag/error com vírgula partia as colunas da
+  linha (bug observado no batch de 120: 1 linha malformada). Novo helper
+  `csvField`: campo com vírgula/aspas vai entre aspas duplas (aspas internas
+  duplicam-se), nova linha/CR torna-se espaço; aplicado aos campos de texto
+  livres. Verificado end-to-end: `Artist, Song (feat. X).m4a` → filename entre
+  aspas + colunas intactas.
 
 ### Adicionado
 
