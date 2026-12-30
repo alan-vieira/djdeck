@@ -78,6 +78,20 @@ public:
     void setFilterAmount(double amount);
     double getFilterAmount() const { return filterAmount; }
 
+    // Mapeia o valor bipolar do filtro (-1..+1) para a frequencia de corte em
+    // Hz, com varrimento EXPONENCIAL (logaritmico) sobre 20 Hz..20 kHz —
+    // incrementos iguais do knob produzem incrementos auditivamente iguais.
+    //
+    //   amount >= 0  -> passa-baixa: 20 kHz (centro) desce ate 20 Hz (+1)
+    //   amount <  0  -> passa-alta:  20 Hz (centro) sobe ate 20 kHz (-1)
+    //
+    // O mapeamento ANTERIOR era linear em Hz e o lado passa-alta estava
+    // INVERTIDO (corte ~20 kHz colado ao centro e 20 Hz na deflexao maxima):
+    // o som sumia ao virar uma fracao de grao para a esquerda e voltava na
+    // deflexao maxima — audível como "trancos", nao como um varrimento.
+    // Funcao pura, exposta para teste (tests/test_deckplayer_filter.cpp).
+    static float filterCutoffHz (float amount) noexcept;
+
     // Ganho do crossfader (0.0 a 1.0), multiplicado no ganho do canal.
     void setCrossfadeGain(double gain);
     double getCrossfadeGain() const { return crossfadeGain; }
@@ -322,6 +336,22 @@ private:
     float appliedEqHighDb = 0.0f;
     float appliedFilterAmount = 0.0f;
     bool filterCoefficientsValid = false;
+
+    // Valores suavizados de EQ/filtro (thread de audio apenas — a GUI nunca
+    // escreve aqui). A GUI publica alvos nos atomicos acima; a thread de
+    // audio aproxima estes valores do alvo um passo por bloco (rampa
+    // one-pole, tau ~20 ms). Sem a rampa, os coeficientes pulavam para o
+    // ultimo valor da GUI em cada fronteira de bloco (~11,6 ms a 44,1 kHz/
+    // bloco de 512) e o movimento rapido da manivela produzia degraus
+    // audiveis — os "trancos" relatados no filtro e no LOW.
+    float smoothedEqLowDb  = 0.0f;
+    float smoothedEqMidDb  = 0.0f;
+    float smoothedEqHighDb = 0.0f;
+    float smoothedFilter   = 0.0f;
+
+    // Coeficiente da rampa one-pole: 1 - exp(-blockTime / tau).
+    // Recalculado em prepareToPlay (depende do block size e da taxa).
+    float paramRampAlpha = 0.5f;
 
     double currentSampleRate = 44100.0;
     double bpm = 0.0;

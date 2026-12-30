@@ -2,6 +2,8 @@
 
 #include <juce_events/juce_events.h>
 
+#include <cmath>
+
 //==============================================================================
 DeckPlayer::DeckPlayer(juce::AudioFormatManager& formatManagerToUse)
     : formatManager(formatManagerToUse),
@@ -36,6 +38,22 @@ void DeckPlayer::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
     // chamado por último, reduz o bloco preparado de volta ao tamanho nominal.
     if (timeStretchSource != nullptr)
         timeStretchSource->prepareToPlay(samplesPerBlockExpected, sampleRate);
+
+    // Rampa one-pole dos parametros de EQ/filtro: um passo por bloco com
+    // tau ~20 ms — suave o suficiente para eliminar os degraus audiveis de
+    // um arraste rapido, rapida o suficiente para acompanhar a manivela.
+    {
+        const auto blockTime = static_cast<double> (blockSize) / sampleRate;
+        constexpr auto tauSeconds = 0.020;
+        paramRampAlpha = static_cast<float> (1.0 - std::exp (-blockTime / tauSeconds));
+    }
+
+    // No (re)start os parametros comecam NO ALVO atual — a rampa so vale
+    // para movimento posterior; arrancar o dispositivo nao faz sweep.
+    smoothedEqLowDb  = pendingEqLowDb.get();
+    smoothedEqMidDb  = pendingEqMidDb.get();
+    smoothedEqHighDb = pendingEqHighDb.get();
+    smoothedFilter   = pendingFilterAmount.get();
 
     // Prepara os filtros na taxa do dispositivo.
     filterCoefficientsValid = false;
@@ -132,13 +150,51 @@ void DeckPlayer::releaseResources()
 }
 
 //==============================================================================
+float DeckPlayer::filterCutoffHz (float amount) noexcept
+{
+    // Varrimento exponencial sobre 20 Hz..20 kHz (tres decadas, razao 1000).
+    // Audicao logaritmica: igual incremento do knob = igual incremento
+    // percebido de frequencia. O mapeamento linear antigo concentrava toda
+    // a acao audivel numa fracao do curso — o filtro "nao fazia nada" durante
+    // a maior parte do percurso e colapsava no fim.
+    const auto t       = std::fmin (std::fabs (amount), 1.0f);  // 0..1 (clamp defensivo)
+    const auto decades = std::pow (1000.0f, t);        // 1..1000
+
+    if (amount >= 0.0f)
+        // Passa-baixa: o corte desce de 20 kHz (centro) para 20 Hz (+1).
+        return 20000.0f / decades;
+
+    // Passa-alta: o corte sobe de 20 Hz (centro) para 20 kHz (-1).
+    // (Antes esta lado estava invertido: ~20 kHz colado ao centro e 20 Hz na
+    // deflexao maxima — o som sumia e voltava, audível como tranco.)
+    return 20.0f * decades;
+}
+
+//==============================================================================
 void DeckPlayer::updateFilterCoefficientsIfNeeded()
 {
-    // Le os valores pedidos pela thread de GUI.
-    const auto lowDb  = pendingEqLowDb.get();
-    const auto midDb  = pendingEqMidDb.get();
-    const auto highDb = pendingEqHighDb.get();
-    const auto filter = pendingFilterAmount.get();
+    // Rampa one-pole dos alvos da GUI: um passo por bloco. Os membros
+    // smoothed* so sao tocados nesta thread; a GUI escreve nos atomicos.
+    // Sem a rampa, cada fronteira de bloco aplicava o ULTIMO valor da GUI —
+    // num arraste rapido, degraus grandes de coeficiente = degraus audiveis.
+    auto ramp = [this] (float current, float target) noexcept
+    {
+        const auto next = current + (target - current) * paramRampAlpha;
+        // Encaixa quando esta perto: evita a aproximacao assintotica eterna
+        // e faz a comparacao "unchanged" abaixo convergir.
+        return (std::fabs (target - next) < 0.0005f) ? target : next;
+    };
+
+    smoothedEqLowDb  = ramp (smoothedEqLowDb,  pendingEqLowDb.get());
+    smoothedEqMidDb  = ramp (smoothedEqMidDb,  pendingEqMidDb.get());
+    smoothedEqHighDb = ramp (smoothedEqHighDb, pendingEqHighDb.get());
+    smoothedFilter   = ramp (smoothedFilter,   pendingFilterAmount.get());
+
+    // Os coeficientes saem dos valores SUAVIZADOS, nao do alvo cru.
+    const auto lowDb  = smoothedEqLowDb;
+    const auto midDb  = smoothedEqMidDb;
+    const auto highDb = smoothedEqHighDb;
+    const auto filter = smoothedFilter;
 
     const auto unchanged = filterCoefficientsValid
                            && lowDb  == appliedEqLowDb
@@ -168,6 +224,8 @@ void DeckPlayer::updateFilterCoefficientsIfNeeded()
     }
 
     // Filtro bipolar: passa-baixa quando o knob sobe, passa-alta quando desce.
+    // Perto do zero os dois ficam em bypass (a decada exponencial ja os deixa
+    // quase transparentes no centro, entao a travessia do zero e suave).
     const bool useLowPass  = filter >  0.001f;
     const bool useHighPass = filter < -0.001f;
 
@@ -184,15 +242,13 @@ void DeckPlayer::updateFilterCoefficientsIfNeeded()
 
         if (useLowPass)
         {
-            const auto cutoff = juce::jlimit(20.0f, 20000.0f,
-                                juce::jmap(filter, 0.0f, 1.0f, 20000.0f, 20.0f));
+            const auto cutoff = juce::jlimit(20.0f, 20000.0f, filterCutoffHz(filter));
 
             eq.lowPass.setCoefficients(juce::IIRCoefficients::makeLowPass(rate, cutoff, 0.7f));
         }
         else if (useHighPass)
         {
-            const auto cutoff = juce::jlimit(20.0f, 20000.0f,
-                                juce::jmap(filter, -1.0f, 0.0f, 20.0f, 20000.0f));
+            const auto cutoff = juce::jlimit(20.0f, 20000.0f, filterCutoffHz(filter));
 
             eq.highPass.setCoefficients(juce::IIRCoefficients::makeHighPass(rate, cutoff, 0.7f));
         }
