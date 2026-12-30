@@ -84,6 +84,55 @@ inline juce::AudioBuffer<float> whiteNoise (double seconds,
 }
 
 //==============================================================================
+// Seno puro a uma frequencia EXACTA (resposta em frequencia do T5). O seno e
+// deterministico por natureza (sem seed). Amplitude por omissao 0.5 (RMS
+// ~0.3536). O chamador escreve-o em WAV (writeWav) ou processa-o directamente.
+inline juce::AudioBuffer<float> sine (double frequencyHz,
+                                      double seconds,
+                                      double sampleRate = 44100.0,
+                                      float amplitude = 0.5f)
+{
+    const int n = (int) std::llround (sampleRate * seconds);
+    juce::AudioBuffer<float> buffer (1, n);
+    const double w = 2.0 * juce::MathConstants<double>::pi * frequencyHz / sampleRate;
+    for (int i = 0; i < n; ++i)
+        buffer.setSample (0, i, amplitude * (float) std::sin (w * (double) i));
+    return buffer;
+}
+
+//==============================================================================
+// Ruido rosa semeado (densidade espectral 1/f) — metodo de economia de Paul
+// Kellet: ruido branco filtrado por uma rede de 6 polos + 1 zero. O ruido
+// branco de entrada vem do MESMO LCG semeado do whiteNoise -> deterministico
+// e reprodutivel byte a byte. Usado no T5 para o smoke de energia por banda
+// oitavária: o rosa tem energia IGUAL por oitava (a PSD ~1/f integrada em
+// [f, 2f] e constante). A escala de saida e ~0.1 (constante do Kellet); para
+// comparacoes por razao a escala cancela.
+inline juce::AudioBuffer<float> pinkNoise (double seconds,
+                                           double sampleRate = 44100.0,
+                                           uint32_t seed = 1u)
+{
+    const int n = (int) std::llround (sampleRate * seconds);
+    juce::AudioBuffer<float> buffer (1, n);
+    float b0 = 0.0f, b1 = 0.0f, b2 = 0.0f, b3 = 0.0f, b4 = 0.0f, b5 = 0.0f, b6 = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        const float white = (float) ((seed >> 8) % 2000) / 1000.0f - 1.0f;
+        b0 = 0.99886f * b0 + white * 0.0555179f;
+        b1 = 0.99332f * b1 + white * 0.0750759f;
+        b2 = 0.96900f * b2 + white * 0.1538520f;
+        b3 = 0.86650f * b3 + white * 0.3104856f;
+        b4 = 0.55000f * b4 + white * 0.5329522f;
+        b5 = -0.7616f * b5 - white * 0.0168980f;
+        const float pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362f) * 0.11f;
+        b6 = white * 0.115926f;
+        buffer.setSample (0, i, pink);
+    }
+    return buffer;
+}
+
+//==============================================================================
 // Escreve um buffer mono float como WAV 16-bit. Necessario porque
 // TrackAnalysisPipeline::analyse recebe um ficheiro em disco (abre um
 // reader via AudioFormatManager). Espelha o uso do writer em

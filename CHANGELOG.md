@@ -321,6 +321,30 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   teste é um guard de "sem crash / saída finita", não um detector de raças.
   Suite completa verde (435 casos / 385065 asserções), zero warnings. Tags
   `[DeckPlayer][stress]`.
+- **T5 — resposta em frequência medida do EQ/filtro do `DeckPlayer`**
+  (`tests/test_mixer_frequency_response.cpp` + geradores `sine`/`pinkNoise` em
+  `tests/CorpusSignals.h`; plano de testes
+  `.hermes/plans/2026-12-28_202113-test-strategy-djdeck.md`). O passo "seno
+  step" da tríade: um seno puro a frequência F é gravado em WAV, carregado no
+  DeckPlayer (vinyl @ 1.0) e o RMS estacionário (salta 0.4 s de transitório +
+  rampa one-pole) é dividido pela referência FLAT medida pelo MESMO caminho —
+  o resampler cancela e a razão isola o EQ/filtro. Curvas medidas: **mid peak
+  @ 1000 Hz** dá +6/-6 dB exactos (margem ±0.3; flat ±0.1) — no centro o ganho
+  é o fator linear exato; **shelves** @ 250/4000 Hz na banda passante ~+6 dB
+  (margem ±1.5); **LP/HP bipolar** (Q 0.7, cutoff = `filterCutoffHz`): a ±0.5 o
+  cutoff é ≈632 Hz e o seno ali mede **-3.09/-3.10 dB** (margem ±1.0), com
+  paragem forte — LP @5 kHz mede **-36.7 dB**, HP @100 Hz mede **-32.1 dB**
+  (limiar < -18). O passo "rosa": `pinkNoise` semeado (método Kellet sobre o
+  mesmo LCG do `whiteNoise`) dá smoke de banda larga — energia graves/agudos
+  **1.86** contra **0.053** do branco (PSD ~1/f vs plana; a comparação
+  rosa-vs-branco é robusta, a escala cancela). A rampa tau não se duplica (fica
+  no `test_deckplayer_filter.cpp` do WIP); crossfader/gain ficam nos M12/M13. A
+  mordida: passar dB como fator linear (a armadilha A2 da auditoria) ou mover
+  centros/Q rebentam nas margens apertadas do peak. Nota de build: o ficheiro
+  entrou na lista explícita do CMakeLists porque o GLOB do Visual Studio não
+  deteta ficheiros novos de modo fiável (mesmo padrão dos dois anteriores).
+  Suite completa verde (**441 casos / 385106 asserções**), zero warnings. Tags
+  `[Mixer][freq]`.
 
 ### Notas
 
