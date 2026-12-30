@@ -301,6 +301,26 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   Verificado ponta-a-ponta: click 128 BPM → m4a (AAC) → pipeline descodifica +
   detecta 127.996 BPM. Alternativa limpa a longo prazo (sem dep. externa): reader
   Media Foundation nativo. Suite completa verde (416 casos).
+- **T4 — stress de concorrência GUI-write/áudio-read no `DeckPlayer`**
+  (`tests/test_audio_thread_stress.cpp`; plano de testes
+  `.hermes/plans/2026-12-28_202113-test-strategy-djdeck.md`). A auditoria do
+  passo 1 ("confirmar com grep/leitura antes de escrever") revelou que a lacuna
+  "fase em playback a taxa ≠ 1" **já estava coberta**:
+  `test_deckplayer_pitch_grid.cpp` afirma que o pitch não desloca a fase na
+  grade (< 1% de batida — os números do fix v0.8.0: 635 amostras = 14,4 ms =
+  2,9% de batida) e `test_deckplayer_keylock.cpp` afirma o delta de latência
+  ≈ 635 amostras a 1.16x — por isso não se escreveu teste redundante. O
+  entregável real foi o **stress de concorrência**: a thread de GUI martela
+  ganho/EQ/filtro/pitch (varredura determinística) enquanto a thread de áudio
+  puxa 800 blocos de 512 — afirma saída finita + encerramento limpo
+  (`stop`/`releaseResources` sem UAF), nos dois modos (key lock com time-stretch
+  e vinyl com resampler). Guarda a lição do M13 (ganho escrito sem atómico) e o
+  contrato do WIP da rampa one-pole (a GUI publica alvos em atómicos; o áudio
+  lê um passo por bloco). **Nota honesta**: o MSVC não tem TSan no Windows
+  (facto medido no T2) — o ASan apanha OOB/UAF, não corridas de dados; este
+  teste é um guard de "sem crash / saída finita", não um detector de raças.
+  Suite completa verde (435 casos / 385065 asserções), zero warnings. Tags
+  `[DeckPlayer][stress]`.
 
 ### Notas
 
