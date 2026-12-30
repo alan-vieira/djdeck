@@ -38,9 +38,6 @@ namespace djdeck
 
             const auto canonicalA = L::figmaNodebigwaveform1::heightPx;
             const auto canonicalB = L::figmaNodebigwaveform2::heightPx;
-            const auto canonicalTotal = canonicalA + canonicalB;
-
-            const auto h = juce::jmax (0, bounds.getHeight());
 
             // FLEX BOX: coluna vertical com dois itens, flex proporcional
             // aos pesos canonicos (71 e 66). Assim a divisao mantem a
@@ -109,24 +106,24 @@ namespace djdeck
             if (treeComp != nullptr)
                 row.items.add (juce::FlexItem (*treeComp)
                                    .withFlex (0.0f)
-                                   .withWidth (treeW)
-                                   .withHeight (bounds.getHeight()));
+                                   .withWidth (static_cast<float> (treeW))
+                                   .withHeight (static_cast<float> (bounds.getHeight())));
             else
                 row.items.add (juce::FlexItem (treePlaceholder)
                                    .withFlex (0.0f)
-                                   .withWidth (treeW)
-                                   .withHeight (bounds.getHeight()));
+                                   .withWidth (static_cast<float> (treeW))
+                                   .withHeight (static_cast<float> (bounds.getHeight())));
 
             if (listComp != nullptr)
                 row.items.add (juce::FlexItem (*listComp)
                                    .withFlex (1.0f)
                                    .withMinWidth (0)
-                                   .withHeight (bounds.getHeight()));
+                                   .withHeight (static_cast<float> (bounds.getHeight())));
             else
                 row.items.add (juce::FlexItem (listPlaceholder)
                                    .withFlex (1.0f)
                                    .withMinWidth (0)
-                                   .withHeight (bounds.getHeight()));
+                                   .withHeight (static_cast<float> (bounds.getHeight())));
 
             row.performLayout (bounds);
 

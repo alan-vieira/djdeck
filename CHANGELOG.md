@@ -30,6 +30,16 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   do `MainComponent` seguem os bounds do motor. O gate "responsiveSpec (Full)"
   (9 asserções vermelhas) fica verde. Altera a imagem: decks 672->671, aparece
   costura à direita do mixer.
+- **Limpeza de avisos do compilador (Release /W4)**: 46 avisos corrigidos nos
+  ficheiros manuais (`RegionLayouts`, `DeckTransportLayout`, `ResponsiveLayout`,
+  `MainComponent`) — `static_cast` explícitos nas conversões dos motores FlexBox
+  e `setBounds` (C4244), parâmetros/variáveis não usados marcados com `(void)`
+  ou removidos (C4100/C4189), e os campos deprecados `Display::userArea`/
+  `totalArea` substituídos por `userBounds`/`logicalBounds` + `toNearestInt()`
+  (C4996, equivalência verificada em `juce_Displays`). Sem mudança de
+  comportamento: suite 433 casos / 385057 asserções verde. Restam 2 avisos no
+  ficheiro **gerado** `LayoutConfigCompact.hpp` (fora do âmbito; a correção
+  certa vive no `layout_codegen.py`).
 
 ### Removido
 

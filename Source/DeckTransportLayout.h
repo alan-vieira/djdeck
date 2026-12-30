@@ -47,13 +47,13 @@ struct DeckTransportLayout
         if (positionSliderComp != nullptr)
             sliderCol.items.add (juce::FlexItem (*positionSliderComp)
                                      .withFlex (0.0f)
-                                     .withWidth (strip.getWidth())
-                                     .withHeight (sliderHeight));
+                                     .withWidth (static_cast<float> (strip.getWidth()))
+                                     .withHeight (static_cast<float> (sliderHeight)));
         else
             sliderCol.items.add (juce::FlexItem (sliderPlaceholder)
                                      .withFlex (0.0f)
-                                     .withWidth (strip.getWidth())
-                                     .withHeight (sliderHeight));
+                                     .withWidth (static_cast<float> (strip.getWidth()))
+                                     .withHeight (static_cast<float> (sliderHeight)));
 
         sliderCol.performLayout (strip);
 

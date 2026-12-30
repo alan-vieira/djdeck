@@ -405,8 +405,12 @@ MainComponent::MainComponent (bool initialiseAudio)
 
         if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         {
-            const auto work = display->userArea.getWidth() > 0 ? display->userArea
-                                                              : display->totalArea;
+            // userArea/totalArea estao deprecados; userBounds/logicalBounds
+            // sao as versoes logicas (float). toNearestInt() devolve o mesmo
+            // Rectangle<int> que os campos deprecados davam (ver juce_Displays).
+            const auto userBounds = display->userBounds.toNearestInt();
+            const auto work = userBounds.getWidth() > 0 ? userBounds
+                                                        : display->logicalBounds.toNearestInt();
             fitW = juce::jmin (desiredW, work.getWidth());
             fitH = juce::jmin (desiredH, work.getHeight());
         }
@@ -937,10 +941,10 @@ void MainComponent::resized()
         // Mixer e Library não existem no compacto -> ocultados.
 
         if (bigWaveforms != nullptr)
-            bigWaveforms->setBounds (djdeck::layout::compact::figmaNode1_427::xPx,
-                                     djdeck::layout::compact::figmaNode1_427::yPx,
-                                     djdeck::layout::compact::figmaNode1_427::widthPx,
-                                     djdeck::layout::compact::figmaNode1_427::heightPx);
+            bigWaveforms->setBounds (static_cast<int> (djdeck::layout::compact::figmaNode1_427::xPx),
+                                     static_cast<int> (djdeck::layout::compact::figmaNode1_427::yPx),
+                                     static_cast<int> (djdeck::layout::compact::figmaNode1_427::widthPx),
+                                     static_cast<int> (djdeck::layout::compact::figmaNode1_427::heightPx));
 
         // Big waveform 2 fica abaixo da 1 no compacto (mesmo x, y diferente).
         // BigWaveformsComponent desenha os dois decks num só componente;
@@ -948,15 +952,15 @@ void MainComponent::resized()
         // precisar reposicionar futuramente.
 
         if (deck1 != nullptr)
-            deck1->setBounds (djdeck::layout::compact::figmaNode1_222::xPx,
-                              djdeck::layout::compact::figmaNode1_222::yPx,
-                              djdeck::layout::compact::figmaNode1_222::widthPx,
-                              djdeck::layout::compact::figmaNode1_222::heightPx);
+            deck1->setBounds (static_cast<int> (djdeck::layout::compact::figmaNode1_222::xPx),
+                              static_cast<int> (djdeck::layout::compact::figmaNode1_222::yPx),
+                              static_cast<int> (djdeck::layout::compact::figmaNode1_222::widthPx),
+                              static_cast<int> (djdeck::layout::compact::figmaNode1_222::heightPx));
         if (deck2 != nullptr)
-            deck2->setBounds (djdeck::layout::compact::figmaNode1_226::xPx,
-                              djdeck::layout::compact::figmaNode1_226::yPx,
-                              djdeck::layout::compact::figmaNode1_226::widthPx,
-                              djdeck::layout::compact::figmaNode1_226::heightPx);
+            deck2->setBounds (static_cast<int> (djdeck::layout::compact::figmaNode1_226::xPx),
+                              static_cast<int> (djdeck::layout::compact::figmaNode1_226::yPx),
+                              static_cast<int> (djdeck::layout::compact::figmaNode1_226::widthPx),
+                              static_cast<int> (djdeck::layout::compact::figmaNode1_226::heightPx));
 
         if (mixer != nullptr)
             mixer->setBounds (0, 0, 0, 0);

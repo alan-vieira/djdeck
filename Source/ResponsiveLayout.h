@@ -260,6 +260,14 @@ namespace djdeck
                 CompactLayout c;
                 c.metrics = m;
 
+                // modeBar/status/fx band/footer: o chamador posiciona estes
+                // componentes a partir dos rectangles devolvidos; compact()
+                // so calcula a geometria, por isso os punteiros ficam por usar.
+                (void) modeBarComp;
+                (void) statusBarComp;
+                (void) fxBandComp;
+                (void) deckFooterComp;
+
                 const auto scale = m.scale;
 
                 // Regras do gerador (tools/figma_layout_generator.py): fraccoes
@@ -308,24 +316,24 @@ namespace djdeck
                 if (wavesComp != nullptr)
                     wavesRow.items.add (juce::FlexItem (*wavesComp)
                                             .withFlex (0.0f)
-                                            .withWidth (m.width - fxColW)
-                                            .withHeight (wavesH));
+                                            .withWidth (static_cast<float> (m.width - fxColW))
+                                            .withHeight (static_cast<float> (wavesH)));
                 else
                     wavesRow.items.add (juce::FlexItem (wavesPlaceholder)
                                             .withFlex (0.0f)
-                                            .withWidth (m.width - fxColW)
-                                            .withHeight (wavesH));
+                                            .withWidth (static_cast<float> (m.width - fxColW))
+                                            .withHeight (static_cast<float> (wavesH)));
 
                 if (fxColumnComp != nullptr)
                     wavesRow.items.add (juce::FlexItem (*fxColumnComp)
                                             .withFlex (0.0f)
-                                            .withWidth (fxColW)
-                                            .withHeight (wavesH));
+                                            .withWidth (static_cast<float> (fxColW))
+                                            .withHeight (static_cast<float> (wavesH)));
                 else
                     wavesRow.items.add (juce::FlexItem (fxColPlaceholder)
                                             .withFlex (0.0f)
-                                            .withWidth (fxColW)
-                                            .withHeight (wavesH));
+                                            .withWidth (static_cast<float> (fxColW))
+                                            .withHeight (static_cast<float> (wavesH)));
 
                 wavesRow.performLayout (juce::Rectangle<int> (0, wavesTop, m.width, wavesH));
 
@@ -349,24 +357,24 @@ namespace djdeck
                 if (deck1Comp != nullptr)
                     footerRow.items.add (juce::FlexItem (*deck1Comp)
                                              .withFlex (0.0f)
-                                             .withWidth (deckW)
-                                             .withHeight (footerH));
+                                             .withWidth (static_cast<float> (deckW))
+                                             .withHeight (static_cast<float> (footerH)));
                 else
                     footerRow.items.add (juce::FlexItem (deck1Placeholder)
                                              .withFlex (0.0f)
-                                             .withWidth (deckW)
-                                             .withHeight (footerH));
+                                             .withWidth (static_cast<float> (deckW))
+                                             .withHeight (static_cast<float> (footerH)));
 
                 if (deck2Comp != nullptr)
                     footerRow.items.add (juce::FlexItem (*deck2Comp)
                                              .withFlex (1.0f)
-                                             .withMinWidth (deckW)
-                                             .withHeight (footerH));
+                                             .withMinWidth (static_cast<float> (deckW))
+                                             .withHeight (static_cast<float> (footerH)));
                 else
                     footerRow.items.add (juce::FlexItem (deck2Placeholder)
                                              .withFlex (1.0f)
-                                             .withMinWidth (deckW)
-                                             .withHeight (footerH));
+                                             .withMinWidth (static_cast<float> (deckW))
+                                             .withHeight (static_cast<float> (footerH)));
 
                 footerRow.performLayout (c.deckFooter);
 
