@@ -56,11 +56,14 @@ MIN_SCALE = 0.75
 
 # Geometria canonica do modo Full (design 1440x900, HANDOFF sec. 4).
 # As bandas do topo sao FIXAS (232 e 274); a biblioteca e o resto (flex).
-# mixer fica com largura fixa de 94; os decks repartem o resto ((W-94)/2).
+# mixer fica com largura fixa de 94; os decks repartem o resto com a
+# costura simetrica "tipo grade" ((W-94-2*FULL_GAP)/2 por deck).
 FULL_WAVE_H = 232          # bigwaveform1 (116) + bigwaveform2 (116)
 FULL_DECKS_H = 274
 FULL_MIXER_W = 94
-FULL_GAP = 0
+# Separacao simetrica "tipo grade" (decisao 2026-12-28): costura de
+# FULL_GAP px em CADA lado do mixer; decks = (W - mixer - 2*FULL_GAP)/2.
+FULL_GAP = 2
 FULL_TREE_W = 218          # arvore da biblioteca
 FULL_MIN_LIB_H = 120      # piso da biblioteca (apenas para janelas baixas)
 
@@ -286,7 +289,7 @@ def full_layout(width: int, height: int) -> Screen:
     lib_h = max(FULL_MIN_LIB_H, height - wave_h - decks_h)
 
     mixer_w = FULL_MIXER_W
-    deck_w = (width - mixer_w - FULL_GAP) // 2
+    deck_w = (width - mixer_w - 2 * FULL_GAP) // 2
     tree_w = FULL_TREE_W
     list_w = width - tree_w
 
@@ -314,8 +317,8 @@ def full_layout(width: int, height: int) -> Screen:
             {"id": "deck1", "rect": Rect(0, deck_y, deck_w, decks_h).as_dict(),
              "mirrored": False, "meta": DECK_TRACKS["deck1"]},
             {"id": "mixer", "rect": Rect(deck_w + FULL_GAP, deck_y, mixer_w, decks_h).as_dict()},
-            {"id": "deck2", "rect": Rect(deck_w + FULL_GAP + mixer_w, deck_y,
-                                        width - deck_w - FULL_GAP - mixer_w, decks_h).as_dict(),
+            {"id": "deck2", "rect": Rect(deck_w + 2 * FULL_GAP + mixer_w, deck_y,
+                                        width - deck_w - 2 * FULL_GAP - mixer_w, decks_h).as_dict(),
              "mirrored": True, "meta": DECK_TRACKS["deck2"]},
         ],
     ))

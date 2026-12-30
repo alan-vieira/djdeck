@@ -796,7 +796,7 @@ namespace responsiveSpec {
             namespace deck1 {
                 constexpr int xPx = 0;
                 constexpr int yPx = 232;
-                constexpr int widthPx = 673;
+                constexpr int widthPx = 671;
                 constexpr int heightPx = 274;
             }
             namespace mixer {
@@ -806,9 +806,9 @@ namespace responsiveSpec {
                 constexpr int heightPx = 274;
             }
             namespace deck2 {
-                constexpr int xPx = 767;
+                constexpr int xPx = 769;
                 constexpr int yPx = 232;
-                constexpr int widthPx = 673;
+                constexpr int widthPx = 671;
                 constexpr int heightPx = 274;
             }
         }
@@ -861,7 +861,7 @@ namespace responsiveSpec {
             namespace deck1 {
                 constexpr int xPx = 0;
                 constexpr int yPx = 232;
-                constexpr int widthPx = 593;
+                constexpr int widthPx = 591;
                 constexpr int heightPx = 274;
             }
             namespace mixer {
@@ -871,9 +871,9 @@ namespace responsiveSpec {
                 constexpr int heightPx = 274;
             }
             namespace deck2 {
-                constexpr int xPx = 687;
+                constexpr int xPx = 689;
                 constexpr int yPx = 232;
-                constexpr int widthPx = 593;
+                constexpr int widthPx = 591;
                 constexpr int heightPx = 274;
             }
         }
@@ -926,7 +926,7 @@ namespace responsiveSpec {
             namespace deck1 {
                 constexpr int xPx = 0;
                 constexpr int yPx = 232;
-                constexpr int widthPx = 465;
+                constexpr int widthPx = 463;
                 constexpr int heightPx = 274;
             }
             namespace mixer {
@@ -936,9 +936,9 @@ namespace responsiveSpec {
                 constexpr int heightPx = 274;
             }
             namespace deck2 {
-                constexpr int xPx = 559;
+                constexpr int xPx = 561;
                 constexpr int yPx = 232;
-                constexpr int widthPx = 465;
+                constexpr int widthPx = 463;
                 constexpr int heightPx = 274;
             }
         }

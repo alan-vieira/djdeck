@@ -145,41 +145,44 @@ namespace djdeck
                 // Dentro de r.decksAndMixer: deck1 | mixer (fixo 94px) | deck2
                 // ================================================================
                 const auto mixerW = layout::responsive::full::mixerWidthPx;
-                // ATENCAO -- divergencia PRE-EXISTENTE (2026-12-27, pedido: "nao
-                // modifiques a imagem do layout"): o fallback subtrai o token
-                // columnGapPx=2, mas a fixture do gerador (responsiveSpec) e
-                // o caminho FlexBox (decks flex 1:1 | mixer basis 94) usam
-                // gap 0. Por isso o gate "responsiveSpec ao pixel (Full)"
-                // falha no HEAD (decks 672 vs 673 a 1440, costura assimetrica
-                // de 2px entre deck1 e mixer).
-                //
-                // DECISAO DO UTILIZADOR (2026-12-28): separacao SIMETRICA tipo
-                // grade -- "deck1 | costura 2px | mixer | costura 2px | deck2"
-                // (decks (W-98)/2 = 671px a 1440). Implementacao PENDENTE
-                // (docs-first por instrucao do utilizador): exige mudar o
-                // fallback (2*gap), o caminho FlexBox (spacers de gap),
-                // regenerar o fixture (FULL_GAP = 2 no gerador) e actualizar o
-                // contrato "full bleed" de tests/test_desktop_layout.cpp --
-                // altera a imagem (decks 672->671, costura direita aparece).
-                // Registado em CHANGELOG [0.10.6]. A divergencia continua
-                // documentada ate la.
+                // Separacao SIMETRICA tipo grade (decisao do utilizador
+                // 2026-12-28, IMPLEMENTADA): "deck1 | costura 2px | mixer |
+                // costura 2px | deck2" -- decks (W - mixer - 2*gap)/2 = 671px
+                // a 1440. O fallback subtrai 2*gap; o FlexBox poe spacers de
+                // gap (basis = gap) entre deck1|mixer e mixer|deck2; a fixture
+                // (responsiveSpec) e regenerada com FULL_GAP = 2 no gerador; o
+                // contrato de test_desktop_layout.cpp passou de "full bleed"
+                // para grade. As linhas de 1px do MainComponent seguem os
+                // bounds do motor (deck1.getRight()/mixer.getRight()).
+                // Registado em CHANGELOG [0.10.6].
                 const auto gap    = layout::responsive::full::columnGapPx;
-                const auto deckW = juce::jmax (0, (r.decksAndMixer.getWidth() - mixerW - gap) / 2);
-                const auto deck2X = deckW + gap + mixerW;
+                // Separacao simetrica "tipo grade" (decisao 2026-12-28): costura
+                // de gap px em CADA lado do mixer -> decks (W - mixer - 2*gap)/2.
+                const auto deckW = juce::jmax (0, (r.decksAndMixer.getWidth() - mixerW - 2 * gap) / 2);
+                const auto deck2X = deckW + 2 * gap + mixerW;
 
                 juce::FlexBox decksRow;
                 decksRow.flexDirection = juce::FlexBox::Direction::row;
                 decksRow.justifyContent = juce::FlexBox::JustifyContent::flexStart;
                 decksRow.alignItems = juce::FlexBox::AlignItems::stretch;
 
+                // Grade simetrica (decisao 2026-12-28): costura de gap px em
+                // CADA lado do mixer. Spacers locais (basis = gap, flex 0) entre
+                // deck1|mixer e mixer|deck2; decks (flex 1:1) = (W-mixer-2*gap)/2.
+                juce::Component decksGapLeft, decksGapRight;
+
                 // Padrao do sandbox flexbox_juce (LayoutPanels.h): decks com
                 // flex 1:1:0 (repartem o resto), mixer FIXO (basis = 94).
                 if (deck1Comp != nullptr)
                     decksRow.items.add (juce::FlexItem (*deck1Comp)
                                             .withFlex (1.0f, 1.0f, 0.0f));
+                decksRow.items.add (juce::FlexItem (decksGapLeft)
+                                        .withFlex (0.0f, 0.0f, (float) gap));
                 if (mixerComp != nullptr)
                     decksRow.items.add (juce::FlexItem (*mixerComp)
                                             .withFlex (0.0f, 0.0f, (float) mixerW));
+                decksRow.items.add (juce::FlexItem (decksGapRight)
+                                        .withFlex (0.0f, 0.0f, (float) gap));
                 if (deck2Comp != nullptr)
                     decksRow.items.add (juce::FlexItem (*deck2Comp)
                                             .withFlex (1.0f, 1.0f, 0.0f));

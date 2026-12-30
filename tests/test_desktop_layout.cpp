@@ -16,7 +16,7 @@
 //
 // Contrato (guia de migracao seccao 1 + HANDOFF sec. 4 do sandbox):
 //   bigWaveforms  FIXA 232 (2 x 116)
-//   decksAndMixer FIXA 274: deck (W-94)/2 | mixer 94 FIXO | deck (W-94)/2
+//   decksAndMixer FIXA 274 (grade simetrica, gap=2): deck (W-98)/2 | 2px | mixer 94 FIXO | 2px | deck (W-98)/2
 //   biblioteca    FLEX  = resto da altura (piso 120), arvore 218 | tracklist
 // ============================================================================
 
@@ -82,15 +82,18 @@ TEST_CASE ("Bandas raiz do layout desktop: 232 fixa | 274 fixa | biblioteca flex
     }
 }
 
-TEST_CASE ("Linha decks+mixer: mixer 94 FIXO, decks (W-94)/2, full bleed",
+TEST_CASE ("Linha decks+mixer: mixer 94 FIXO, grade simetrica (costura 2px de cada lado)",
            "[ui][layout][desktop]")
 {
     BandRig rig;
 
+    // Grade simetrica (decisao 2026-12-28): costura de gap px em CADA lado do
+    // mixer. decks = (W - 94 - 2*gap)/2; mixer a deck+gap; deck2 a deck+2*gap+94.
+    constexpr int gap = 2; // = layout::responsive::full::columnGapPx
     struct Case { int width; int deck; };
-    // Larguras pares apos subtrair o mixer (divisao exata, sem px impara).
-    const Case cases[] = { { 1440, 673 }, { 1280, 593 }, { 1024, 465 },
-                           { 1200, 553 }, { 1366, 636 }, { 1540, 723 } };
+    // Larguras inteiras apos subtrair o mixer + as duas costuras (divisao exata).
+    const Case cases[] = { { 1440, 671 }, { 1280, 591 }, { 1024, 463 },
+                           { 1200, 551 }, { 1366, 634 }, { 1540, 721 } };
 
     for (const auto& c : cases)
     {
@@ -98,14 +101,17 @@ TEST_CASE ("Linha decks+mixer: mixer 94 FIXO, decks (W-94)/2, full bleed",
         INFO ("largura " << c.width);
 
         CHECK (r.deck1 == juce::Rectangle<int> (0, 232, c.deck, 274));
-        CHECK (r.mixer == juce::Rectangle<int> (c.deck, 232, 94, 274));
-        CHECK (r.deck2 == juce::Rectangle<int> (c.deck + 94, 232, c.deck, 274));
+        CHECK (r.mixer == juce::Rectangle<int> (c.deck + gap, 232, 94, 274));
+        CHECK (r.deck2 == juce::Rectangle<int> (c.deck + 2 * gap + 94, 232, c.deck, 274));
 
-        // Full bleed: sem margens nem gaps; a soma fecha a largura.
+        // Grade: as duas costuras de gap px fecham a largura com decks + mixer.
         CHECK (r.deck1.getWidth() + r.mixer.getWidth() + r.deck2.getWidth()
-               == c.width);
+               + 2 * gap == c.width);
         CHECK (r.deck1.getX() == 0);
         CHECK (r.deck2.getRight() == c.width);
+        // Costuras explicitas: gap px de CADA lado do mixer.
+        CHECK (r.mixer.getX() - r.deck1.getRight() == gap);
+        CHECK (r.deck2.getX() - r.mixer.getRight() == gap);
     }
 }
 

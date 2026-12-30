@@ -21,6 +21,15 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   corria (o `juce::FlexBox` trunca os bounds e divergia 1 px).
 - **Escala neutralizada**: as delegações passam 1.0 - o mecanismo de escala
   dos componentes não chegava a qualquer geometria (achado 3.2).
+- **Separação simétrica deck/mixer (grade)**: implementada a decisão de
+  2026-12-28 - costura de 2px de CADA lado do mixer ("deck1 | 2px | mixer |
+  2px | deck2"), decks (W-94-4)/2 = 671px a 1440. O motor (`ResponsiveLayout`)
+  alinhado nos dois caminhos (fallback subtrai 2*gap; FlexBox com spacers de
+  gap); a fixture `responsiveSpec` regenerada com `FULL_GAP=2` no gerador;
+  `test_desktop_layout` passou de "full bleed" para grade. As linhas de 1px
+  do `MainComponent` seguem os bounds do motor. O gate "responsiveSpec (Full)"
+  (9 asserções vermelhas) fica verde. Altera a imagem: decks 672->671, aparece
+  costura à direita do mixer.
 
 ### Removido
 
