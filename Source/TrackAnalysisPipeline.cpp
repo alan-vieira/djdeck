@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <cstdlib>
 
 //==============================================================================
 namespace
@@ -50,6 +51,53 @@ void downmixToMono (const juce::AudioBuffer<float>& block,
         m[i] = (float) (sum / (double) numChannels);
     }
 }
+
+//==============================================================================
+// Fallback de descodificacao via ffmpeg (investigacao m4a, 2026-12-29).
+//
+// O JUCE (registerBasicFormats) nao tem decoder AAC/m4a: o WindowsMediaAudioFormat
+// e o velho Windows Media Format SDK (wmvcore.dll), que so reivindica
+// .mp3/.wmv/.asf/.wm/.wma — createReaderFor(.m4a) devolve, por isso, null.
+// Este ajudante descodifica o ficheiro para um WAV temp via ffmpeg (se
+// disponivel no PATH); o pipeline abre então o WAV. Devolve false se o ffmpeg
+// nao existir ou a descodificacao falhar — o pipeline entao mantem o erro
+// original, sem regressao para quem ja funcionava.
+bool decodeToTempWavViaFfmpeg (const juce::File& source, juce::File& outTempWav)
+{
+    // Caminho unico com extensao .wav (o WavAudioFormat reivindica por extensao).
+    juce::File tempWav = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                             .getChildFile ("djdeck_" + juce::Uuid().toString() + ".wav");
+
+    // ffmpeg -v error -y -i "<source>" -f wav "<temp>"; taxa/canais nativos
+    // (o pipeline faz o downmix a mono depois). std::system bloqueia ate acabar;
+    // rc != 0 = ffmpeg ausente ou erro de descodificacao.
+    const juce::String cmd = "ffmpeg -v error -y -i \""
+                           + source.getFullPathName() + "\" -f wav \""
+                           + tempWav.getFullPathName() + "\"";
+
+    if (std::system (cmd.toRawUTF8()) != 0)
+        return false;
+
+    // Sucesso = WAV criado com conteudo (> cabecalho RIFF vazio de 44 bytes).
+    if (! tempWav.existsAsFile() || tempWav.getSize() <= 44)
+        return false;
+
+    outTempWav = tempWav;
+    return true;
+}
+
+// RAII: apaga o WAV temp ao sair de scope. Declarado ANTES do reader no
+// analyse(), garante a ordem de destruição correcta: o reader (declarado
+// depois) fecha primeiro o ficheiro e so entao o guard o apaga.
+struct TempWavGuard
+{
+    juce::File file;
+    ~TempWavGuard ()
+    {
+        if (file.existsAsFile())
+            file.deleteFile();
+    }
+};
 
 // Converte o resultado ML do BeatThisDetector numa BeatGrid Dynamic.
 // Os tempos de beat/downbeat (segundos) tornam-se milissegundos inteiros;
@@ -166,11 +214,33 @@ AnalysisResult TrackAnalysisPipeline::analyse (const juce::File& file,
     // 3. Abre UM reader e percorre sequencialmente.
     // Usa a fabrica injetada quando houver (seam para testes); caso contrario,
     // o formatManager como hoje — comportamento por default inalterado.
+    //
+    // tempGuard e' declarado ANTES do reader: em qualquer return, o reader
+    // (declarado depois) e' destruido primeiro — fechando o WAV temp — e so
+    // entao o guard o apaga (ordem de destruição inversa à declaração).
+    TempWavGuard tempGuard;
     std::shared_ptr<juce::AudioFormatReader> reader;
     if (readerFactory)
         reader = readerFactory (file);
     else
         reader = std::shared_ptr<juce::AudioFormatReader> (formatManager.createReaderFor (file));
+
+    // Fallback ffmpeg (investigacao m4a, 2026-12-29): formatos que o JUCE nao
+    // abre — p.ex. m4a/aac, porque o WindowsMediaAudioFormat e o velho Windows
+    // Media Format SDK (wmvcore.dll), que so reivindica .mp3/.wmv/.asf/.wm/.wma
+    // e nao tem decoder AAC. Descodificamos para um WAV temp + abre esse.
+    // Gracioso: sem ffmpeg (ou se a descodificacao falhar), o reader continua
+    // null e mantem-se o erro original — sem regressao para quem ja funcionava.
+    if (reader == nullptr)
+    {
+        juce::File decoded;
+        if (decodeToTempWavViaFfmpeg (file, decoded))
+        {
+            tempGuard.file = decoded;
+            reader = std::shared_ptr<juce::AudioFormatReader> (formatManager.createReaderFor (tempGuard.file));
+        }
+    }
+
     if (reader == nullptr)
         return fail ("nao foi possivel abrir o reader de audio");
 

@@ -261,6 +261,19 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   510 Hz a 1.16x (pureza ~0) e um dropout leva uma janela a ~0 — ambos rebentam
   nos limiares. O golden perceptivo (opcional no plano) ficou de fora. Suite
   completa verde (415 casos), zero warnings.
+- **Suporte a m4a/aac no pipeline de análise** (`Source/TrackAnalysisPipeline.cpp`
+  + teste `[Pipeline][m4a]` em `tests/test_analysis_pipeline.cpp`). Causa raiz
+  investigada e verificada no código-fonte: o JUCE (registerBasicFormats) não tem
+  decoder AAC/m4a — o `WindowsMediaAudioFormat` é o velho Windows Media Format SDK
+  (wmvcore.dll), que só reivindica `.mp3/.wmv/.asf/.wm/.wma` — logo
+  `createReaderFor(.m4a)` devolvia null e a faixa morria com "nao foi possivel
+  abrir o reader de audio" (2 m4a de 120 falharam no batch de tom). **Fallback
+  gracioso**: quando `createReaderFor` devolve null, descodifica-se via ffmpeg
+  (se no PATH) para um WAV temp + abre-se esse (guard RAII apaga-o depois); sem
+  ffmpeg, mantém-se o erro original — sem regressão para mp3/wav/flac.
+  Verificado ponta-a-ponta: click 128 BPM → m4a (AAC) → pipeline descodifica +
+  detecta 127.996 BPM. Alternativa limpa a longo prazo (sem dep. externa): reader
+  Media Foundation nativo. Suite completa verde (416 casos).
 
 ### Notas
 

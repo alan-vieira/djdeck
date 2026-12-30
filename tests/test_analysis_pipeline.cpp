@@ -249,6 +249,60 @@ TEST_CASE ("TrackAnalysisPipeline: analisa um arquivo de audio ate o fim", "[Pip
 }
 
 //==============================================================================
+// m4a/aac via fallback ffmpeg (investigacao m4a, 2026-12-29).
+//
+// O registerBasicFormats do JUCE nao tem decoder AAC/m4a (o WindowsMediaAudioFormat
+// e o velho Windows Media Format SDK, que nao reivindica .m4a), logo
+// createReaderFor(.m4a) devolve null. O TrackAnalysisPipeline cai no fallback
+// ffmpeg: descodifica para um WAV temp + abre esse. Este caso verifica o
+// ponta-a-ponta: click WAV (128 BPM) -> transcodifica p/ m4a (ffmpeg) -> o
+// pipeline descodifica + detecta o BPM. SKIP ambiental se o ffmpeg nao existir.
+//==============================================================================
+TEST_CASE ("TrackAnalysisPipeline: m4a descodifica via fallback ffmpeg", "[Pipeline][m4a]")
+{
+    const auto clickWav = writeClickWav (128.0, 30.0);
+    REQUIRE (clickWav.existsAsFile());
+
+    const auto m4a = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                         .getChildFile ("t7_m4a_fallback.m4a");
+    if (m4a.existsAsFile())
+        m4a.deleteFile();
+
+    // Transcodifica o click para m4a (AAC). Sem ffmpeg, falha -> SKIP.
+    const juce::String cmd = "ffmpeg -v error -y -i \""
+                           + clickWav.getFullPathName() + "\" -c:a aac \""
+                           + m4a.getFullPathName() + "\"";
+
+    if (std::system (cmd.toRawUTF8()) != 0 || ! m4a.existsAsFile())
+    {
+        std::cout << "  [Pipeline][m4a] SKIP: ffmpeg indisponivel\n";
+        return;
+    }
+
+    std::cout << "  [Pipeline][m4a] " << m4a.getFileName().toStdString()
+              << " (" << m4a.getSize() << " bytes)\n";
+
+    auto formatManager = createFormatManager();
+    TrackAnalysisPipeline pipeline (*formatManager);
+
+    const auto result = pipeline.analyse (m4a, 1, nullptr);
+
+    std::cout << "  [Pipeline][m4a] erro=\"" << result.error.toStdString()
+              << "\" bpm=" << result.bpm
+              << " bpmSource=\"" << result.bpmSource.toStdString()
+              << "\" peaks=" << result.waveformPeaks.getSize() << "\n";
+
+    // O reader tem de abrir (ja nao "nao foi possivel abrir o reader") e o
+    // pipeline tem de analisar o m4a: samples reais (peaks > 0) + BPM detectado.
+    REQUIRE (result.error.isEmpty());
+    REQUIRE (result.contentHash.isNotEmpty());
+    REQUIRE (result.waveformPeaks.getSize() > 0);
+    REQUIRE (result.bpm > 0.0);
+
+    m4a.deleteFile();
+}
+
+//==============================================================================
 TEST_CASE("TrackAnalysisPipeline fallback DSP: BPM sem grade inventada",
            "[AnalysisPipeline]")
 {
