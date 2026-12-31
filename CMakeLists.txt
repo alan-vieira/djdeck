@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(djdeck VERSION 0.10.0)
+project(djdeck VERSION 0.10.6)
 
 set(CMAKE_CXX_STANDARD 17)
 

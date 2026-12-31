@@ -6,11 +6,12 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 
 ![Janela principal do djdeck](docs/screenshots/main-window.png?v=2026-11-29)
 
-> **Status:** `v0.10.5` (tag actual) — a rama `main` já inclui a unificação da
-> geometria do layout (v0.10.6, por taguar): `DeckComponent`, `MixerComponent` e
-> `ChannelStripComponent` delegam o `resized()` nos motores puros
-> (`DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`), e a identidade da
-> imagem foi provada por diff de pixeis (antes/depois = 0 diferenças). Notas de
+> **Status:** `v0.10.6` (tag actual) — geometria do layout unificada nos motores
+> (`DeckComponent`, `MixerComponent` e `ChannelStripComponent` delegam o
+> `resized()` nos motores puros `DeckLayout`/`MixerLayout`/`ChannelStripLayout::calculate`,
+> identidade da imagem provada por diff de pixeis), separação simétrica deck/mixer
+> (grade), filtro LP/HP exponencial com rampa one-pole, suporte a m4a/aac no
+> pipeline de análise e a suíte de testes de áudio T1–T8 (441 casos). Notas de
 > cada release: [CHANGELOG](CHANGELOG.md); planeamento e decisões:
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -19,12 +20,10 @@ Aplicação de DJ para desktop com **dois decks**, mixer, equalizador de 3 banda
 - **Separadores entre módulos (grade)** (estilo Rekordbox 7): linhas finas de 1 px
   na cor preta (`#000000`) dividem bigwaveform|decks+mixer, decks+mixer|biblioteca,
   deck1|mixer e mixer|deck2, desenhadas por `paintOverChildren()` para ficarem
-  visíveis por cima dos componentes. Estado actual da linha de decks: a costura
-  deck1↔mixer leva um gap adicional de 2 px (`columnGapPx` — linha + seam visíveis);
-  a fronteira mixer↔deck2 é encostada (a linha de 1 px funde-se com o fundo
-  escuro). Decisão do utilizador (2026-12-28): **separação simétrica**
-  ("deck1 | costura 2 px | mixer | costura 2 px | deck2"; decks de 671 px a 1440)
-  — implementação pendente, registada em [CHANGELOG](CHANGELOG.md) [0.10.6].
+  visíveis por cima dos componentes. Linha de decks: **separação simétrica**
+  (decisão do utilizador 2026-12-28, implementada na v0.10.6) —
+  "deck1 | costura 2 px | mixer | costura 2 px | deck2", decks (W-94-4)/2 = 671 px
+  a 1440 ([CHANGELOG](CHANGELOG.md) [0.10.6]).
 - **Paleta padronizada** (v0.10.2): fundos de módulos em `#1e1e1e` (mixer, display
   do deck, zona dos pads, sidebar do browse, rectângulo à volta do jog, cabeçalho
   da tabela), fundos de waveform em `#000000` (big e mini), anel externo do jog em
