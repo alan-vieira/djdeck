@@ -216,7 +216,9 @@ e folders aninhados.
   reanalisar a biblioteca (bump do analisador).
 - [ ] **Hot cue persistente** — os pads já guardam a posição em memória;
       gravar no arquivo depende de definir em qual tag (o Rekordbox usa o
-      banco `ANLZ`, não tags de texto).
+      banco `ANLZ`, não tags de texto). Escopo de hardware fixado a 2026-12-29:
+      **A–H por deck (8)** — o DDJ-400 só tem 8 pads por deck; A–P é só
+      software. Ver [references/ddj-400-capability-envelope.md](references/ddj-400-capability-envelope.md) §6.
 - [x] **Detecção de BPM por áudio** — detector próprio em JUCE (`Source/BpmDetector.h/.cpp`):
   envelope de onsets por fluxo espectral + autocorrelação (60–200 BPM), com
   fallback tag → áudio → placeholder `--.--`, usado também quando o modelo ML
@@ -510,4 +512,9 @@ evita re-inferência de análise válida após reabrir o app.
 
 ## Fora do escopo
 
-- Timecode / vinyl control (decisão explícita — ver acima).
+- Timecode / vinyl control (decisão explícita — ver acima). O hardware confirma: o DDJ-400
+  não tem entrada de timecode e o rekordbox 7 não o lista em DVS.
+- Controlo hardware de 4 decks, RMX/Color FX, STEMS, vídeo/lighting, cloud/sync/assinaturas —
+  sem caminho no DDJ-400 (única controladora do projeto) ou fora do modelo local-only.
+  Fundamentação completa em
+  [references/ddj-400-capability-envelope.md](references/ddj-400-capability-envelope.md).

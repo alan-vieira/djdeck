@@ -171,6 +171,20 @@ o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   duplicam-se), nova linha/CR torna-se espaço; aplicado aos campos de texto
   livres. Verificado end-to-end: `Artist, Song (feat. X).m4a` → filename entre
   aspas + colunas intactas.
+- **Filtro LP/HP com varrimento exponencial + lado passa-alta corrigido +
+  rampa one-pole** (`Source/DeckPlayer.{h,cpp}` — `filterCutoffHz` pura +
+  `updateFilterCoefficientsIfNeeded`). O mapeamento linear antigo do knob
+  concentrava a acção audível numa fracção minúscula do curso (o filtro
+  "não fazia nada" durante a maior parte do varrimento e colapsava no fim —
+  audível como trancos em vez de varrimento) e o lado passa-alta estava
+  invertido no código histórico (o som sumia/voltava ao virar a manivela).
+  O corte varre agora exponencialmente 20 Hz–20 kHz (3 décadas; medido no
+  T5: -3.09/-3.10 dB no cutoff ≈632 Hz a ±0.5, paragem -36.7/-32.1 dB) e os
+  parâmetros de EQ (low/mid/high) e de filtro passam por uma rampa one-pole
+  (τ ≈ 20 ms, um passo por bloco de áudio) — os degraus audíveis nos
+  coeficientes desaparecem. `filterCutoffHz` testada em
+  `tests/test_deckplayer_filter.cpp`; curvas medidas em
+  `tests/test_mixer_frequency_response.cpp` (T5).
 
 ### Adicionado
 

@@ -870,41 +870,55 @@ ramp. Para o djdeck, trocar na fronteira de bloco é suficiente.
 
 ### 5.5 Filtro
 
-Um knob só, que varre de passa-baixa a passa-alta:
+Um knob bipolar só, com bypass no centro, que varre de passa-alta a
+passa-baixa:
 
 | Posição | Efeito |
 |---|---|
-| 0% | passa-alta, 20 kHz (in audível) |
-| 50% | neutro (bypass) |
-| 100% | passa-baixa, 20 Hz |
+| -1.0 (toda à esquerda) | passa-alta, corte 20 kHz (quase silencioso) |
+| 0.0 (centro) | neutro (bypass) |
+| +1.0 (toda à direita) | passa-baixa, corte 20 Hz (quase silencioso) |
 
 ```cpp
 // Padrão: knob bipolar com bypass no centro
-filterSlider.setRange (-1.0f, 1.0f, 0.01f);
-filterSlider.setValue (0.0f);
+filterKnob.setRange (-1.0f, 1.0f);
+filterKnob.setValue (0.0f);
 ```
 
-Implementação com os mesmos filtros IIR do EQ:
+O corte varre **exponencialmente** (logaristicamente) sobre 20 Hz..20 kHz:
+incrementos iguais do knob produzem incrementos auditivamente iguais. O
+mapeamento linear antigo concentrava a ação audível numa fracção minúscula
+do curso — o filtro "não fazia nada" durante a maior parte do percurso e
+colapsava no fim, audível como trancos em vez de varrimento. O lado
+passa-alta também estava invertido no código histórico (corte ~20 kHz
+colado ao centro e 20 Hz na deflexão máxima): o som sumia ao virar uma
+fração de grau para a esquerda e voltava no fim do curso.
+
+Implementação com os mesmos filtros IIR do EQ (`DeckPlayer::filterCutoffHz`,
+função pura testada em `tests/test_deckplayer_filter.cpp`):
 
 ```cpp
-void DeckPlayer::setFilterAmount (float amount)   // -1 .. +1
+float DeckPlayer::filterCutoffHz (float amount) noexcept   // -1 .. +1
 {
+    const auto t       = std::fmin (std::fabs (amount), 1.0f);  // 0..1
+    const auto decades = std::pow (1000.0f, t);                 // 1..1000 (3décadas)
+
     if (amount >= 0.0f)
-    {
-        // passa-baixa: a frequência de corte desce conforme o knob sobe
-        const auto cutoff = juce::jlimit (20.0f, 20000.0f,
-                            juce::jmap (amount, 0.0f, 1.0f, 20000.0f, 20.0f));
-        filter = juce::IIRCoefficients::makeLowPass (sampleRate, cutoff, 0.7f);
-    }
-    else
-    {
-        // passa-alta: a frequência de corte sobe conforme o knob desce
-        const auto cutoff = juce::jlimit (20.0f, 20000.0f,
-                            juce::jmap (amount, -1.0f, 0.0f, 20.0f, 20000.0f));
-        filter = juce::IIRCoefficients::makeHighPass (sampleRate, cutoff, 0.7f);
-    }
+        // passa-baixa: o corte desce de 20 kHz (centro) para 20 Hz (+1)
+        return 20000.0f / decades;
+
+    // passa-alta: o corte sobe de 20 Hz (centro) para 20 kHz (-1)
+    return 20.0f * decades;
 }
 ```
+
+O valor do knob ainda passa por uma **rampa one-pole** na thread de áudio
+(`updateFilterCoefficientsIfNeeded`, τ ≈ 20 ms, um passo por bloco) antes de
+gerar coeficientes — para os EQ (low/mid/high) e para o filtro. Sem a rampa,
+cada fronteira de bloco aplicava o último valor da GUI e o movimento rápido da
+manivela produzia degraus audíveis nos coeficientes. A mesma rampa vale para
+os três EQ; o `getFilterAmount()`/`getEq*Db()` continuam a devolver o alvo
+pedido pela GUI, não o valor suavizado.
 
 > **`juce::MapRange` não existe na JUCE.** O helper correto é
 > `juce::jmap`, em `juce_core/maths/juce_MathsFunctions.h`:
